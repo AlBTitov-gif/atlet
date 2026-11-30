@@ -161,6 +161,12 @@ export default function renderProfile() {
             <span class="list__sub">Добавить программы из файла</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
+        <button class="list__row" data-action="steps-sync">
+          <span class="list__icon">${icon('bolt', 18)}</span>
+          <span class="grow"><span class="list__label" style="display:block">Автоматические шаги</span>
+            <span class="list__sub">Подтягивать из «Здоровья» через приёмник</span></span>
+          ${icon('chevronRight', 18, 'list__chev')}
+        </button>
         <button class="list__row" data-action="import-steps">
           <span class="list__icon">${icon('bolt', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Импорт шагов</span>

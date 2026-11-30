@@ -41,6 +41,7 @@ export function defaultState() {
     measurements: [],
     photos: [],
     steps: {},
+    stepsSync: { enabled: false, url: '', token: '' },
     session: null,
     activeProgramId: null,
     programStart: null,

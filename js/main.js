@@ -19,6 +19,7 @@ import {
   finishSession, discardSession, repeatWorkout, syncTimerSettings,
 } from './session.js';
 import { openStepsSheet, consumeStepsFromUrl, parseStepsText, importSteps } from './steps.js';
+import { openStepsSyncSheet, autoSyncSteps } from './stepsync.js';
 import renderToday from './views/today.js';
 import renderSessionView, { openRestSheet, itemMenu, requestFinish } from './views/session.js';
 import renderPrograms, {
@@ -157,6 +158,9 @@ initActions();
 
 /* шаги из ссылки: ?steps=8500&date=2026-11-30 (например, из «Здоровья» через команды) */
 if (consumeStepsFromUrl()) toast('Шаги добавлены', 'success');
+
+/* автошаги: тихо подтягиваем при запуске */
+autoSyncSteps();
 
 /* навигация */
 action('go', (el) => navigate(el.dataset.view, {}));
@@ -516,6 +520,8 @@ export function openWorkoutWhenSheet(w, onSaved) {
     if (onSaved) onSaved();
   });
 }
+
+action('steps-sync', () => openStepsSyncSheet());
 
 action('import-steps', () => {
   const input = document.createElement('input');
