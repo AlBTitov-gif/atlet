@@ -18,6 +18,7 @@ import {
   addSet, removeSet, updateSet, addExercise, removeItem, moveItem, replaceExercise, fillFromLast,
   finishSession, discardSession, repeatWorkout, syncTimerSettings,
 } from './session.js';
+import { openStepsSheet, consumeStepsFromUrl, parseStepsText, importSteps } from './steps.js';
 import renderToday from './views/today.js';
 import renderSessionView, { openRestSheet, itemMenu, requestFinish } from './views/session.js';
 import renderPrograms, {
@@ -153,6 +154,9 @@ window.addEventListener('hashchange', () => {});
    Действия
    ============================================================ */
 initActions();
+
+/* шаги из ссылки: ?steps=8500&date=2026-11-30 (например, из «Здоровья» через команды) */
+if (consumeStepsFromUrl()) toast('Шаги добавлены', 'success');
 
 /* навигация */
 action('go', (el) => navigate(el.dataset.view, {}));
@@ -513,6 +517,24 @@ export function openWorkoutWhenSheet(w, onSaved) {
   });
 }
 
+action('import-steps', () => {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.csv,.txt,.json,application/json,text/csv';
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    const rows = parseStepsText(await f.text());
+    const n = importSteps(rows);
+    toast(n ? `Загружено дней: ${n}` : 'Не нашёл даты и шаги в файле', n ? 'success' : 'danger');
+    if (n) refresh();
+  };
+  input.click();
+});
+
+action('open-steps', (el) => {
+  openStepsSheet(el?.dataset?.date || isoDate(new Date()));
+});
 action('finish-session', () => requestFinish());
 action('leave-session', async () => {
   if (!activeSession()) {

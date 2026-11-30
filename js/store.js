@@ -40,6 +40,7 @@ export function defaultState() {
     workouts: [],
     measurements: [],
     photos: [],
+    steps: {},
     session: null,
     activeProgramId: null,
     programStart: null,

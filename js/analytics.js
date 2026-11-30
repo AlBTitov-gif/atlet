@@ -4,6 +4,7 @@
 import { baseExercises, GROUPS } from './exercises.js';
 import { SPORTS, isSport, sportOf, sportScore, sportIntensity, MINUTES_PER_SET } from './sports.js';
 import { MUSCLES, exerciseMuscles } from './muscles.js';
+import { stepsMinutes, STEPS_PER_MINUTE } from './steps.js';
 import { num, sum, e1rm, isoDate, startOfWeek, addDays, parseDate, daysBetween, groupBy } from './utils.js';
 import { state } from './store.js';
 
@@ -399,8 +400,16 @@ export function enduranceStats(fromIso, toIso = isoDate(new Date())) {
       byName[key] = (byName[key] || 0) + mins * k;
     }
   }
+  const walkRaw = stepsMinutes(fromIso, toIso);
+  const walkMin = walkRaw * 0.5;
+  if (walkMin > 0) byName['Шаги'] = (byName['Шаги'] || 0) + walkMin;
+  const trainMin = minutes;
+  minutes += walkMin;
   return {
     minutes: Math.round(minutes),
+    trainMinutes: Math.round(trainMin),
+    walkMinutes: Math.round(walkMin),
+    walkRawMinutes: walkRaw,
     sessions,
     target,
     pct: target > 0 ? Math.min(200, (minutes / target) * 100) : 0,

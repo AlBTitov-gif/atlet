@@ -19,6 +19,7 @@ import { muscleLoad, muscleLoadDetail, muscleSessionStats, muscleTarget, sportBr
 import { MUSCLE_LABEL } from '../muscles.js';
 import { topbar, emptyState, refresh, sheet, confirmDialog, toast, promptDialog } from '../ui.js';
 import { openMeasureSheet, openPhotoSheet, PHOTO_TYPES } from './measure.js';
+import { openStepsSheet, stepsSummary, todaySteps } from '../steps.js';
 
 let period = 'month';
 let musclePeriod = 'month';
@@ -81,6 +82,8 @@ export default function renderProgress() {
   const sportPct = load.groups.filter((g) => g.group === 'sport' || g.group === 'cardio').reduce((a, g) => a + g.pct, 0);
   const sports = sportBreakdown(from, isoDate(new Date()));
   const endurance = enduranceStats(from, isoDate(new Date()));
+  const steps = stepsSummary(7);
+  const todayStepsCount = todaySteps();
 
   const body = `
     <div class="pad" style="margin-top:6px">
@@ -153,6 +156,32 @@ export default function renderProgress() {
       ${load.workouts === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
     </div>
 
+
+    <div class="section-title"><h2>Шаги</h2><span class="muted">цель 8000 в день</span></div>
+    <div class="pad">
+      <div class="card card--pad">
+        <div class="endu">
+          <div class="endu__val">${todayStepsCount.toLocaleString('ru-RU')}<small> сегодня</small></div>
+          <div class="endu__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</div>
+        </div>
+        <div class="endu__bar"><i style="width:${Math.min(100, (todayStepsCount / 8000) * 100)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
+        <div class="steps-chart">
+          ${steps.series
+            .map((x) => {
+              const h = Math.max(3, Math.round((x.steps / Math.max(8000, steps.best || 1)) * 44));
+              const d = new Date(x.date);
+              return `<div class="steps-col" title="${x.date}: ${x.steps}">
+                <i style="height:${h}px"></i>
+                <span>${d.getDate()}</span>
+              </div>`;
+            })
+            .join("")}
+        </div>
+        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за неделю</div>
+        <button class="btn btn--soft btn--block" style="margin-top:12px" data-action="open-steps">Добавить шаги</button>
+      </div>
+    </div>
+
     <div class="section-title"><h2>Выносливость</h2><span class="muted">цель 150 мин в неделю</span></div>
     <div class="pad">
       <div class="card card--pad">
@@ -162,7 +191,7 @@ export default function renderProgress() {
         </div>
         <div class="endu__bar"><i style="width:${Math.min(100, endurance.pct)}%"></i></div>
         <div class="endu__sub">
-          цель ${endurance.target} мин за ${periodLabel(period).toLowerCase()} · ${endurance.sessions} ${plural(endurance.sessions, "тренировка", "тренировки", "тренировок")} спорта и кардио
+          цель ${endurance.target} мин за ${periodLabel(period).toLowerCase()} · тренировки ${endurance.trainMinutes} мин + шаги ${endurance.walkMinutes} мин
         </div>
         ${
           endurance.byName.length
