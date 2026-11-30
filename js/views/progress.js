@@ -5,7 +5,7 @@ import { state, save } from '../store.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, num, fmt, fmtVolume, fmtMinutes, fmtDate, fmtDateShort, fmtWeight, isoDate, addDays,
-  plural, e1rm, haptic,
+  plural, e1rm, haptic, fmtDateFull,
 } from '../utils.js';
 import {
   weekSummary, weeklySeries, weeklyCount, groupVolume, topExercises, topRecords, totalStats,
@@ -15,12 +15,18 @@ import { GROUPS, GROUP_ORDER, MUSCLE_GROUPS } from '../exercises.js';
 import { bodyMapSvg } from '../body-map.js';
 import { anatomySvg, LABEL_META } from '../anatomy.js';
 import { anatomy360Html, mountAnatomy360, heatColor } from '../anatomy360.js';
-import { muscleLoad, muscleLoadDetail, sportBreakdown } from '../analytics.js';
+import { muscleLoad, muscleLoadDetail, muscleSessionStats, muscleTarget, sportBreakdown } from '../analytics.js';
 import { MUSCLE_LABEL } from '../muscles.js';
 import { topbar, emptyState, refresh, sheet, confirmDialog, toast, promptDialog } from '../ui.js';
 import { openMeasureSheet, openPhotoSheet, PHOTO_TYPES } from './measure.js';
 
 let period = 'month';
+let musclePeriod = 'month';
+
+const MUSCLE_PERIODS = [
+  { id: 'week', label: 'Неделя', days: 7 },
+  { id: 'month', label: 'Месяц', days: 30 },
+];
 
 const PERIODS = [
   { id: 'week', label: '7 дней', days: 7 },
@@ -49,7 +55,17 @@ export default function renderProgress() {
   const pctMap = Object.fromEntries(load.groups.map((g) => [g.group, g.pct]));
   const muscleLoads = muscleLoadDetail(from, isoDate(new Date()));
   const musclePct = Object.fromEntries(muscleLoads.map((m) => [m.muscle, m.pct]));
-  const muscleMax = Math.max(1, ...muscleLoads.map((m) => m.pct));
+
+  // ---- прогресс по мышцам относительно цели ----
+  const mPeriodDays = musclePeriod === 'week' ? 7 : 30;
+  const mFrom = isoDate(addDays(new Date(), -mPeriodDays + 1));
+  const mTarget = muscleTarget(mPeriodDays);
+  const mStats = muscleSessionStats(mFrom, isoDate(new Date())).map((s) => ({
+    ...s,
+    target: mTarget,
+    pct: (s.sessions / mTarget) * 100,
+  }));
+  const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
   const sportPct = load.groups.filter((g) => g.group === 'sport' || g.group === 'cardio').reduce((a, g) => a + g.pct, 0);
   const sports = sportBreakdown(from, isoDate(new Date()));
 
@@ -86,32 +102,38 @@ export default function renderProgress() {
       </div>
     </div>
 
-    <div class="section-title"><h2>Нагрузка по мышцам</h2><span class="muted">% от всей нагрузки</span></div>
+    <div class="section-title"><h2>Прогресс по мышцам</h2><span class="muted">${mTarget} ${plural(mTarget, "тренировка", "тренировки", "тренировок")} = 100%</span></div>
     <div class="pad">
+      <div class="segmented segmented--sm" style="margin-bottom:10px">
+        ${MUSCLE_PERIODS.map((p) => `<button data-mperiod="${p.id}" class="${musclePeriod === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
+      </div>
       <div class="card card--pad bodymap-card">
         <div class="anatomy-wrap">
-          ${anatomy360Html(musclePct)}
+          ${anatomy360Html(mMap)}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
-          <span>${load.workouts} ${plural(load.workouts, "тренировка", "тренировки", "тренировок")} · ${periodLabel(period).toLowerCase()}</span>
+          <span>${mStats.filter((s) => s.sessions > 0).length} из ${mStats.length} мышц · ${musclePeriod === 'week' ? 'неделя' : 'месяц'}</span>
         </div>
         <div class="bodymap-legend">
-          ${muscleLoads
-            .filter((x) => x.pct >= 0.5)
-            .map((x) => {
-              const rel = (x.pct / muscleMax) * 100;
-              const color = heatColor(rel);
-              return `<div class="bm-row">
+          ${mStats
+            .slice()
+            .sort((a, b) => b.pct - a.pct || b.sessions - a.sessions)
+            .map((s) => {
+              const shown = Math.round(s.pct);
+              const width = Math.min(100, s.pct);
+              const color = heatColor(Math.min(100, s.pct));
+              return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
                 <span class="bm-dot" style="background:${color}"></span>
-                <span class="bm-name">${MUSCLE_LABEL[x.muscle]}</span>
-                <span class="bm-pct num">${Math.round(x.pct)}%</span>
-                <span class="bm-track"><span class="bm-fill" style="width:${Math.min(100, rel * 0.92)}%;background:${color}"></span></span>
-              </div>`;
+                <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
+                <span class="bm-count num">${s.sessions}/${s.target}</span>
+                <span class="bm-pct num">${shown}%</span>
+                <span class="bm-track"><span class="bm-fill" style="width:${width}%;background:${color}"></span></span>
+              </button>`;
             })
             .join("")}
-          ${load.sportSeconds ? `<div class="bm-row bm-row--sport"><span class="bm-dot" style="background:${GROUPS.sport.color}"></span><span class="bm-name">Спорт</span><span class="bm-pct num">${Math.round(sportPct)}%</span><span class="bm-track"><span class="bm-fill" style="width:${Math.min(100, sportPct * 2)}%;background:${GROUPS.sport.color}"></span></span></div>` : ""}
         </div>
+        <div class="f360__hint" style="margin-top:8px">Нажмите на мышцу — подробности</div>
       </div>
       ${load.workouts === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
     </div>
@@ -232,6 +254,15 @@ export default function renderProgress() {
       }) + `<div class="view">${body}</div>`,
     mount() {
       mountAnatomy360();
+      for (const b of document.querySelectorAll('[data-mperiod]')) {
+        b.addEventListener('click', () => {
+          musclePeriod = b.dataset.mperiod;
+          refresh();
+        });
+      }
+      for (const b of document.querySelectorAll('[data-muscle]')) {
+        b.addEventListener('click', () => openMuscleSheet(b.dataset.muscle));
+      }
       for (const b of document.querySelectorAll('[data-period]')) {
         b.addEventListener('click', () => {
           period = b.dataset.period;
@@ -241,6 +272,67 @@ export default function renderProgress() {
       }
     },
   };
+}
+
+
+/* ---------- свод по одной мышце ---------- */
+export function openMuscleSheet(muscle) {
+  const days = musclePeriod === "week" ? 7 : 30;
+  const target = muscleTarget(days);
+  const to = isoDate(new Date());
+  const from = isoDate(addDays(new Date(), -days + 1));
+  const prevTo = isoDate(addDays(new Date(), -days));
+  const prevFrom = isoDate(addDays(new Date(), -days * 2 + 1));
+
+  const cur = muscleSessionStats(from, to).find((x) => x.muscle === muscle);
+  const prev = muscleSessionStats(prevFrom, prevTo).find((x) => x.muscle === muscle);
+  const pct = Math.round((cur.sessions / target) * 100);
+  const delta = cur.sessions - prev.sessions;
+  const color = heatColor(Math.min(100, (cur.sessions / target) * 100));
+  const status = pct >= 100 ? "Пиковая зона" : pct >= 50 ? "Половина цели" : pct > 0 ? "Недобор" : "Не тренировалась";
+
+  const topRows = cur.top.length
+    ? cur.top
+        .map(
+          (t) => `<div class="mrow">
+            <span class="mrow__name">${escapeHtml(exerciseName(t.id))}</span>
+            <span class="mrow__val num">${t.sets} ${plural(t.sets, "подход", "подхода", "подходов")}</span>
+          </div>`
+        )
+        .join("")
+    : '<div class="hint-box">За период нет упражнений на эту мышцу</div>';
+
+  const sh = sheet({
+    title: MUSCLE_LABEL[muscle],
+    sub: musclePeriod === "week" ? "Прогресс за неделю" : "Прогресс за месяц",
+    body: `
+      <div class="mprog">
+        <div class="mprog__ring" style="--p:${Math.min(100, pct)}%;--c:${color}">
+          <b>${pct}%</b><span>${cur.sessions}/${target}</span>
+        </div>
+        <div class="mprog__info">
+          <div class="mprog__status" style="color:${color}">${status}</div>
+          <div class="mprog__sub">Цель: ${target} ${plural(target, "тренировка", "тренировки", "тренировок")} за ${musclePeriod === "week" ? "неделю" : "месяц"}</div>
+          <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}">
+            ${delta > 0 ? "+" : ""}${delta} к прошлому периоду
+          </div>
+        </div>
+      </div>
+
+      <div class="metrics" style="margin-top:14px">
+        <div class="metric"><div class="metric__v">${cur.sessions}</div><div class="metric__l">Тренировок</div></div>
+        <div class="metric"><div class="metric__v">${cur.sets}</div><div class="metric__l">Подходов</div></div>
+        <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
+      </div>
+
+      <div class="section-title" style="margin-top:16px"><h2>Последний раз</h2></div>
+      <div class="hint-box">${cur.lastDate ? fmtDateFull(new Date(cur.lastDate), true) : "Пока не было"}</div>
+
+      <div class="section-title" style="margin-top:16px"><h2>Упражнения</h2></div>
+      <div class="card">${topRows}</div>
+    `,
+  });
+  return sh;
 }
 
 function periodLabel(p) {

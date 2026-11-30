@@ -329,6 +329,53 @@ export function sportBreakdown(fromIso, toIso = isoDate(new Date())) {
 }
 
 
+
+/** Сколько РАЗ мышца тренировалась (сессии), подходы, объём, последняя дата */
+export function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
+  const out = {};
+  for (const m of MUSCLES) out[m] = { muscle: m, sessions: 0, sets: 0, volume: 0, lastDate: "", ex: {} };
+  const list = finishedWorkouts().filter((w) => {
+    const d = w.date || isoDate(w.startedAt);
+    return d >= fromIso && d <= toIso;
+  });
+  for (const w of list) {
+    const d = w.date || isoDate(w.startedAt);
+    const touched = new Set();
+    for (const it of w.items || []) {
+      const ex = exerciseById(it.exerciseId);
+      if (!ex) continue;
+      const done = (it.sets || []).filter((s) => s.done);
+      if (!done.length) continue;
+      const mm = exerciseMuscles(ex);
+      const vol = done.reduce((x, s) => x + (num(s.weight) || 0) * (num(s.reps) || 0), 0);
+      for (const m of Object.keys(mm)) {
+        const row = out[m];
+        if (!row) continue;
+        touched.add(m);
+        row.sets += done.length;
+        row.volume += vol;
+        const e = row.ex[it.exerciseId] || (row.ex[it.exerciseId] = { id: it.exerciseId, sets: 0, volume: 0 });
+        e.sets += done.length;
+        e.volume += vol;
+      }
+    }
+    for (const m of touched) {
+      out[m].sessions += 1;
+      if (d > out[m].lastDate) out[m].lastDate = d;
+    }
+  }
+  return MUSCLES.map((m) => {
+    const r = out[m];
+    const top = Object.values(r.ex).sort((x, y) => y.sets - x.sets).slice(0, 3);
+    return { muscle: m, sessions: r.sessions, sets: r.sets, volume: r.volume, lastDate: r.lastDate, top };
+  });
+}
+
+/** Цель: 1 тренировка мышцы в неделю (≈4 в месяц) */
+export function muscleTarget(days) {
+  return Math.max(1, Math.round((days / 7) * 1));
+}
+
 /** Нагрузка по конкретным мышцам (бицепс, трицепс, квадрицепс и т.д.) */
 export function muscleLoadDetail(fromIso, toIso = isoDate(new Date())) {
   const scores = {};

@@ -53,13 +53,11 @@ export function heatColor(pct) {
 
 function frameHtml(angle, index, pct) {
   const n = String(angle).padStart(3, '0');
-  const maxPct = Math.max(1, ...Object.values(pct));
   const tints = ZONES.map((zone) => {
     const v = zoneValue(zone, angle, pct);
-    const ratio = v / maxPct;
-    if (ratio < 0.3) return '';
-    const rel = ratio * 100;
-    const opacity = Math.min(0.9, 0.28 + ratio * 0.55);
+    if (v <= 1) return '';
+    const rel = Math.min(100, v);
+    const opacity = Math.min(0.92, 0.24 + (rel / 100) * 0.62);
     return (
       `<div class="f360-tint" data-zone="${zone}" data-pct="${v.toFixed(1)}" ` +
       `style="background:${heatColor(rel)};opacity:${opacity.toFixed(2)};` +

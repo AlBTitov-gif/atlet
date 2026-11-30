@@ -210,7 +210,7 @@
 }
 .bm-row {
   display: grid;
-  grid-template-columns: 8px 1fr auto;
+  grid-template-columns: 8px 1fr auto auto;
   align-items: center;
   column-gap: 8px;
   row-gap: 2px;
@@ -233,7 +233,7 @@
   font-variant-numeric: tabular-nums;
 }
 .bm-track {
-  grid-column: 2 / 4;
+  grid-column: 2 / -1;
   height: 4px;
   border-radius: 2px;
   background: var(--surface-3);
@@ -524,4 +524,114 @@
   height: 5px;
   border-radius: 3px;
   background: linear-gradient(90deg, #527bb9, #63afcb 25%, #e4c861 50%, #f18c38 75%, #e91e2c);
+}
+
+/* переключатель периода в блоке мышц */
+.segmented--sm button {
+  height: 32px;
+  font-size: 13px;
+}
+/* строка мышцы — кликабельная */
+.bm-row--tap {
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  border-radius: 8px;
+}
+.bm-row--tap:active {
+  background: var(--surface-2);
+}
+.bm-count {
+  font-size: 11px;
+  color: var(--text-3);
+  min-width: 30px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* свод по мышце */
+.mprog {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.mprog__ring {
+  width: 96px;
+  height: 96px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  background: conic-gradient(var(--c) var(--p), var(--surface-3) 0);
+  position: relative;
+}
+.mprog__ring::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+.mprog__ring b,
+.mprog__ring span {
+  position: relative;
+  z-index: 1;
+  line-height: 1.1;
+}
+.mprog__ring b {
+  font-size: 22px;
+  font-weight: 700;
+}
+.mprog__ring span {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.mprog__info {
+  min-width: 0;
+}
+.mprog__status {
+  font-size: 16px;
+  font-weight: 650;
+}
+.mprog__sub {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 3px;
+}
+.mprog__delta {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 6px;
+}
+.mprog__delta.is-up {
+  color: var(--accent);
+}
+.mprog__delta.is-down {
+  color: #f18c38;
+}
+.mrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.mrow:last-child {
+  border-bottom: 0;
+}
+.mrow__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mrow__val {
+  color: var(--text-3);
+  font-size: 13px;
+  flex: none;
 }
