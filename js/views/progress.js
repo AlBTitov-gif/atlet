@@ -56,16 +56,25 @@ export default function renderProgress() {
   const muscleLoads = muscleLoadDetail(from, isoDate(new Date()));
   const musclePct = Object.fromEntries(muscleLoads.map((m) => [m.muscle, m.pct]));
 
-  // ---- прогресс по мышцам относительно цели ----
-  const mPeriodDays = musclePeriod === 'week' ? 7 : 30;
+  // ---- прогресс по мышцам ----
+  // неделя: доля нагрузки за 7 дней (как раньше, в сумме 100%)
+  // месяц: выполнение цели — 4 тренировки на мышцу = 100%
+  const isWeek = musclePeriod === 'week';
+  const mPeriodDays = isWeek ? 7 : 30;
   const mFrom = isoDate(addDays(new Date(), -mPeriodDays + 1));
   const mTarget = muscleTarget(mPeriodDays);
+  const mShare = Object.fromEntries(
+    muscleLoadDetail(mFrom, isoDate(new Date())).map((m) => [m.muscle, m.pct])
+  );
+  const mTargets = isWeek ? null : mTarget;
   const mStats = muscleSessionStats(mFrom, isoDate(new Date())).map((s) => ({
     ...s,
-    target: mTarget,
-    pct: (s.sessions / mTarget) * 100,
+    target: mTargets,
+    pct: isWeek ? mShare[s.muscle] || 0 : (s.sessions / mTarget) * 100,
   }));
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
+  const mMax = Math.max(1, ...mStats.map((s) => s.pct));
+  const mRel = (v) => (isWeek ? Math.pow(v / mMax, 1.3) * 100 : Math.min(100, v));
   const sportPct = load.groups.filter((g) => g.group === 'sport' || g.group === 'cardio').reduce((a, g) => a + g.pct, 0);
   const sports = sportBreakdown(from, isoDate(new Date()));
 
@@ -102,18 +111,18 @@ export default function renderProgress() {
       </div>
     </div>
 
-    <div class="section-title"><h2>Прогресс по мышцам</h2><span class="muted">${mTarget} ${plural(mTarget, "тренировка", "тренировки", "тренировок")} = 100%</span></div>
+    <div class="section-title"><h2>Прогресс по мышцам</h2><span class="muted">${isWeek ? "доля нагрузки за неделю" : mTarget + " " + plural(mTarget, "тренировка", "тренировки", "тренировок") + " = 100%"}</span></div>
     <div class="pad">
       <div class="segmented segmented--sm" style="margin-bottom:10px">
         ${MUSCLE_PERIODS.map((p) => `<button data-mperiod="${p.id}" class="${musclePeriod === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
       </div>
       <div class="card card--pad bodymap-card">
         <div class="anatomy-wrap">
-          ${anatomy360Html(mMap)}
+          ${anatomy360Html(mMap, isWeek ? 'share' : 'goal')}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
-          <span>${mStats.filter((s) => s.sessions > 0).length} из ${mStats.length} мышц · ${musclePeriod === 'week' ? 'неделя' : 'месяц'}</span>
+          <span>${mStats.filter((s) => s.sessions > 0).length} из ${mStats.length} мышц · ${isWeek ? 'неделя' : 'месяц'}</span>
         </div>
         <div class="bodymap-legend">
           ${mStats
@@ -121,12 +130,12 @@ export default function renderProgress() {
             .sort((a, b) => b.pct - a.pct || b.sessions - a.sessions)
             .map((s) => {
               const shown = Math.round(s.pct);
-              const width = Math.min(100, s.pct);
-              const color = heatColor(Math.min(100, s.pct));
+              const width = Math.max(2, mRel(s.pct));
+              const color = heatColor(mRel(s.pct));
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
                 <span class="bm-dot" style="background:${color}"></span>
                 <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
-                <span class="bm-count num">${s.sessions}/${s.target}</span>
+                <span class="bm-count num">${isWeek ? s.sessions : s.sessions + "/" + s.target}</span>
                 <span class="bm-pct num">${shown}%</span>
                 <span class="bm-track"><span class="bm-fill" style="width:${width}%;background:${color}"></span></span>
               </button>`;
@@ -277,7 +286,8 @@ export default function renderProgress() {
 
 /* ---------- свод по одной мышце ---------- */
 export function openMuscleSheet(muscle) {
-  const days = musclePeriod === "week" ? 7 : 30;
+  const isWeek = musclePeriod === "week";
+  const days = isWeek ? 7 : 30;
   const target = muscleTarget(days);
   const to = isoDate(new Date());
   const from = isoDate(addDays(new Date(), -days + 1));
@@ -286,10 +296,27 @@ export function openMuscleSheet(muscle) {
 
   const cur = muscleSessionStats(from, to).find((x) => x.muscle === muscle);
   const prev = muscleSessionStats(prevFrom, prevTo).find((x) => x.muscle === muscle);
-  const pct = Math.round((cur.sessions / target) * 100);
+  const share = muscleLoadDetail(from, to).find((x) => x.muscle === muscle)?.pct || 0;
+
+  const pct = isWeek ? Math.round(share) : Math.round((cur.sessions / target) * 100);
   const delta = cur.sessions - prev.sessions;
-  const color = heatColor(Math.min(100, (cur.sessions / target) * 100));
-  const status = pct >= 100 ? "Пиковая зона" : pct >= 50 ? "Половина цели" : pct > 0 ? "Недобор" : "Не тренировалась";
+  const color = heatColor(Math.min(100, pct));
+  const status = isWeek
+    ? share >= 18
+      ? "Акцент недели"
+      : share >= 8
+        ? "Заметная доля"
+        : share > 0
+          ? "Небольшая доля"
+          : "Не тренировалась"
+    : pct >= 100
+      ? "Пиковая зона"
+      : pct >= 50
+        ? "Половина цели"
+        : pct > 0
+          ? "Недобор"
+          : "Не тренировалась";
+  const subtitle = isWeek ? "Доля в нагрузке за неделю" : `Цель: ${target} ${plural(target, "тренировка", "тренировки", "тренировок")} за месяц`;
 
   const topRows = cur.top.length
     ? cur.top
@@ -304,15 +331,15 @@ export function openMuscleSheet(muscle) {
 
   const sh = sheet({
     title: MUSCLE_LABEL[muscle],
-    sub: musclePeriod === "week" ? "Прогресс за неделю" : "Прогресс за месяц",
+    sub: isWeek ? "Прогресс за неделю" : "Прогресс за месяц",
     body: `
       <div class="mprog">
         <div class="mprog__ring" style="--p:${Math.min(100, pct)}%;--c:${color}">
-          <b>${pct}%</b><span>${cur.sessions}/${target}</span>
+          <b>${pct}%</b><span>${isWeek ? `${cur.sessions} трен.` : `${cur.sessions}/${target}`}</span>
         </div>
         <div class="mprog__info">
           <div class="mprog__status" style="color:${color}">${status}</div>
-          <div class="mprog__sub">Цель: ${target} ${plural(target, "тренировка", "тренировки", "тренировок")} за ${musclePeriod === "week" ? "неделю" : "месяц"}</div>
+          <div class="mprog__sub">${subtitle}</div>
           <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}">
             ${delta > 0 ? "+" : ""}${delta} к прошлому периоду
           </div>

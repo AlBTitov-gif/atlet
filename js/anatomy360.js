@@ -51,12 +51,21 @@ export function heatColor(pct) {
   return 'rgb(233, 30, 44)';
 }
 
-function frameHtml(angle, index, pct) {
+function frameHtml(angle, index, pct, mode = 'goal') {
   const n = String(angle).padStart(3, '0');
+  const maxVal = Math.max(1, ...Object.values(pct));
   const tints = ZONES.map((zone) => {
     const v = zoneValue(zone, angle, pct);
     if (v <= 1) return '';
-    const rel = Math.min(100, v);
+    const share = v / maxVal;
+    let rel;
+    if (mode === 'share') {
+      if (share < 0.22) return '';
+      rel = Math.pow(share, 1.3) * 100;
+    } else {
+      rel = Math.min(100, v);
+      if (rel < 30) return '';
+    }
     const opacity = Math.min(0.92, 0.24 + (rel / 100) * 0.62);
     return (
       `<div class="f360-tint" data-zone="${zone}" data-pct="${v.toFixed(1)}" ` +
@@ -77,8 +86,8 @@ function frameHtml(angle, index, pct) {
 /**
  * @param {Record<string, number>} pct — проценты по группам мышц
  */
-export function anatomy360Html(pct = {}) {
-  const frames = VIEWS.map((a, i) => frameHtml(a, i, pct)).join('');
+export function anatomy360Html(pct = {}, mode = 'goal') {
+  const frames = VIEWS.map((a, i) => frameHtml(a, i, pct, mode)).join('');
   const dots = VIEWS.map(
     (a, i) =>
       `<button class="f360__dot ${i === 0 ? 'is-on' : ''}" data-goto="${i}" aria-label="${VIEW_NAME[a]}"></button>`
