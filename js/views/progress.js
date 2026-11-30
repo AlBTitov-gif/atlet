@@ -15,7 +15,7 @@ import { GROUPS, GROUP_ORDER, MUSCLE_GROUPS } from '../exercises.js';
 import { bodyMapSvg } from '../body-map.js';
 import { anatomySvg, LABEL_META } from '../anatomy.js';
 import { anatomy360Html, mountAnatomy360, heatColor } from '../anatomy360.js';
-import { muscleLoad, muscleLoadDetail, muscleSessionStats, muscleTarget, sportBreakdown } from '../analytics.js';
+import { muscleLoad, muscleLoadDetail, muscleSessionStats, muscleTarget, sportBreakdown, enduranceStats } from '../analytics.js';
 import { MUSCLE_LABEL } from '../muscles.js';
 import { topbar, emptyState, refresh, sheet, confirmDialog, toast, promptDialog } from '../ui.js';
 import { openMeasureSheet, openPhotoSheet, PHOTO_TYPES } from './measure.js';
@@ -62,7 +62,7 @@ export default function renderProgress() {
   const isWeek = musclePeriod === 'week';
   const mPeriodDays = isWeek ? 7 : 30;
   const mFrom = isoDate(addDays(new Date(), -mPeriodDays + 1));
-  const mTarget = muscleTarget(mPeriodDays);
+  const mTarget = muscleTarget();
   const mShare = Object.fromEntries(
     muscleLoadDetail(mFrom, isoDate(new Date())).map((m) => [m.muscle, m.pct])
   );
@@ -72,7 +72,7 @@ export default function renderProgress() {
       ...s,
       share,
       target: mTarget,
-      pct: isWeek ? share : share / 4, // месяц: доля за 30 дней, приведённая к неделе
+      pct: isWeek ? share : (s.sessionsEff / mTarget) * 100, // месяц: тренировки с весом по интенсивности
     };
   });
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
@@ -80,6 +80,7 @@ export default function renderProgress() {
   const mRel = (v) => (isWeek ? Math.pow(v / mMax, 1.3) * 100 : Math.min(100, v));
   const sportPct = load.groups.filter((g) => g.group === 'sport' || g.group === 'cardio').reduce((a, g) => a + g.pct, 0);
   const sports = sportBreakdown(from, isoDate(new Date()));
+  const endurance = enduranceStats(from, isoDate(new Date()));
 
   const body = `
     <div class="pad" style="margin-top:6px">
@@ -114,7 +115,7 @@ export default function renderProgress() {
       </div>
     </div>
 
-    <div class="section-title"><h2>Прогресс по мышцам</h2><span class="muted">${isWeek ? "доля нагрузки за неделю" : "доля нагрузки за месяц ÷ 4"}</span></div>
+    <div class="section-title"><h2>Прогресс по мышцам</h2></div>
     <div class="pad">
       <div class="segmented segmented--sm" style="margin-bottom:10px">
         ${MUSCLE_PERIODS.map((p) => `<button data-mperiod="${p.id}" class="${musclePeriod === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
@@ -130,24 +131,51 @@ export default function renderProgress() {
         <div class="bodymap-legend">
           ${mStats
             .slice()
-            .sort((a, b) => b.pct - a.pct || b.sessions - a.sessions)
+            .sort((a, b) => b.pct - a.pct || b.sessionsEff - a.sessionsEff)
             .map((s) => {
               const shown = s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
               const width = Math.max(2, mRel(s.pct));
               const color = heatColor(mRel(s.pct));
+              const info = isWeek ? String(s.sessions) : `${s.sessionsEff}/${mTarget}`;
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
                 <span class="bm-dot" style="background:${color}"></span>
                 <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
-                <span class="bm-count num">${s.sessions}</span>
+                <span class="bm-count num">${info}</span>
                 <span class="bm-pct num">${shown}%</span>
                 <span class="bm-track"><span class="bm-fill" style="width:${width}%;background:${color}"></span></span>
               </button>`;
             })
             .join("")}
         </div>
-        <div class="f360__hint" style="margin-top:8px">Нажмите на мышцу — подробности</div>
+        <div class="hint-box" style="margin-top:10px">${isWeek ? "Доля нагрузки за неделю: куда ушли силы." : "Норма месяца — 4 тренировки на мышцу. Вес каждой зависит от интенсивности: рабочий вес и повторы относительно вашего максимума."}</div>
+        <div class="f360__hint" style="margin-top:6px">Нажмите на мышцу — подробности</div>
       </div>
       ${load.workouts === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
+    </div>
+
+    <div class="section-title"><h2>Выносливость</h2><span class="muted">цель 150 мин в неделю</span></div>
+    <div class="pad">
+      <div class="card card--pad">
+        <div class="endu">
+          <div class="endu__val">${endurance.minutes}<small> мин</small></div>
+          <div class="endu__pct num">${Math.round(endurance.pct)}%</div>
+        </div>
+        <div class="endu__bar"><i style="width:${Math.min(100, endurance.pct)}%"></i></div>
+        <div class="endu__sub">
+          цель ${endurance.target} мин за ${periodLabel(period).toLowerCase()} · ${endurance.sessions} ${plural(endurance.sessions, "тренировка", "тренировки", "тренировок")} спорта и кардио
+        </div>
+        ${
+          endurance.byName.length
+            ? `<div class="endu__list">${endurance.byName
+                .slice(0, 5)
+                .map(
+                  (x) => `<div class="mrow"><span class="mrow__name">${escapeHtml(x.name)}</span><span class="mrow__val num">${x.minutes} мин</span></div>`
+                )
+                .join("")}</div>`
+            : ""
+        }
+      </div>
+      <div class="hint-box" style="margin-top:10px">Норма — 150 минут в неделю. Растёт от спорта и кардио: 2–3 занятия по 30–60 минут в спокойном темпе или 1–2 интервальные тренировки в неделю.</div>
     </div>
 
     ${
@@ -291,7 +319,7 @@ export default function renderProgress() {
 export function openMuscleSheet(muscle) {
   const isWeek = musclePeriod === "week";
   const days = isWeek ? 7 : 30;
-  const target = muscleTarget(30);
+  const target = muscleTarget();
   const to = isoDate(new Date());
   const from = isoDate(addDays(new Date(), -days + 1));
   const prevTo = isoDate(addDays(new Date(), -days));
@@ -301,7 +329,9 @@ export function openMuscleSheet(muscle) {
   const prev = muscleSessionStats(prevFrom, prevTo).find((x) => x.muscle === muscle);
   const share = muscleLoadDetail(from, to).find((x) => x.muscle === muscle)?.pct || 0;
   const weekly = isWeek ? share : share / 4;
-  const goalDone = Math.min(100, Math.round((cur.sessions / target) * 100));
+  const eff = cur.sessionsEff || 0;
+  const goalDone = Math.min(100, Math.round((eff / target) * 100));
+  const avgIntensity = cur.sets > 0 ? cur.score / cur.sets : 0;
 
   const delta = cur.sessions - prev.sessions;
   const color = heatColor(Math.min(100, weekly * 2.2));
@@ -313,14 +343,14 @@ export function openMuscleSheet(muscle) {
         : share > 0
           ? "Небольшая доля"
           : "Не тренировалась"
-    : cur.sessions >= target
+    : eff >= target
       ? "Цель выполнена"
-      : cur.sessions > 0
+      : eff > 0
         ? "Цель не добрана"
         : "Не тренировалась";
   const subtitle = isWeek
     ? `Доля в нагрузке за неделю`
-    : `≈ ${weekly.toFixed(1)}% в неделю · норма ${target} тренировки`;
+    : `${eff.toFixed(1)} из ${target} тренировок (с учётом интенсивности)`;
 
   const topRows = cur.top.length
     ? cur.top
@@ -351,13 +381,13 @@ export function openMuscleSheet(muscle) {
       </div>
 
       <div class="metrics" style="margin-top:14px">
-        <div class="metric"><div class="metric__v">${cur.sessions}</div><div class="metric__l">Тренировок</div></div>
+        <div class="metric"><div class="metric__v">${eff.toFixed(1)}</div><div class="metric__l">Тренировок (взвеш.)</div></div>
         <div class="metric"><div class="metric__v">${cur.sets}</div><div class="metric__l">Подходов</div></div>
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
       ${isWeek ? "" : `<div class="section-title" style="margin-top:16px"><h2>Норма месяца</h2></div>
-      <div class="hint-box">${cur.sessions} из ${target} тренировок · ${goalDone}% ${cur.sessions >= target ? "· цель выполнена" : ""}</div>`}
+      <div class="hint-box">${eff.toFixed(1)} из ${target} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}`}
 
       <div class="section-title" style="margin-top:16px"><h2>Последний раз</h2></div>
       <div class="hint-box">${cur.lastDate ? fmtDateFull(new Date(cur.lastDate), true) : "Пока не было"}</div>

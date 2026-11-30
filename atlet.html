@@ -3290,6 +3290,51 @@ html.timer-alert .rest-pill {
   filter: blur(0.9px);
 }
 
+/* выносливость */
+.endu {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.endu__val {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.endu__val small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.endu__pct {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.endu__bar {
+  margin-top: 10px;
+  height: 8px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.endu__bar i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #63afcb, #34d399);
+}
+.endu__sub {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.endu__list {
+  margin-top: 8px;
+}
+
 </style>
 </head>
 <body>
@@ -4147,6 +4192,29 @@ const SPORTS = [
   { id: 'sport-other', name: 'Другой спорт', load: { legs: 0.5, core: 0.5, cardio: 0.5 }, dist: false, time: true },
 ];
 
+/* интенсивность вида спорта: 0..1 (сколько нагрузки за минуту) */
+const SPORT_INTENSITY = {
+  'sport-football': 0.9,
+  'sport-volleyball': 0.85,
+  'sport-basketball': 0.9,
+  'sport-tennis': 0.75,
+  'sport-table-tennis': 0.6,
+  'sport-badminton': 0.75,
+  'sport-hockey': 0.95,
+  'sport-swimming': 0.85,
+  'sport-running': 0.85,
+  'sport-cycling': 0.8,
+  'sport-skiing': 0.75,
+  'sport-martial': 0.9,
+  'sport-gym-dance': 0.7,
+  'sport-hiking': 0.65,
+  'sport-yoga': 0.35,
+  'sport-other': 0.6,
+};
+function sportIntensity(id) {
+  return SPORT_INTENSITY[id] ?? 0.6;
+}
+
 const SPORTS_BY_ID = new Map(SPORTS.map((s) => [s.id, s]));
 
 function isSport(ex) {
@@ -4716,86 +4784,167 @@ function sportBreakdown(fromIso, toIso = isoDate(new Date())) {
 
 
 
-/** Сколько РАЗ мышца тренировалась (сессии), подходы, объём, последняя дата */
+/* ============================================================
+   Модель нагрузки v2: интенсивность через %e1RM, спорт по
+   коэффициентам вида, отдельная метрика выносливости.
+   ============================================================ */
+
+const clamp$1 = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** Лучший расчётный максимум по каждому упражнению (за всё время) */
+function bestE1rmMap() {
+  const best = {};
+  for (const w of finishedWorkouts()) {
+    for (const it of w.items || []) {
+      for (const s of it.sets || []) {
+        if (!s.done) continue;
+        const e = e1rm(s.weight, s.reps);
+        if (e > 0 && (!best[it.exerciseId] || e > best[it.exerciseId])) best[it.exerciseId] = e;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Оценка одного подхода (0.15…1.6 «эффективных подхода»):
+ * % от лучшего e1RM × поправка на число повторов.
+ */
+function setScore(ex, set, best) {
+  const reps = num(set.reps);
+  const weight = num(set.weight);
+  const seconds = num(set.duration);
+  if (ex && ex.time && weight <= 0) {
+    // упражнение на время: duration в минутах, 1 минута ≈ 0.5 подхода
+    return clamp$1(seconds / 2, 0.2, 1.6);
+  }
+  const e = e1rm(weight, reps);
+  if (e <= 0) return seconds > 0 ? clamp$1(seconds / 2, 0.2, 1.6) : 0;
+  const max = best && best[ex.id] ? best[ex.id] : e;
+  const rel = clamp$1(e / max, 0, 1.15);
+  const repsFactor = clamp$1(1 + 0.03 * (reps - 8), 0.5, 1.6);
+  return clamp$1(rel * repsFactor, 0.15, 1.6);
+}
+
+/** Минуты спорта за период с учётом интенсивности вида */
+function enduranceStats(fromIso, toIso = isoDate(new Date())) {
+  const days = Math.max(1, Math.round((new Date(toIso) - new Date(fromIso)) / 86400000) + 1);
+  const target = Math.round((days / 7) * 150); // 150 минут в неделю
+  let minutes = 0;
+  let sessions = 0;
+  const byName = {};
+  for (const w of finishedWorkouts()) {
+    const d = w.date || isoDate(w.startedAt);
+    if (d < fromIso || d > toIso) continue;
+    for (const it of w.items || []) {
+      const ex = exerciseById(it.exerciseId);
+      if (!ex) continue;
+      const done = (it.sets || []).filter((s) => s.done);
+      if (!done.length) continue;
+      const isSp = ex.sport || ex.group === 'cardio';
+      if (!isSp) continue;
+      const mins = done.reduce((a, s) => a + (num(s.duration) || 0), 0);
+      if (mins <= 0) continue;
+      const k = ex.sport ? sportIntensity(ex.id) : 0.8;
+      minutes += mins * k;
+      sessions += 1;
+      const key = ex.sport ? sportNameSafe(ex) : ex.name;
+      byName[key] = (byName[key] || 0) + mins * k;
+    }
+  }
+  return {
+    minutes: Math.round(minutes),
+    sessions,
+    target,
+    pct: target > 0 ? Math.min(200, (minutes / target) * 100) : 0,
+    byName: Object.entries(byName)
+      .map(([name, m]) => ({ name, minutes: Math.round(m) }))
+      .sort((a, b) => b.minutes - a.minutes),
+  };
+}
+
+function sportNameSafe(ex) {
+  const s = sportOf(ex);
+  return s ? s.name : ex.name;
+}
+
+/** Статистика по мышцам с учётом интенсивности */
 function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
+  const best = bestE1rmMap();
   const out = {};
-  for (const m of MUSCLES) out[m] = { muscle: m, sessions: 0, sets: 0, volume: 0, lastDate: "", ex: {} };
+  for (const m of MUSCLES) {
+    out[m] = {
+      muscle: m, sessions: 0, sessionsEff: 0, sets: 0, volume: 0,
+      score: 0, lastDate: '', ex: {},
+    };
+  }
   const list = finishedWorkouts().filter((w) => {
     const d = w.date || isoDate(w.startedAt);
     return d >= fromIso && d <= toIso;
   });
   for (const w of list) {
     const d = w.date || isoDate(w.startedAt);
-    const touched = new Set();
+    const perMuscle = {};
     for (const it of w.items || []) {
       const ex = exerciseById(it.exerciseId);
       if (!ex) continue;
       const done = (it.sets || []).filter((s) => s.done);
       if (!done.length) continue;
       const mm = exerciseMuscles(ex);
-      const vol = done.reduce((x, s) => x + (num(s.weight) || 0) * (num(s.reps) || 0), 0);
-      for (const m of Object.keys(mm)) {
+      const sport = ex.sport;
+      const minutes = done.reduce((a, s) => a + (num(s.duration) || 0), 0);
+      const sportAmount = sport && minutes > 0 ? (minutes * sportIntensity(ex.id)) / 10 : 0;
+      let amount = 0;
+      if (!sport) {
+        amount = done.reduce((a, s) => a + setScore(ex, s, best), 0);
+      }
+      const vol = done.reduce((a, s) => a + (num(s.weight) || 0) * (num(s.reps) || 0), 0);
+      for (const [m, weight] of Object.entries(mm)) {
         const row = out[m];
         if (!row) continue;
-        touched.add(m);
+        const contribution = (amount + sportAmount) * weight;
+        if (contribution <= 0) continue;
         row.sets += done.length;
         row.volume += vol;
-        const e = row.ex[it.exerciseId] || (row.ex[it.exerciseId] = { id: it.exerciseId, sets: 0, volume: 0 });
+        row.score += contribution;
+        const pm = perMuscle[m] || (perMuscle[m] = 0);
+        perMuscle[m] = pm + contribution;
+        const e = row.ex[it.exerciseId] || (row.ex[it.exerciseId] = { id: it.exerciseId, sets: 0, volume: 0, score: 0 });
         e.sets += done.length;
         e.volume += vol;
+        e.score += contribution;
       }
     }
-    for (const m of touched) {
+    for (const [m, sc] of Object.entries(perMuscle)) {
       out[m].sessions += 1;
+      // 3 «эффективных подхода» ≈ одна полноценная тренировка мышцы
+      out[m].sessionsEff += clamp$1(sc / 3, 0.25, 1.6);
       if (d > out[m].lastDate) out[m].lastDate = d;
     }
   }
   return MUSCLES.map((m) => {
     const r = out[m];
-    const top = Object.values(r.ex).sort((x, y) => y.sets - x.sets).slice(0, 3);
-    return { muscle: m, sessions: r.sessions, sets: r.sets, volume: r.volume, lastDate: r.lastDate, top };
+    const top = Object.values(r.ex).sort((a, b) => b.score - a.score).slice(0, 3);
+    return {
+      muscle: m, sessions: r.sessions, sessionsEff: Math.round(r.sessionsEff * 10) / 10,
+      sets: r.sets, volume: r.volume, score: Math.round(r.score * 10) / 10,
+      lastDate: r.lastDate, top,
+    };
   });
 }
 
-/** Цель: 1 тренировка мышцы в неделю (≈4 в месяц) */
-function muscleTarget(days) {
-  return Math.max(1, Math.round((days / 7) * 1));
+/** Цель: 4 тренировки мышцы в месяц, взвешенные по интенсивности */
+function muscleTarget() {
+  return 4;
 }
 
-/** Нагрузка по конкретным мышцам (бицепс, трицепс, квадрицепс и т.д.) */
+/** Доля нагрузки по конкретным мышцам (взвешенная по интенсивности) */
 function muscleLoadDetail(fromIso, toIso = isoDate(new Date())) {
-  const scores = {};
-  for (const m of MUSCLES) scores[m] = 0;
-  const ws = finishedWorkouts().filter((w) => {
-    const d = w.date || isoDate(w.startedAt);
-    return d >= fromIso && d <= toIso;
-  });
-  for (const w of ws) {
-    for (const it of w.items || []) {
-      const ex = exerciseById(it.exerciseId);
-      if (!ex) continue;
-      const done = (it.sets || []).filter((s) => s.done);
-      if (!done.length) continue;
-      const mm = exerciseMuscles(ex);
-      let amount;
-      if (ex.sport) {
-        const minutes = sum(done, (s) => num(s.duration)) || 45;
-        amount = Math.max(0.6, minutes / 5);
-      } else {
-        amount = done.length * (ex.compound ? 1.15 : 1);
-      }
-      for (const [muscle, weight] of Object.entries(mm)) {
-        if (scores[muscle] === undefined) continue;
-        scores[muscle] += amount * weight;
-      }
-    }
-  }
-  const total = MUSCLES.reduce((x, m) => x + scores[m], 0);
-  return MUSCLES.map((m) => ({
-    muscle: m,
-    score: scores[m],
-    pct: total > 0 ? (scores[m] / total) * 100 : 0,
-  })).sort((x, y) => y.pct - x.pct);
+  const rows = muscleSessionStats(fromIso, toIso);
+  const total = rows.reduce((a, r) => a + r.score, 0);
+  return rows
+    .map((r) => ({ ...r, pct: total > 0 ? (r.score / total) * 100 : 0 }))
+    .sort((a, b) => b.pct - a.pct);
 }
 
 /** Данные для графика объёма по неделям: [{label, volume, count}] */
@@ -8925,7 +9074,7 @@ function renderProgress() {
   const isWeek = musclePeriod === 'week';
   const mPeriodDays = isWeek ? 7 : 30;
   const mFrom = isoDate(addDays(new Date(), -mPeriodDays + 1));
-  const mTarget = muscleTarget(mPeriodDays);
+  const mTarget = muscleTarget();
   const mShare = Object.fromEntries(
     muscleLoadDetail(mFrom, isoDate(new Date())).map((m) => [m.muscle, m.pct])
   );
@@ -8935,7 +9084,7 @@ function renderProgress() {
       ...s,
       share,
       target: mTarget,
-      pct: isWeek ? share : share / 4, // месяц: доля за 30 дней, приведённая к неделе
+      pct: isWeek ? share : (s.sessionsEff / mTarget) * 100, // месяц: тренировки с весом по интенсивности
     };
   });
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
@@ -8943,6 +9092,7 @@ function renderProgress() {
   const mRel = (v) => (isWeek ? Math.pow(v / mMax, 1.3) * 100 : Math.min(100, v));
   const sportPct = load.groups.filter((g) => g.group === 'sport' || g.group === 'cardio').reduce((a, g) => a + g.pct, 0);
   const sports = sportBreakdown(from, isoDate(new Date()));
+  const endurance = enduranceStats(from, isoDate(new Date()));
 
   const body = `
     <div class="pad" style="margin-top:6px">
@@ -8977,7 +9127,7 @@ function renderProgress() {
       </div>
     </div>
 
-    <div class="section-title"><h2>Прогресс по мышцам</h2><span class="muted">${isWeek ? "доля нагрузки за неделю" : "доля нагрузки за месяц ÷ 4"}</span></div>
+    <div class="section-title"><h2>Прогресс по мышцам</h2></div>
     <div class="pad">
       <div class="segmented segmented--sm" style="margin-bottom:10px">
         ${MUSCLE_PERIODS.map((p) => `<button data-mperiod="${p.id}" class="${musclePeriod === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
@@ -8993,24 +9143,51 @@ function renderProgress() {
         <div class="bodymap-legend">
           ${mStats
             .slice()
-            .sort((a, b) => b.pct - a.pct || b.sessions - a.sessions)
+            .sort((a, b) => b.pct - a.pct || b.sessionsEff - a.sessionsEff)
             .map((s) => {
               const shown = s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
               const width = Math.max(2, mRel(s.pct));
               const color = heatColor(mRel(s.pct));
+              const info = isWeek ? String(s.sessions) : `${s.sessionsEff}/${mTarget}`;
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
                 <span class="bm-dot" style="background:${color}"></span>
                 <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
-                <span class="bm-count num">${s.sessions}</span>
+                <span class="bm-count num">${info}</span>
                 <span class="bm-pct num">${shown}%</span>
                 <span class="bm-track"><span class="bm-fill" style="width:${width}%;background:${color}"></span></span>
               </button>`;
             })
             .join("")}
         </div>
-        <div class="f360__hint" style="margin-top:8px">Нажмите на мышцу — подробности</div>
+        <div class="hint-box" style="margin-top:10px">${isWeek ? "Доля нагрузки за неделю: куда ушли силы." : "Норма месяца — 4 тренировки на мышцу. Вес каждой зависит от интенсивности: рабочий вес и повторы относительно вашего максимума."}</div>
+        <div class="f360__hint" style="margin-top:6px">Нажмите на мышцу — подробности</div>
       </div>
       ${load.workouts === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
+    </div>
+
+    <div class="section-title"><h2>Выносливость</h2><span class="muted">цель 150 мин в неделю</span></div>
+    <div class="pad">
+      <div class="card card--pad">
+        <div class="endu">
+          <div class="endu__val">${endurance.minutes}<small> мин</small></div>
+          <div class="endu__pct num">${Math.round(endurance.pct)}%</div>
+        </div>
+        <div class="endu__bar"><i style="width:${Math.min(100, endurance.pct)}%"></i></div>
+        <div class="endu__sub">
+          цель ${endurance.target} мин за ${periodLabel(period).toLowerCase()} · ${endurance.sessions} ${plural(endurance.sessions, "тренировка", "тренировки", "тренировок")} спорта и кардио
+        </div>
+        ${
+          endurance.byName.length
+            ? `<div class="endu__list">${endurance.byName
+                .slice(0, 5)
+                .map(
+                  (x) => `<div class="mrow"><span class="mrow__name">${escapeHtml(x.name)}</span><span class="mrow__val num">${x.minutes} мин</span></div>`
+                )
+                .join("")}</div>`
+            : ""
+        }
+      </div>
+      <div class="hint-box" style="margin-top:10px">Норма — 150 минут в неделю. Растёт от спорта и кардио: 2–3 занятия по 30–60 минут в спокойном темпе или 1–2 интервальные тренировки в неделю.</div>
     </div>
 
     ${
@@ -9154,7 +9331,7 @@ function renderProgress() {
 function openMuscleSheet(muscle) {
   const isWeek = musclePeriod === "week";
   const days = isWeek ? 7 : 30;
-  const target = muscleTarget(30);
+  const target = muscleTarget();
   const to = isoDate(new Date());
   const from = isoDate(addDays(new Date(), -days + 1));
   const prevTo = isoDate(addDays(new Date(), -days));
@@ -9164,7 +9341,9 @@ function openMuscleSheet(muscle) {
   const prev = muscleSessionStats(prevFrom, prevTo).find((x) => x.muscle === muscle);
   const share = muscleLoadDetail(from, to).find((x) => x.muscle === muscle)?.pct || 0;
   const weekly = isWeek ? share : share / 4;
-  const goalDone = Math.min(100, Math.round((cur.sessions / target) * 100));
+  const eff = cur.sessionsEff || 0;
+  const goalDone = Math.min(100, Math.round((eff / target) * 100));
+  const avgIntensity = cur.sets > 0 ? cur.score / cur.sets : 0;
 
   const delta = cur.sessions - prev.sessions;
   const color = heatColor(Math.min(100, weekly * 2.2));
@@ -9176,14 +9355,14 @@ function openMuscleSheet(muscle) {
         : share > 0
           ? "Небольшая доля"
           : "Не тренировалась"
-    : cur.sessions >= target
+    : eff >= target
       ? "Цель выполнена"
-      : cur.sessions > 0
+      : eff > 0
         ? "Цель не добрана"
         : "Не тренировалась";
   const subtitle = isWeek
     ? `Доля в нагрузке за неделю`
-    : `≈ ${weekly.toFixed(1)}% в неделю · норма ${target} тренировки`;
+    : `${eff.toFixed(1)} из ${target} тренировок (с учётом интенсивности)`;
 
   const topRows = cur.top.length
     ? cur.top
@@ -9214,13 +9393,13 @@ function openMuscleSheet(muscle) {
       </div>
 
       <div class="metrics" style="margin-top:14px">
-        <div class="metric"><div class="metric__v">${cur.sessions}</div><div class="metric__l">Тренировок</div></div>
+        <div class="metric"><div class="metric__v">${eff.toFixed(1)}</div><div class="metric__l">Тренировок (взвеш.)</div></div>
         <div class="metric"><div class="metric__v">${cur.sets}</div><div class="metric__l">Подходов</div></div>
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
       ${isWeek ? "" : `<div class="section-title" style="margin-top:16px"><h2>Норма месяца</h2></div>
-      <div class="hint-box">${cur.sessions} из ${target} тренировок · ${goalDone}% ${cur.sessions >= target ? "· цель выполнена" : ""}</div>`}
+      <div class="hint-box">${eff.toFixed(1)} из ${target} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}`}
 
       <div class="section-title" style="margin-top:16px"><h2>Последний раз</h2></div>
       <div class="hint-box">${cur.lastDate ? fmtDateFull(new Date(cur.lastDate), true) : "Пока не было"}</div>
@@ -9971,7 +10150,7 @@ function applyTheme() {
 let filterGroup = 'all';
 let query = '';
 
-function eqIcon$1(eq) {
+function eqIcon$2(eq) {
   return EQUIPMENT[eq]?.icon || 'dumbbell';
 }
 
@@ -10008,7 +10187,7 @@ function renderExercises() {
             <div class="card list">
               ${exs.map(
                 (ex) => `<button class="list__row" data-action="open-exercise" data-id="${ex.id}">
-                  <span class="list__icon" style="background:${GROUPS[g].color}1a;color:${GROUPS[g].color}">${icon(eqIcon$1(ex.eq), 17)}</span>
+                  <span class="list__icon" style="background:${GROUPS[g].color}1a;color:${GROUPS[g].color}">${icon(eqIcon$2(ex.eq), 17)}</span>
                   <span class="grow">
                     <span class="list__label" style="display:block">${escapeHtml(ex.name)}</span>
                     <span class="list__sub">${equipmentLabel(ex.eq)} · ${levelLabel(ex.level)}${ex.custom ? ' · своё' : ''}</span>
@@ -10088,7 +10267,7 @@ function renderExerciseDetail(params) {
   const body = `
     <div class="pad">
       <div class="ex-hero" style="background:linear-gradient(140deg, ${g.color}26, transparent 70%)">
-        <div class="ex-hero__ic" style="background:${g.color}22;color:${g.color}">${icon(eqIcon$1(ex.eq), 30)}</div>
+        <div class="ex-hero__ic" style="background:${g.color}22;color:${g.color}">${icon(eqIcon$2(ex.eq), 30)}</div>
         <div class="h1" style="font-size:24px;margin-top:12px">${escapeHtml(ex.name)}</div>
         <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
           <span class="badge" style="background:${g.color}1f;color:${g.color}">${g.label}</span>
@@ -10102,8 +10281,8 @@ function renderExerciseDetail(params) {
       ${
         recs.sessions
           ? `<div class="metrics" style="margin-top:14px">
-              <div class="metric"><div class="metric__v">${fmtNum$2(recs.maxWeight)}<small>кг</small></div><div class="metric__l">Макс. вес</div></div>
-              <div class="metric"><div class="metric__v">${fmtNum$2(recs.best1rm)}<small>кг</small></div><div class="metric__l">1ПМ (расчёт)</div></div>
+              <div class="metric"><div class="metric__v">${fmtNum$3(recs.maxWeight)}<small>кг</small></div><div class="metric__l">Макс. вес</div></div>
+              <div class="metric"><div class="metric__v">${fmtNum$3(recs.best1rm)}<small>кг</small></div><div class="metric__l">1ПМ (расчёт)</div></div>
               <div class="metric"><div class="metric__v">${recs.sessions}</div><div class="metric__l">Тренировок</div></div>
             </div>`
           : ''
@@ -10128,7 +10307,7 @@ function renderExerciseDetail(params) {
             ${alts.map((a) => {
               const ag = GROUPS[a.group] || g;
               return `<button class="list__row" data-action="open-exercise" data-id="${a.id}">
-                <span class="list__icon" style="background:${ag.color}1a;color:${ag.color}">${icon(eqIcon$1(a.eq), 17)}</span>
+                <span class="list__icon" style="background:${ag.color}1a;color:${ag.color}">${icon(eqIcon$2(a.eq), 17)}</span>
                 <span class="grow"><span class="list__label" style="display:block">${escapeHtml(a.name)}</span><span class="list__sub">${ag.label} · ${equipmentLabel(a.eq)}</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;
@@ -10146,7 +10325,7 @@ function renderExerciseDetail(params) {
                 (h) => `<div class="hist-row">
                   <div class="hist-row__date">${fmtDate(h.date)}</div>
                   <div class="grow">
-                    <div class="hist-sets">${h.sets.map((s) => `<span class="set-pill">${fmtNum$2(s.weight)}×${fmtNum$2(s.reps)}</span>`).join('')}</div>
+                    <div class="hist-sets">${h.sets.map((s) => `<span class="set-pill">${fmtNum$3(s.weight)}×${fmtNum$3(s.reps)}</span>`).join('')}</div>
                   </div>
                   <div class="hist-row__vol num">${Math.round(h.volume)}</div>
                 </div>`
@@ -10168,7 +10347,7 @@ function renderExerciseDetail(params) {
   };
 }
 
-function fmtNum$2(n) {
+function fmtNum$3(n) {
   const v = Number(n) || 0;
   return Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
 }
@@ -10310,7 +10489,7 @@ function matchExercise(name) {
 const DATE_RE = /^(\d{1,2})[.\/-](\d{1,2})(?:[.\/-](\d{2,4}))?$/;
 const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TEXT_RE = /^(\d{1,2})\s+(янв|фев|мар|апр|ма[йя]|июн|июл|авг|сен|окт|ноя|дек)[а-я]*\.?\s*(\d{4})?/i;
-const MONTHS$3 = { янв: 1, фев: 2, мар: 3, апр: 4, май: 5, мая: 5, июн: 6, июл: 7, авг: 8, сен: 9, окт: 10, ноя: 11, дек: 12 };
+const MONTHS$4 = { янв: 1, фев: 2, мар: 3, апр: 4, май: 5, мая: 5, июн: 6, июл: 7, авг: 8, сен: 9, окт: 10, ноя: 11, дек: 12 };
 const SET_RE = /(?:^|[\s,;])(\d+(?:[.,]\d+)?)\s*(?:кг|kg|x|×|\*)\s*(\d+)(?:\s*(?:х|раз|повт\.?))?(?=[\s,;]|$)/gi;
 const REPS_ONLY_RE = /^(?:[^\d,;]+?)\s*((?:\d+\s*[,;]\s*)+\d+)$/;
 const MEASURE_RE = /(вес|талия|грудь|бёдра|бедра|бицепс|шея|бедро|голень|жир|hips|waist|chest|weight)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|см|cm|%)?/i;
@@ -10380,7 +10559,7 @@ function parseHistoryText(text) {
     }
     m = clean.match(DATE_TEXT_RE);
     if (m) {
-      const mon = MONTHS$3[(m[2] || '').toLowerCase().slice(0, 3)];
+      const mon = MONTHS$4[(m[2] || '').toLowerCase().slice(0, 3)];
       const y = m[3] ? Number(m[3]) : new Date().getFullYear();
       if (mon) return isoDate(new Date(y, mon - 1, Number(m[1])));
     }

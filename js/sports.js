@@ -23,6 +23,29 @@ export const SPORTS = [
   { id: 'sport-other', name: 'Другой спорт', load: { legs: 0.5, core: 0.5, cardio: 0.5 }, dist: false, time: true },
 ];
 
+/* интенсивность вида спорта: 0..1 (сколько нагрузки за минуту) */
+export const SPORT_INTENSITY = {
+  'sport-football': 0.9,
+  'sport-volleyball': 0.85,
+  'sport-basketball': 0.9,
+  'sport-tennis': 0.75,
+  'sport-table-tennis': 0.6,
+  'sport-badminton': 0.75,
+  'sport-hockey': 0.95,
+  'sport-swimming': 0.85,
+  'sport-running': 0.85,
+  'sport-cycling': 0.8,
+  'sport-skiing': 0.75,
+  'sport-martial': 0.9,
+  'sport-gym-dance': 0.7,
+  'sport-hiking': 0.65,
+  'sport-yoga': 0.35,
+  'sport-other': 0.6,
+};
+export function sportIntensity(id) {
+  return SPORT_INTENSITY[id] ?? 0.6;
+}
+
 export const SPORTS_BY_ID = new Map(SPORTS.map((s) => [s.id, s]));
 
 export function isSport(ex) {

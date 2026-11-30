@@ -1,0 +1,1236 @@
+{
+ "muscles": [
+  "chest",
+  "back",
+  "shoulders",
+  "biceps",
+  "triceps",
+  "forearms",
+  "core",
+  "glutes",
+  "quads",
+  "hamstrings",
+  "calves"
+ ],
+ "labels": {
+  "chest": "Грудь",
+  "back": "Спина",
+  "shoulders": "Плечи",
+  "biceps": "Бицепс",
+  "triceps": "Трицепс",
+  "forearms": "Предплечья",
+  "core": "Пресс",
+  "glutes": "Ягодицы",
+  "quads": "Квадрицепс",
+  "hamstrings": "Бицепс бедра",
+  "calves": "Голень"
+ },
+ "exercises": [
+  {
+   "id": "bench-press",
+   "name": "Жим штанги лёжа",
+   "group": "chest",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "chest": 1,
+    "triceps": 0.35,
+    "shoulders": 0.25
+   }
+  },
+  {
+   "id": "incline-bench",
+   "name": "Жим штанги на наклонной",
+   "group": "chest",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "chest": 1,
+    "shoulders": 0.45,
+    "triceps": 0.25
+   }
+  },
+  {
+   "id": "incline-db-press",
+   "name": "Жим гантелей на наклонной (30°) скамье вверх",
+   "group": "chest",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "chest": 1,
+    "shoulders": 0.4,
+    "triceps": 0.25
+   }
+  },
+  {
+   "id": "bench-db",
+   "name": "Жим гантелей лёжа",
+   "group": "chest",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "chest": 1,
+    "triceps": 0.3,
+    "shoulders": 0.2
+   }
+  },
+  {
+   "id": "machine-press",
+   "name": "Жим в тренажёре (грудь)",
+   "group": "chest",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "chest": 1,
+    "triceps": 0.3
+   }
+  },
+  {
+   "id": "db-fly",
+   "name": "Разведение гантелей на наклонной (30°) вверх скамье",
+   "group": "chest",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "chest": 1
+   }
+  },
+  {
+   "id": "cable-crossover",
+   "name": "Сведение рук в кроссовере",
+   "group": "chest",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "chest": 1
+   }
+  },
+  {
+   "id": "pec-deck",
+   "name": "Сведение рук в тренажёре (пек-дек)",
+   "group": "chest",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "chest": 1
+   }
+  },
+  {
+   "id": "push-up",
+   "name": "Отжимания от пола",
+   "group": "chest",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "chest": 0.9,
+    "triceps": 0.4,
+    "shoulders": 0.2,
+    "core": 0.2
+   }
+  },
+  {
+   "id": "pullover",
+   "name": "Пуловер с гантелью",
+   "group": "chest",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "chest": 0.6,
+    "back": 0.4
+   }
+  },
+  {
+   "id": "pull-up",
+   "name": "Подтягивания",
+   "group": "back",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "back": 1,
+    "biceps": 0.45,
+    "forearms": 0.2
+   }
+  },
+  {
+   "id": "chin-up",
+   "name": "Подтягивания обратным хватом",
+   "group": "back",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "back": 0.9,
+    "biceps": 0.55,
+    "forearms": 0.2
+   }
+  },
+  {
+   "id": "assisted-pullup",
+   "name": "Подтягивания в гравитроне",
+   "group": "back",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "back": 0.9,
+    "biceps": 0.4
+   }
+  },
+  {
+   "id": "lat-pulldown",
+   "name": "Тяга верхнего блока",
+   "group": "back",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "back": 1,
+    "biceps": 0.35
+   }
+  },
+  {
+   "id": "straight-arm-pulldown",
+   "name": "Тяга блока прямыми руками",
+   "group": "back",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "back": 1
+   }
+  },
+  {
+   "id": "bent-row",
+   "name": "Тяга штанги в наклоне",
+   "group": "back",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "back": 1,
+    "biceps": 0.35,
+    "core": 0.2
+   }
+  },
+  {
+   "id": "tbar-row",
+   "name": "Тяга Т-грифа",
+   "group": "back",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "back": 1,
+    "biceps": 0.3
+   }
+  },
+  {
+   "id": "db-row",
+   "name": "Тяга гантели в наклоне",
+   "group": "back",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "back": 1,
+    "biceps": 0.3
+   }
+  },
+  {
+   "id": "seated-row",
+   "name": "Тяга нижнего блока",
+   "group": "back",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "back": 1,
+    "biceps": 0.3
+   }
+  },
+  {
+   "id": "machine-row",
+   "name": "Тяга в тренажёре (хват сверху)",
+   "group": "back",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "back": 1,
+    "biceps": 0.3
+   }
+  },
+  {
+   "id": "lat-pullover",
+   "name": "Пулловер в блочном тренажёре",
+   "group": "back",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "back": 1
+   }
+  },
+  {
+   "id": "hyperextension",
+   "name": "Гиперэкстензия",
+   "group": "back",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "back": 0.7,
+    "glutes": 0.5,
+    "hamstrings": 0.4
+   }
+  },
+  {
+   "id": "back-extension",
+   "name": "Разгибание спины в тренажёре",
+   "group": "back",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "back": 0.7,
+    "glutes": 0.4,
+    "hamstrings": 0.3
+   }
+  },
+  {
+   "id": "shrug",
+   "name": "Шраги с гантелями",
+   "group": "back",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "back": 1,
+    "shoulders": 0.3
+   }
+  },
+  {
+   "id": "shrug-barbell",
+   "name": "Шраги со штангой",
+   "group": "back",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "back": 1,
+    "shoulders": 0.3
+   }
+  },
+  {
+   "id": "face-pull",
+   "name": "Тяга к лицу (фейс-пулл)",
+   "group": "back",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "shoulders": 0.7,
+    "back": 0.5
+   }
+  },
+  {
+   "id": "ohp",
+   "name": "Жим штанги стоя",
+   "group": "shoulders",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "shoulders": 1,
+    "triceps": 0.4,
+    "core": 0.2
+   }
+  },
+  {
+   "id": "db-shoulder-press",
+   "name": "Жим гантелей сидя",
+   "group": "shoulders",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "shoulders": 1,
+    "triceps": 0.35
+   }
+  },
+  {
+   "id": "arnold-press",
+   "name": "Жим Арнольда",
+   "group": "shoulders",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "shoulders": 1,
+    "triceps": 0.3
+   }
+  },
+  {
+   "id": "lateral-raise",
+   "name": "Махи гантелями в стороны",
+   "group": "shoulders",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "shoulders": 1
+   }
+  },
+  {
+   "id": "cable-lateral",
+   "name": "Махи в кроссовере",
+   "group": "shoulders",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "shoulders": 1
+   }
+  },
+  {
+   "id": "lateral-machine",
+   "name": "Махи в тренажёре (плечи)",
+   "group": "shoulders",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "shoulders": 1
+   }
+  },
+  {
+   "id": "front-raise",
+   "name": "Подъём гантелей перед собой",
+   "group": "shoulders",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "shoulders": 1
+   }
+  },
+  {
+   "id": "upright-row",
+   "name": "Тяга к подбородку",
+   "group": "shoulders",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "shoulders": 0.9,
+    "back": 0.3
+   }
+  },
+  {
+   "id": "rear-fly",
+   "name": "Разведение в наклоне (задняя дельта)",
+   "group": "shoulders",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "shoulders": 0.8,
+    "back": 0.4
+   }
+  },
+  {
+   "id": "pec-deck-reverse",
+   "name": "Обратный пек-дек",
+   "group": "shoulders",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "shoulders": 0.8,
+    "back": 0.4
+   }
+  },
+  {
+   "id": "squat",
+   "name": "Приседания со штангой",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "quads": 1,
+    "glutes": 0.5,
+    "hamstrings": 0.3,
+    "core": 0.3
+   }
+  },
+  {
+   "id": "front-squat",
+   "name": "Фронтальные приседания",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "quads": 1,
+    "glutes": 0.4,
+    "core": 0.3
+   }
+  },
+  {
+   "id": "hack-squat",
+   "name": "Гакк-приседания",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "quads": 1,
+    "glutes": 0.4
+   }
+  },
+  {
+   "id": "leg-press",
+   "name": "Жим ногами",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "quads": 1,
+    "glutes": 0.4,
+    "hamstrings": 0.2
+   }
+  },
+  {
+   "id": "bulgarian-split",
+   "name": "Болгарский выпад",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "quads": 0.9,
+    "glutes": 0.6,
+    "hamstrings": 0.3
+   }
+  },
+  {
+   "id": "lunge",
+   "name": "Выпады с гантелями",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "quads": 0.9,
+    "glutes": 0.6,
+    "hamstrings": 0.3
+   }
+  },
+  {
+   "id": "goblet-squat",
+   "name": "Гоблет-присед с гирей",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "quads": 1,
+    "glutes": 0.4,
+    "core": 0.3
+   }
+  },
+  {
+   "id": "rdl",
+   "name": "Румынская тяга",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "hamstrings": 1,
+    "glutes": 0.7,
+    "back": 0.4
+   }
+  },
+  {
+   "id": "stiff-leg-deadlift",
+   "name": "Становая на прямых ногах",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "hamstrings": 1,
+    "glutes": 0.6,
+    "back": 0.4
+   }
+  },
+  {
+   "id": "good-morning",
+   "name": "Наклоны со штангой (гудморнинг)",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "hamstrings": 0.9,
+    "back": 0.4,
+    "glutes": 0.5
+   }
+  },
+  {
+   "id": "leg-ext",
+   "name": "Разгибание ног в тренажёре",
+   "group": "legs",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "quads": 1
+   }
+  },
+  {
+   "id": "leg-curl",
+   "name": "Сгибание ног лёжа",
+   "group": "legs",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "hamstrings": 1
+   }
+  },
+  {
+   "id": "seated-leg-curl",
+   "name": "Сгибание ног сидя",
+   "group": "legs",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "hamstrings": 1
+   }
+  },
+  {
+   "id": "calf-raise",
+   "name": "Подъём на носки стоя",
+   "group": "legs",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "calves": 1
+   }
+  },
+  {
+   "id": "calf-raise-seated",
+   "name": "Подъём на носки сидя",
+   "group": "legs",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "calves": 1
+   }
+  },
+  {
+   "id": "calf-raise-barbell",
+   "name": "Подъём на носки со штангой",
+   "group": "legs",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "calves": 1
+   }
+  },
+  {
+   "id": "step-up",
+   "name": "Зашагивание на платформу",
+   "group": "legs",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "quads": 0.8,
+    "glutes": 0.6
+   }
+  },
+  {
+   "id": "hip-thrust",
+   "name": "Ягодичный мост со штангой",
+   "group": "glutes",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "glutes": 1,
+    "hamstrings": 0.4
+   }
+  },
+  {
+   "id": "glute-bridge",
+   "name": "Ягодичный мост на полу",
+   "group": "glutes",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "glutes": 1,
+    "hamstrings": 0.3
+   }
+  },
+  {
+   "id": "cable-kickback",
+   "name": "Отведение ноги назад в кроссовере",
+   "group": "glutes",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "glutes": 1
+   }
+  },
+  {
+   "id": "hip-abduction",
+   "name": "Разведение ног в тренажёре",
+   "group": "glutes",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "glutes": 1
+   }
+  },
+  {
+   "id": "sumo-deadlift",
+   "name": "Становая сумо",
+   "group": "glutes",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "glutes": 0.8,
+    "quads": 0.6,
+    "hamstrings": 0.5,
+    "back": 0.3
+   }
+  },
+  {
+   "id": "step-up-glute",
+   "name": "Зашагивания с акцентом на ягодицы",
+   "group": "glutes",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "glutes": 0.8,
+    "quads": 0.6
+   }
+  },
+  {
+   "id": "curl",
+   "name": "Подъём штанги на бицепс",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "biceps": 1,
+    "forearms": 0.2
+   }
+  },
+  {
+   "id": "db-curl",
+   "name": "Подъём гантелей на бицепс",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "biceps": 1,
+    "forearms": 0.2
+   }
+  },
+  {
+   "id": "hammer-curl",
+   "name": "Молотковые сгибания",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "biceps": 0.7,
+    "forearms": 0.6
+   }
+  },
+  {
+   "id": "cable-curl",
+   "name": "Сгибания на нижнем блоке",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "biceps": 1
+   }
+  },
+  {
+   "id": "preacher-curl",
+   "name": "Сгибания на скамье Скотта",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "biceps": 1
+   }
+  },
+  {
+   "id": "concentration-curl",
+   "name": "Концентрированные сгибания",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "biceps": 1
+   }
+  },
+  {
+   "id": "pushdown",
+   "name": "Разгибание на трицепс (блок)",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "triceps": 1
+   }
+  },
+  {
+   "id": "french-press",
+   "name": "Французский жим",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "triceps": 1
+   }
+  },
+  {
+   "id": "skull-crusher",
+   "name": "Разгибание со штангой лёжа",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "triceps": 1
+   }
+  },
+  {
+   "id": "dips",
+   "name": "Отжимания на брусьях",
+   "group": "arms",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "triceps": 0.9,
+    "chest": 0.6,
+    "shoulders": 0.2
+   }
+  },
+  {
+   "id": "wrist-curl",
+   "name": "Сгибание запястий",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "forearms": 1
+   }
+  },
+  {
+   "id": "reverse-curl",
+   "name": "Сгибания обратным хватом",
+   "group": "arms",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "forearms": 0.8,
+    "biceps": 0.4
+   }
+  },
+  {
+   "id": "plank",
+   "name": "Планка",
+   "group": "core",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 1
+   }
+  },
+  {
+   "id": "side-plank",
+   "name": "Боковая планка",
+   "group": "core",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 1
+   }
+  },
+  {
+   "id": "crunch",
+   "name": "Подъём туловища лёжа на полу",
+   "group": "core",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 1
+   }
+  },
+  {
+   "id": "cable-crunch",
+   "name": "Скручивания на верхнем блоке",
+   "group": "core",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 1
+   }
+  },
+  {
+   "id": "hanging-knee-raise",
+   "name": "Подъём ног в висе на турнике",
+   "group": "core",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 1,
+    "forearms": 0.2
+   }
+  },
+  {
+   "id": "leg-raise",
+   "name": "Подъём ног лёжа",
+   "group": "core",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 1
+   }
+  },
+  {
+   "id": "russian-twist",
+   "name": "Русские скручивания",
+   "group": "core",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 1
+   }
+  },
+  {
+   "id": "dead-bug",
+   "name": "Мёртвый жук",
+   "group": "core",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 1
+   }
+  },
+  {
+   "id": "pallof-press",
+   "name": "Палоф-пресс",
+   "group": "core",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 1
+   }
+  },
+  {
+   "id": "ab-wheel",
+   "name": "Ролик для пресса",
+   "group": "core",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 1
+   }
+  },
+  {
+   "id": "treadmill",
+   "name": "Бег на дорожке",
+   "group": "cardio",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "quads": 0.5,
+    "hamstrings": 0.3,
+    "calves": 0.5,
+    "core": 0.2
+   }
+  },
+  {
+   "id": "walking-treadmill",
+   "name": "Ходьба в горку",
+   "group": "cardio",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "quads": 0.4,
+    "calves": 0.5,
+    "glutes": 0.3
+   }
+  },
+  {
+   "id": "bike",
+   "name": "Велотренажёр",
+   "group": "cardio",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "quads": 0.8,
+    "hamstrings": 0.3,
+    "calves": 0.4
+   }
+  },
+  {
+   "id": "rower",
+   "name": "Гребной тренажёр",
+   "group": "cardio",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "back": 0.6,
+    "quads": 0.5,
+    "core": 0.4,
+    "biceps": 0.3
+   }
+  },
+  {
+   "id": "elliptical",
+   "name": "Эллиптический тренажёр",
+   "group": "cardio",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "quads": 0.5,
+    "glutes": 0.3,
+    "calves": 0.4
+   }
+  },
+  {
+   "id": "jump-rope",
+   "name": "Скакалка",
+   "group": "cardio",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "calves": 0.9,
+    "quads": 0.4,
+    "core": 0.3
+   }
+  },
+  {
+   "id": "burpee",
+   "name": "Бёрпи",
+   "group": "cardio",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "chest": 0.4,
+    "triceps": 0.4,
+    "quads": 0.5,
+    "core": 0.5,
+    "calves": 0.4
+   }
+  },
+  {
+   "id": "mountain-climber",
+   "name": "Скалолаз",
+   "group": "cardio",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "core": 0.8,
+    "quads": 0.4,
+    "shoulders": 0.3
+   }
+  },
+  {
+   "id": "kb-swing",
+   "name": "Махи гирей",
+   "group": "cardio",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "glutes": 0.8,
+    "hamstrings": 0.6,
+    "back": 0.4,
+    "core": 0.4
+   }
+  },
+  {
+   "id": "farmer-walk",
+   "name": "Фермерская прогулка",
+   "group": "cardio",
+   "compound": true,
+   "sport": false,
+   "weights": {
+    "forearms": 1,
+    "core": 0.6,
+    "back": 0.4,
+    "calves": 0.3
+   }
+  },
+  {
+   "id": "sprint",
+   "name": "Спринт / интервалы",
+   "group": "cardio",
+   "compound": false,
+   "sport": false,
+   "weights": {
+    "quads": 0.8,
+    "hamstrings": 0.6,
+    "calves": 0.7,
+    "core": 0.3
+   }
+  }
+ ],
+ "sports": [
+  {
+   "id": "sport-football",
+   "name": "Футбол",
+   "minutesPerSet": 5,
+   "weights": {
+    "quads": 0.9,
+    "hamstrings": 0.7,
+    "calves": 0.8,
+    "glutes": 0.5,
+    "core": 0.4
+   }
+  },
+  {
+   "id": "sport-volleyball",
+   "name": "Волейбол",
+   "minutesPerSet": 5,
+   "weights": {
+    "shoulders": 0.8,
+    "triceps": 0.4,
+    "quads": 0.6,
+    "calves": 0.7,
+    "core": 0.5
+   }
+  },
+  {
+   "id": "sport-basketball",
+   "name": "Баскетбол",
+   "minutesPerSet": 5,
+   "weights": {
+    "quads": 0.8,
+    "calves": 0.8,
+    "glutes": 0.5,
+    "shoulders": 0.5,
+    "core": 0.4
+   }
+  },
+  {
+   "id": "sport-tennis",
+   "name": "Теннис",
+   "minutesPerSet": 5,
+   "weights": {
+    "forearms": 0.9,
+    "biceps": 0.4,
+    "shoulders": 0.7,
+    "core": 0.6,
+    "quads": 0.5
+   }
+  },
+  {
+   "id": "sport-table-tennis",
+   "name": "Настольный теннис",
+   "minutesPerSet": 5,
+   "weights": {
+    "forearms": 0.7,
+    "shoulders": 0.4,
+    "core": 0.4
+   }
+  },
+  {
+   "id": "sport-badminton",
+   "name": "Бадминтон",
+   "minutesPerSet": 5,
+   "weights": {
+    "shoulders": 0.7,
+    "triceps": 0.4,
+    "quads": 0.5,
+    "calves": 0.5,
+    "core": 0.4
+   }
+  },
+  {
+   "id": "sport-hockey",
+   "name": "Хоккей",
+   "minutesPerSet": 5,
+   "weights": {
+    "quads": 0.8,
+    "glutes": 0.6,
+    "back": 0.5,
+    "core": 0.5,
+    "forearms": 0.4
+   }
+  },
+  {
+   "id": "sport-swimming",
+   "name": "Плавание",
+   "minutesPerSet": 5,
+   "weights": {
+    "back": 0.8,
+    "shoulders": 0.9,
+    "triceps": 0.5,
+    "core": 0.5,
+    "quads": 0.3
+   }
+  },
+  {
+   "id": "sport-running",
+   "name": "Бег на улице",
+   "minutesPerSet": 5,
+   "weights": {
+    "quads": 0.9,
+    "hamstrings": 0.6,
+    "calves": 0.8,
+    "glutes": 0.4
+   }
+  },
+  {
+   "id": "sport-cycling",
+   "name": "Велосипед",
+   "minutesPerSet": 5,
+   "weights": {
+    "quads": 0.9,
+    "glutes": 0.5,
+    "hamstrings": 0.4,
+    "calves": 0.5
+   }
+  },
+  {
+   "id": "sport-skiing",
+   "name": "Лыжи / сноуборд",
+   "minutesPerSet": 5,
+   "weights": {
+    "quads": 0.8,
+    "glutes": 0.5,
+    "core": 0.6,
+    "calves": 0.5
+   }
+  },
+  {
+   "id": "sport-martial",
+   "name": "Единоборства",
+   "minutesPerSet": 5,
+   "weights": {
+    "shoulders": 0.6,
+    "triceps": 0.5,
+    "core": 0.8,
+    "quads": 0.5,
+    "forearms": 0.5
+   }
+  },
+  {
+   "id": "sport-gym-dance",
+   "name": "Танцы / аэробика",
+   "minutesPerSet": 5,
+   "weights": {
+    "quads": 0.6,
+    "core": 0.6,
+    "glutes": 0.4,
+    "calves": 0.4
+   }
+  },
+  {
+   "id": "sport-hiking",
+   "name": "Поход / ходьба",
+   "minutesPerSet": 5,
+   "weights": {
+    "quads": 0.8,
+    "glutes": 0.4,
+    "hamstrings": 0.4,
+    "calves": 0.8
+   }
+  },
+  {
+   "id": "sport-yoga",
+   "name": "Йога / растяжка",
+   "minutesPerSet": 5,
+   "weights": {
+    "core": 0.6,
+    "back": 0.5,
+    "quads": 0.4,
+    "shoulders": 0.4
+   }
+  },
+  {
+   "id": "sport-other",
+   "name": "Другой спорт",
+   "minutesPerSet": 5,
+   "weights": {
+    "quads": 0.4,
+    "core": 0.5,
+    "back": 0.4
+   }
+  }
+ ]
+}
