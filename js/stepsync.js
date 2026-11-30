@@ -114,8 +114,10 @@ export function openStepsSyncSheet() {
       <input class="input" data-ss-token value="${c.token}" readonly>
     </div>
 
-    <div class="hint-box" style="margin-top:12px">
-      В команде на iPhone: адрес приёмника + <b>?token=${c.token}&amp;date=</b>[дата]<b>&amp;steps=</b>[шаги], метод <b>POST</b>.
+    <div style="display:block;margin-top:12px;padding:12px;border-radius:12px;background:var(--surface-2);font-size:12px;line-height:1.5;color:var(--text-3)">
+      <div>Адрес в команде на iPhone:</div>
+      <div style="margin:6px 0;color:var(--text);font-family:ui-monospace,Menlo,monospace;font-size:11px;word-break:break-all">адрес?token=${c.token}&amp;date=ДАТА&amp;steps=ШАГИ</div>
+      <div>Метод POST. Дальше приложение забирает шаги само.</div>
     </div>
 
     <div class="btn-row" style="margin-top:16px">
