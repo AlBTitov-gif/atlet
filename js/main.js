@@ -2,7 +2,8 @@
    Атлет — точка входа
    ============================================================ */
 import { state, load, save, setSettings, subscribe } from './store.js';
-import { uid, isoDate, num, haptic, escapeHtml, fmtDate, download } from './utils.js';
+import { icon } from './icons.js';
+import { uid, isoDate, num, haptic, escapeHtml, fmtDate, fmtDateFull, download } from './utils.js';
 import {
   exerciseById, exerciseName, lastPerformance, workoutVolume, workoutSets, workoutDuration,
 } from './analytics.js';
@@ -376,11 +377,23 @@ action('session-date', () => {
   const s = activeSession();
   if (!s) return;
   const w = s.workout;
+  const d0 = w.date || isoDate(new Date());
+  const t0 = w.time || (w.startedAt ? new Date(w.startedAt).toTimeString().slice(0, 5) : '19:00');
+  const elapsedMin = w.startedAt ? Math.round((Date.now() - w.startedAt) / 60000) : 0;
+  const dur0 = num(w.durationMin) || (elapsedMin > 0 ? elapsedMin : 60);
   const body = `<div class="dialog" style="padding:0">
-    <p style="margin-top:0">Дата, которой запишется тренировка. Можно заполнить прошедшую тренировку.</p>
+    <p style="margin-top:0">Когда тренировка была по факту. Можно записать прошедшую — дата, время и длительность вручную.</p>
     <div class="field" style="margin-top:14px">
       <div class="field__label">Дата</div>
-      <input class="input" type="date" data-field="d" value="${w.date || isoDate(new Date())}" max="${isoDate(new Date())}">
+      <input class="input" type="date" data-field="d" value="${d0}" max="${isoDate(new Date())}">
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field__label">Время начала</div>
+      <input class="input" type="time" data-field="t" value="${t0}">
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field__label">Длительность, минут</div>
+      <input class="input" type="number" inputmode="numeric" min="1" max="600" data-field="m" value="${dur0}">
     </div>
     <div class="field" style="margin-top:10px">
       <div class="field__label">Название</div>
@@ -391,17 +404,115 @@ action('session-date', () => {
       <button class="btn btn--primary" data-save-date>Сохранить</button>
     </div>
   </div>`;
-  const sh = sheet({ title: 'Дата тренировки', body });
+  const sh = sheet({ title: 'Дата и время тренировки', body });
   sh.el.querySelector('[data-save-date]').addEventListener('click', () => {
     const d = sh.el.querySelector('[data-field="d"]').value;
+    const t = sh.el.querySelector('[data-field="t"]').value || '19:00';
+    const mins = num(sh.el.querySelector('[data-field="m"]').value);
     const n = sh.el.querySelector('[data-field="n"]').value.trim();
-    if (d) w.date = d;
+    if (d) {
+      w.date = d;
+      w.time = t;
+      const stamp = new Date(`${d}T${t}:00`).getTime();
+      if (!Number.isNaN(stamp)) w.startedAt = stamp;
+    }
+    if (mins > 0) {
+      w.durationMin = mins;
+      if (w.startedAt) w.finishedAt = w.startedAt + mins * 60000;
+    }
     if (n) w.name = n;
     save({ immediate: true });
     sh.close('save');
     paint();
   });
 });
+action('workout-menu', (el) => {
+  const id = el.dataset.id;
+  const w = (state.workouts || []).find((x) => x.id === id);
+  if (!w) return;
+  const body = `<div class="list" style="border:0;margin-top:-6px">
+    <button class="list__row" data-wm="when">
+      <span class="list__icon">${icon('calendar', 18)}</span>
+      <span class="grow"><span class="list__label" style="display:block">Дата и время</span>
+        <span class="list__sub">Изменить, если записали не тот день</span></span>
+      ${icon('chevronRight', 18, 'list__chev')}
+    </button>
+    <button class="list__row" data-wm="repeat">
+      <span class="list__icon">${icon('repeat', 18)}</span>
+      <span class="grow"><span class="list__label" style="display:block">Повторить</span>
+        <span class="list__sub">Начать такую же тренировку</span></span>
+      ${icon('chevronRight', 18, 'list__chev')}
+    </button>
+    <button class="list__row" data-wm="delete">
+      <span class="list__icon list__icon--danger">${icon('trash', 18)}</span>
+      <span class="grow"><span class="list__label" style="display:block;color:#ff6b6b">Удалить</span></span>
+    </button>
+  </div>`;
+  const sh = sheet({ title: escapeHtml(w.name || 'Тренировка'), sub: fmtDateFull(w.date), body });
+  sh.el.querySelector('[data-wm="when"]').addEventListener('click', () => {
+    sh.close();
+    openWorkoutWhenSheet(w, () => refresh());
+  });
+  sh.el.querySelector('[data-wm="repeat"]').addEventListener('click', () => {
+    sh.close();
+    repeatWorkout(w.id);
+  });
+  sh.el.querySelector('[data-wm="delete"]').addEventListener('click', async () => {
+    sh.close();
+    const ok = await confirmDialog({ title: 'Удалить тренировку?', text: 'Действие нельзя отменить.', danger: true, okText: 'Удалить' });
+    if (!ok) return;
+    state.workouts = state.workouts.filter((x) => x.id !== id);
+    save({ immediate: true });
+    toast('Тренировка удалена');
+    navigate('journal');
+  });
+});
+
+/* ---------- изменение даты/времени готовой тренировки ---------- */
+export function openWorkoutWhenSheet(w, onSaved) {
+  const d0 = w.date || isoDate(new Date());
+  const t0 = w.time || (w.startedAt ? new Date(w.startedAt).toTimeString().slice(0, 5) : '19:00');
+  const dur0 = num(w.durationMin) || Math.round((w.finishedAt && w.startedAt ? (w.finishedAt - w.startedAt) / 60000 : 60));
+  const body = `<div class="dialog" style="padding:0">
+    <div class="field">
+      <div class="field__label">Дата</div>
+      <input class="input" type="date" data-field="d" value="${d0}" max="${isoDate(new Date())}">
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field__label">Время начала</div>
+      <input class="input" type="time" data-field="t" value="${t0}">
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field__label">Длительность, минут</div>
+      <input class="input" type="number" inputmode="numeric" min="1" max="600" data-field="m" value="${dur0}">
+    </div>
+    <div class="btn-row" style="margin-top:16px">
+      <button class="btn btn--soft" data-close>Отмена</button>
+      <button class="btn btn--primary" data-save>Сохранить</button>
+    </div>
+  </div>`;
+  const sh = sheet({ title: 'Дата и время', body });
+  sh.el.querySelector('[data-save]').addEventListener('click', () => {
+    const d = sh.el.querySelector('[data-field="d"]').value;
+    const t = sh.el.querySelector('[data-field="t"]').value || '19:00';
+    const mins = num(sh.el.querySelector('[data-field="m"]').value);
+    if (d) {
+      w.date = d;
+      w.time = t;
+      const stamp = new Date(`${d}T${t}:00`).getTime();
+      if (!Number.isNaN(stamp)) {
+        w.startedAt = stamp;
+        if (mins > 0) w.finishedAt = stamp + mins * 60000;
+      }
+    }
+    if (mins > 0) w.durationMin = mins;
+    save({ immediate: true });
+    sh.close('save');
+    toast('Сохранено');
+    if (onSaved) onSaved();
+  });
+}
+
 action('finish-session', () => requestFinish());
 action('leave-session', async () => {
   if (!activeSession()) {

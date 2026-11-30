@@ -276,8 +276,16 @@ export function finishSession() {
   const s = activeSession();
   if (!s) return null;
   const w = s.workout;
-  w.finishedAt = Date.now();
-  w.date = isoDate(new Date(w.finishedAt ? w.finishedAt : Date.now()));
+  const now = Date.now();
+  const manualMin = num(w.durationMin);
+  // если дата/время заданы вручную — считаем от них, иначе от «сейчас»
+  if (w.startedAt && w.date && w.date !== isoDate(new Date())) {
+    w.finishedAt = manualMin > 0 ? w.startedAt + manualMin * 60000 : w.startedAt + 60 * 60000;
+  } else {
+    w.finishedAt = now;
+    if (manualMin > 0) w.startedAt = now - manualMin * 60000;
+  }
+  if (!w.date) w.date = isoDate(new Date(w.finishedAt));
   // оставляем только выполненные подходы + пустые упражнения убираем
   w.items = w.items.filter((it) => it.sets.some((set) => set.done));
   for (const it of w.items) it.sets = it.sets.filter((set) => set.done);

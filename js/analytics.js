@@ -69,6 +69,7 @@ export function workoutReps(w) {
 }
 
 export function workoutDuration(w) {
+  if (num(w.durationMin) > 0) return Math.round(num(w.durationMin) * 60);
   if (!w.startedAt) return 0;
   const end = w.finishedAt || Date.now();
   return Math.max(0, Math.round((end - w.startedAt) / 1000));

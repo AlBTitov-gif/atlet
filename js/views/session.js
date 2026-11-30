@@ -3,7 +3,7 @@
    ============================================================ */
 import { state, save } from '../store.js';
 import { icon } from '../icons.js';
-import { fmtDuration, fmtVolume, num, fmtDateFull, plural, haptic, fmtWeight, fmtDate } from '../utils.js';
+import { fmtDuration, fmtVolume, num, fmtDateFull, plural, haptic, fmtWeight, fmtDate, isoDate } from '../utils.js';
 import {
   exerciseById, exerciseGroup, lastPerformance, workoutVolume, suggestionFor, exerciseName,
 } from '../analytics.js';
@@ -33,8 +33,8 @@ export default function renderSession() {
   const body = `
     <div class="session-meta pad">
       <div class="row" style="gap:8px;flex-wrap:wrap">
-        <span class="badge badge--accent" data-elapsed="${w.startedAt}">${fmtDuration((Date.now() - w.startedAt) / 1000)}</span>
-        <button class="badge" data-action="session-date" style="border:0;color:inherit">${icon('calendar', 12)} ${fmtDate(w.date)}</button>
+        <span class="badge badge--accent" ${w.date && w.date !== isoDate(new Date()) ? '' : `data-elapsed="${w.startedAt}"`}>${fmtDuration(num(w.durationMin) > 0 ? num(w.durationMin) * 60 : w.date && w.date !== isoDate(new Date()) ? 0 : (Date.now() - w.startedAt) / 1000)}</span>
+        <button class="badge" data-action="session-date" style="border:0;color:inherit">${icon('calendar', 12)} ${fmtDate(w.date)}${w.time ? ', ' + w.time : ''}</button>
         <span class="badge">${done} / ${total} подходов</span>
         <span class="badge">${fmtVolume(vol)}</span>
       </div>
