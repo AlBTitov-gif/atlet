@@ -382,8 +382,9 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-  transition: opacity 0.28s var(--ease-out);
+  transition: none;
   pointer-events: none;
+  will-change: opacity;
 }
 .f360-frame.is-on {
   opacity: 1;
@@ -408,6 +409,7 @@
   transition: background 0.35s, opacity 0.35s;
 }
 .f360__badge {
+  z-index: 6;
   position: absolute;
   left: 8px;
   top: 8px;
@@ -634,4 +636,9 @@
   color: var(--text-3);
   font-size: 13px;
   flex: none;
+}
+
+/* размытие во время перетаскивания — сглаживает смену ракурсов */
+.f360__stage.is-moving .f360-frame {
+  filter: blur(0.9px);
 }

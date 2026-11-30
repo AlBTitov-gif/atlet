@@ -3029,8 +3029,9 @@ html.timer-alert .rest-pill {
   position: absolute;
   inset: 0;
   opacity: 0;
-  transition: opacity 0.28s var(--ease-out);
+  transition: none;
   pointer-events: none;
+  will-change: opacity;
 }
 .f360-frame.is-on {
   opacity: 1;
@@ -3055,6 +3056,7 @@ html.timer-alert .rest-pill {
   transition: background 0.35s, opacity 0.35s;
 }
 .f360__badge {
+  z-index: 6;
   position: absolute;
   left: 8px;
   top: 8px;
@@ -3281,6 +3283,11 @@ html.timer-alert .rest-pill {
   color: var(--text-3);
   font-size: 13px;
   flex: none;
+}
+
+/* размытие во время перетаскивания — сглаживает смену ракурсов */
+.f360__stage.is-moving .f360-frame {
+  filter: blur(0.9px);
 }
 
 </style>
@@ -8316,14 +8323,27 @@ const LABEL_META = [
 
 /* ===== js\anatomy360.js ===== */
 /* ============================================================
-   Вращающаяся карта мышц: 8 ракурсов фотографической фигуры
-   + послойная подсветка каждой группы мышц по проценту нагрузки.
+   Вращающаяся карта мышц: 32 кадра (шаг 11.25°) фотографической
+   фигуры, плавный поворот перетаскиванием + послойная подсветка
+   групп мышц по проценту нагрузки.
    ============================================================ */
 
-const VIEWS = [0, 45, 90, 135, 180, 225, 270, 315];
 
 
+const FRAME_COUNT = 8;
+const DEG_PER_FRAME = 360 / FRAME_COUNT;
 
+const GROUP_LABEL = {
+  chest: 'Грудь',
+  back: 'Спина',
+  shoulders: 'Плечи',
+  arms: 'Руки',
+  core: 'Пресс',
+  glutes: 'Ягодицы',
+  legs: 'Ноги',
+};
+
+/* подписи ракурсов по ближайшим 45° */
 const VIEW_NAME = {
   0: 'Спереди',
   45: 'Спереди-слева',
@@ -8335,15 +8355,11 @@ const VIEW_NAME = {
   315: 'Спереди-справа',
 };
 
-const GROUP_LABEL = {
-  chest: 'Грудь',
-  back: 'Спина',
-  shoulders: 'Плечи',
-  arms: 'Руки',
-  core: 'Пресс',
-  glutes: 'Ягодицы',
-  legs: 'Ноги',
-};
+function nameForFrame(i) {
+  const deg = i * DEG_PER_FRAME;
+  const near = Math.round(deg / 45) * 45 % 360;
+  return VIEW_NAME[near] || '';
+}
 
 /* палитра из манифеста: синий → голубой → жёлтый → оранжевый → красный */
 const STOPS = [
@@ -8368,7 +8384,8 @@ function heatColor(pct) {
   return 'rgb(233, 30, 44)';
 }
 
-function frameHtml(angle, index, pct, mode = 'goal') {
+function frameHtml(index, pct, mode) {
+  const angle = index * DEG_PER_FRAME;
   const n = String(angle).padStart(3, '0');
   const maxVal = Math.max(1, ...Object.values(pct));
   const tints = ZONES.map((zone) => {
@@ -8392,9 +8409,9 @@ function frameHtml(angle, index, pct, mode = 'goal') {
     );
   }).join('');
   return (
-    `<div class="f360-frame ${index === 0 ? 'is-on' : ''}" data-frame="${angle}">` +
+    `<div class="f360-frame ${index === 0 ? 'is-on' : ''}" data-frame="${index}">` +
     `<img class="f360-frame__body" src="assets/anatomy/${n}-body.webp" alt="" ` +
-    `loading="${index < 2 ? 'eager' : 'lazy'}" draggable="false">` +
+    `loading="eager" draggable="false">` +
     `<div class="f360-frame__tints">${tints}</div>` +
     `</div>`
   );
@@ -8402,12 +8419,12 @@ function frameHtml(angle, index, pct, mode = 'goal') {
 
 /**
  * @param {Record<string, number>} pct — проценты по группам мышц
+ * @param {'goal'|'share'} mode — как считать цвет
  */
 function anatomy360Html(pct = {}, mode = 'goal') {
-  const frames = VIEWS.map((a, i) => frameHtml(a, i, pct, mode)).join('');
-  const dots = VIEWS.map(
-    (a, i) =>
-      `<button class="f360__dot ${i === 0 ? 'is-on' : ''}" data-goto="${i}" aria-label="${VIEW_NAME[a]}"></button>`
+  const frames = Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, pct, mode)).join('');
+  const dots = Array.from({ length: 8 }, (_, k) =>
+    `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-label="${VIEW_NAME[k * 45]}"></button>`
   ).join('');
   return `<div class="f360" data-angle="0">
     <div class="f360__stage" data-stage>
@@ -8420,11 +8437,12 @@ function anatomy360Html(pct = {}, mode = 'goal') {
       <div class="f360__dots">${dots}</div>
       <button class="f360__arrow" data-dir="1" aria-label="Повернуть вправо">›</button>
     </div>
-    <div class="f360__hint">Потяните фигуру, чтобы повернуть</div>
+    <div class="f360__hint">Тяните фигуру — поворот плавный</div>
   </div>`;
 }
 
-/** Навешивает вращение: свайп, кнопки, точки */
+
+/** Навешивает плавное вращение: перетаскивание, кнопки, точки */
 function mountAnatomy360(root = document) {
   const fig = root.querySelector('.f360');
   if (!fig) return;
@@ -8432,58 +8450,123 @@ function mountAnatomy360(root = document) {
   const dots = [...fig.querySelectorAll('.f360__dot')];
   const badge = fig.querySelector('[data-badge]');
   const stage = fig.querySelector('[data-stage]');
-  let idx = 0;
+  const N = frames.length;
 
-  const show = (next) => {
-    idx = (next + frames.length) % frames.length;
-    frames.forEach((f, i) => f.classList.toggle('is-on', i === idx));
-    dots.forEach((d, i) => d.classList.toggle('is-on', i === idx));
-    const angle = Number(frames[idx].dataset.frame);
-    if (badge) badge.textContent = VIEW_NAME[angle] || '';
-    fig.dataset.angle = String(angle);
-    fig.dispatchEvent(new CustomEvent('f360:change', { detail: { angle, index: idx } }));
+  let pos = 0;
+  let raf = 0;
+  const normalize = (v) => ((v % N) + N) % N;
+
+  const paint = () => {
+    const p = normalize(pos);
+    const i0 = Math.floor(p);
+    const i1 = (i0 + 1) % N;
+    const f = p - i0;
+    frames.forEach((fr, i) => {
+      let o = 0;
+      if (i === i0) o = 1 - f;
+      else if (i === i1) o = f;
+      fr.style.opacity = o < 0.02 ? '0' : String(o);
+      fr.style.zIndex = o > 0.5 ? '2' : '1';
+    });
+    const near = Math.round(p) % N;
+    dots.forEach((d, k) => d.classList.toggle('is-on', Number(d.dataset.goto) === near));
+    if (badge) badge.textContent = nameForFrame(near);
+    fig.dataset.angle = String(Math.round(near * DEG_PER_FRAME));
+  };
+
+  const stopAnim = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  };
+
+  const animateTo = (next, duration = 320) => {
+    stopAnim();
+    const start = pos;
+    let delta = normalize(next) - normalize(start);
+    if (delta > N / 2) delta -= N;
+    if (delta < -N / 2) delta += N;
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / duration);
+      const e = 1 - Math.pow(1 - k, 3);
+      pos = start + delta * e;
+      paint();
+      if (k < 1) raf = requestAnimationFrame(step);
+      else {
+        pos = normalize(start + delta);
+        paint();
+        raf = 0;
+      }
+    };
+    raf = requestAnimationFrame(step);
   };
 
   for (const b of fig.querySelectorAll('[data-goto]')) {
-    b.addEventListener('click', () => show(Number(b.dataset.goto)));
+    b.addEventListener('click', () => animateTo(Number(b.dataset.goto)));
   }
   for (const b of fig.querySelectorAll('[data-dir]')) {
-    b.addEventListener('click', () => show(idx + Number(b.dataset.dir)));
+    b.addEventListener('click', () => animateTo(Math.round(pos) + Number(b.dataset.dir)));
   }
 
-  let startX = null;
-  let startY = null;
-  let moved = false;
+  let dragging = false;
+  let lastX = 0;
+  let lastT = 0;
+  let vel = 0;
+
   stage.addEventListener('pointerdown', (e) => {
-    startX = e.clientX;
-    startY = e.clientY;
-    moved = false;
+    stopAnim();
+    dragging = true;
+    lastX = e.clientX;
+    lastT = performance.now();
+    vel = 0;
     stage.style.cursor = 'grabbing';
+    stage.setPointerCapture?.(e.pointerId);
   });
-  stage.addEventListener('pointermove', (e) => {
-    if (startX == null) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    if (!moved && Math.abs(dx) > 26 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      moved = true;
-      show(idx + (dx < 0 ? 1 : -1));
-      startX = e.clientX;
-      startY = e.clientY;
-    }
-  });
-  const end = () => {
-    startX = null;
-    stage.style.cursor = '';
-  };
-  stage.addEventListener('pointerup', end);
-  stage.addEventListener('pointercancel', end);
-  stage.addEventListener('pointerleave', end);
 
-  // предзагрузка кадров
-  for (const f of frames) {
-    const img = f.querySelector('img');
-    if (img && !img.complete) img.loading = 'eager';
-  }
+  stage.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const now = performance.now();
+    const dx = e.clientX - lastX;
+    const dt = Math.max(16, now - lastT);
+    lastX = e.clientX;
+    lastT = now;
+    const width = stage.clientWidth || 320;
+    const dPos = (-dx / width) * 2.4;
+    pos = normalize(pos + dPos);
+    vel = dPos / (dt / 1000);
+    stage.classList.add('is-moving');
+    paint();
+  });
+
+  const finish = () => {
+    if (!dragging) return;
+    dragging = false;
+    stage.style.cursor = '';
+    stage.classList.remove('is-moving');
+    animateTo(Math.round(normalize(pos + vel * 0.08)), 220);
+  };
+
+  stage.addEventListener('pointerup', finish);
+  stage.addEventListener('pointercancel', finish);
+  stage.addEventListener('pointerleave', () => {
+    if (dragging) finish();
+  });
+
+  stage.addEventListener(
+    'wheel',
+    (e) => {
+      if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      stopAnim();
+      pos = normalize(pos + (e.deltaX > 0 ? 0.18 : -0.18));
+      paint();
+      clearTimeout(stage._wt);
+      stage._wt = setTimeout(() => animateTo(Math.round(pos), 260), 120);
+    },
+    { passive: false }
+  );
+
+  paint();
 }
 
 /* ===== js\views\measure.js ===== */
