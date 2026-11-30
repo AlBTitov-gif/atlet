@@ -10,12 +10,14 @@ import { sheet, toast, refresh } from './ui.js';
 import { setSteps, stepsFor, importSteps } from './steps.js';
 
 export function syncConfig() {
-  if (!state.settings.stepsSync) state.settings.stepsSync = { enabled: false, url: '', token: '' };
+  const URL = 'https://atlet-steps.albtitov.workers.dev/steps';
+  if (!state.settings.stepsSync) state.settings.stepsSync = { enabled: true, url: URL, token: '' };
   const c = state.settings.stepsSync;
-  if (!c.token) {
-    c.token = makeToken();
-    save();
-  }
+  let changed = false;
+  if (!c.token) { c.token = makeToken(); changed = true; }
+  if (!c.url) { c.url = URL; c.enabled = true; changed = true; }
+  if (c.enabled === undefined) { c.enabled = true; changed = true; }
+  if (changed) save({ immediate: true });
   return c;
 }
 

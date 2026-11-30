@@ -41,7 +41,7 @@ export function defaultState() {
     measurements: [],
     photos: [],
     steps: {},
-    stepsSync: { enabled: false, url: '', token: '' },
+    stepsSync: { enabled: true, url: 'https://atlet-steps.albtitov.workers.dev/steps', token: '' },
     session: null,
     activeProgramId: null,
     programStart: null,
