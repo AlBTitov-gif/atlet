@@ -73,7 +73,7 @@ export default function renderProgress() {
       ...s,
       share,
       target: mTarget,
-      pct: isWeek ? share : share / 4, // месяц: та же доля, приведённая к неделе
+      pct: (s.sessionsEff / (isWeek ? 1 : mTarget)) * 100, // норма недели = 1, месяца = 4
     };
   });
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
@@ -89,18 +89,6 @@ export default function renderProgress() {
     <div class="pad" style="margin-top:6px">
       <div class="segmented">
         ${PERIODS.map((p) => `<button data-period="${p.id}" class="${period === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
-      </div>
-    </div>
-
-    <div class="pad" style="margin-top:12px">
-      <div class="metrics">
-        <div class="metric"><div class="metric__v">${fmtVolume(vol)}</div><div class="metric__l">Объём, кг</div></div>
-        <div class="metric"><div class="metric__v">${ws.length}</div><div class="metric__l">Тренировок</div></div>
-        <div class="metric"><div class="metric__v">${sets}</div><div class="metric__l">Подходов</div></div>
-      </div>
-      <div class="metrics" style="margin-top:8px;grid-template-columns:repeat(2,1fr)">
-        <div class="metric"><div class="metric__v">${fmt(avgPerWeek, 1)}<small>/нед</small></div><div class="metric__l">Частота, нед</div></div>
-        <div class="metric"><div class="metric__v">${streak}<small>дн</small></div><div class="metric__l">Серия, дней</div></div>
       </div>
     </div>
 
@@ -172,10 +160,10 @@ export default function renderProgress() {
             .slice()
             .sort((a, b) => b.pct - a.pct || b.sessionsEff - a.sessionsEff)
             .map((s) => {
-              const shown = s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
+              const shown = s.pct >= 100 ? '100' : s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
               const width = Math.max(2, mRel(s.pct));
               const color = heatColor(mRel(s.pct));
-              const info = isWeek ? String(s.sessions) : `${s.sessionsEff}/${mTarget}`;
+              const info = `${s.sessionsEff}/${isWeek ? 1 : mTarget}`;
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
                 <span class="bm-dot" style="background:${color}"></span>
                 <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
@@ -186,7 +174,7 @@ export default function renderProgress() {
             })
             .join("")}
         </div>
-        <div class="hint-box" style="margin-top:10px">${isWeek ? "Доля нагрузки за неделю: куда ушли силы." : "Доля нагрузки за месяц ÷ 4 — чтобы сравнивать с неделей. Рядом норма: сколько тренировок с учётом интенсивности набрано из 4."}</div>
+        <div class="hint-box" style="margin-top:10px">${isWeek ? "Норма недели — 1 полноценная тренировка мышцы = 100%. Интенсивность подхода учитывается." : "Норма месяца — 4 тренировки мышцы = 100%. Вес каждой зависит от интенсивности: рабочий вес и повторы относительно вашего максимума."}</div>
         <div class="f360__hint" style="margin-top:6px">Нажмите на мышцу — подробности</div>
       </div>
       ${load.workouts === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}

@@ -9,6 +9,7 @@ import {
 } from '../analytics.js';
 import { GROUPS } from '../exercises.js';
 import { restTimer, settings, applySettings } from '../timer.js';
+import { lockScreenStart, askNotifyPermission } from '../lockscreen.js';
 import {
   activeSession, completeSet, uncompleteSet, addSet, removeSet, updateSet, addExercise,
   removeItem, moveItem, finishSession, discardSession, sessionStats, syncTimerSettings,
@@ -274,11 +275,24 @@ export function openRestSheet(seconds = null) {
   restSheet = sheet({
     id: 'rest-sheet',
     body: `<div class="rest-close-row"><button class="rest-collapse" data-close>${icon('chevronDown', 20)} Свернуть таймер</button></div>
-      <div class="rest__body">${restSheetBody(t)}</div>`,
+      <div class="rest__body">${restSheetBody(t)}</div>
+      <button class="btn btn--soft btn--block" data-lock-screen style="margin-top:10px">${icon('clock', 16)} Показывать на экране блокировки</button>`,
     onClose: () => {
       restSheetOpen = false;
       restSheet = null;
     },
+  });
+  restSheet.el.querySelector('[data-lock-screen]')?.addEventListener('click', async () => {
+    await askNotifyPermission();
+    const tt = restTimer;
+    lockScreenStart({
+      allowNotify: !!settings.notify,
+      total: tt.total,
+      endsAt: tt.endsAt,
+      label: tt.label,
+      getRemaining: () => (tt.running ? Math.max(0, (tt.endsAt - Date.now()) / 1000) : tt.remaining),
+    });
+    toast('Заблокируйте экран — отсчёт останется виден', 'success');
   });
   updateRestSheet(t);
   renderRestPill();

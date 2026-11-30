@@ -80,6 +80,11 @@ export function openStepsSheet(dateIso = isoDate(new Date()), onSaved) {
       <div class="field__label">Шаги</div>
       <input class="input" type="number" inputmode="numeric" min="0" max="100000" data-sc value="${cur || ''}" placeholder="например, 8500">
     </div>
+    <div class="chip-row" style="margin-top:12px">
+      ${[4000, 6000, 8000, 10000, 12000]
+        .map((v) => `<button class="chip" data-quick-steps="${v}">${v.toLocaleString('ru-RU')}</button>`)
+        .join('')}
+    </div>
     <div class="btn-row" style="margin-top:16px">
       <button class="btn btn--soft" data-close>Отмена</button>
       <button class="btn btn--primary" data-save-steps>Сохранить</button>
@@ -91,6 +96,12 @@ export function openStepsSheet(dateIso = isoDate(new Date()), onSaved) {
   dEl.addEventListener('change', () => {
     cEl.value = stepsFor(dEl.value) || '';
   });
+  for (const b of sh.el.querySelectorAll('[data-quick-steps]')) {
+    b.addEventListener('click', () => {
+      cEl.value = b.dataset.quickSteps;
+      for (const x of sh.el.querySelectorAll('[data-quick-steps]')) x.classList.toggle('is-on', x === b);
+    });
+  }
   sh.el.querySelector('[data-save-steps]').addEventListener('click', () => {
     const d = dEl.value || isoDate(new Date());
     setSteps(d, cEl.value);
