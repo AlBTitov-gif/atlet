@@ -73,7 +73,7 @@ export default function renderProgress() {
       ...s,
       share,
       target: mTarget,
-      pct: isWeek ? share : (s.sessionsEff / mTarget) * 100, // месяц: тренировки с весом по интенсивности
+      pct: isWeek ? share : share / 4, // месяц: та же доля, приведённая к неделе
     };
   });
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
@@ -186,7 +186,7 @@ export default function renderProgress() {
             })
             .join("")}
         </div>
-        <div class="hint-box" style="margin-top:10px">${isWeek ? "Доля нагрузки за неделю: куда ушли силы." : "Норма месяца — 4 тренировки на мышцу. Вес каждой зависит от интенсивности: рабочий вес и повторы относительно вашего максимума."}</div>
+        <div class="hint-box" style="margin-top:10px">${isWeek ? "Доля нагрузки за неделю: куда ушли силы." : "Доля нагрузки за месяц ÷ 4 — чтобы сравнивать с неделей. Рядом норма: сколько тренировок с учётом интенсивности набрано из 4."}</div>
         <div class="f360__hint" style="margin-top:6px">Нажмите на мышцу — подробности</div>
       </div>
       ${load.workouts === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}

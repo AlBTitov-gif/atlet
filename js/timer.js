@@ -1,6 +1,7 @@
 /* ============================================================
    Таймер отдыха: фон, звук, вибрация, уведомление, экран не гаснет
    ============================================================ */
+import { lockScreenStart, lockScreenStop, askNotifyPermission } from './lockscreen.js';
 import { fmtDuration, haptic } from './utils.js';
 
 const TKEY = 'atlet.timer.v1';
@@ -50,6 +51,16 @@ class RestTimer {
     this.requestWake();
     this.playStartCue();
     this.startLoop();
+    try {
+      if (settings.notify) askNotifyPermission();
+      lockScreenStart({
+        allowNotify: !!settings.notify,
+        total: this.total,
+        endsAt: this.endsAt,
+        label: this.label,
+        getRemaining: () => (this.running ? Math.max(0, (this.endsAt - Date.now()) / 1000) : this.remaining),
+      });
+    } catch (e) { console.error(e); }
     this.emit('start');
     return this;
   }
@@ -61,6 +72,7 @@ class RestTimer {
     this.save();
     this.stopLoop();
     this.releaseWake();
+    try { lockScreenStop(false); } catch {}
     this.emit('pause');
   }
 
@@ -99,6 +111,7 @@ class RestTimer {
   }
 
   finish() {
+    try { lockScreenStop(true, !!settings.notify); } catch (e) { console.error(e); }
     if (this._done) return;
     this._done = true;
     this.running = false;
