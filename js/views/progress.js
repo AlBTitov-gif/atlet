@@ -104,17 +104,53 @@ export default function renderProgress() {
       </div>
     </div>
 
-    <div class="section-title"><h2>Объём по неделям</h2><span class="muted">кг</span></div>
+    <div class="section-title"><h2>Выносливость</h2><span class="muted">цель 150 мин в неделю</span></div>
     <div class="pad">
       <div class="card card--pad">
-        ${barChart(wser.map((x) => ({ label: x.label, value: Math.round(x.volume) })), { fmt: (v) => (v >= 1000 ? (v / 1000).toFixed(1) + 'т' : v) })}
+        <div class="endu">
+          <div class="endu__val">${endurance.minutes}<small> мин</small></div>
+          <div class="endu__pct num">${Math.round(endurance.pct)}%</div>
+        </div>
+        <div class="endu__bar"><i style="width:${Math.min(100, endurance.pct)}%"></i></div>
+        <div class="endu__sub">
+          цель ${endurance.target} мин за ${periodLabel(period).toLowerCase()} · тренировки ${endurance.trainMinutes} мин + шаги ${endurance.walkMinutes} мин
+        </div>
+        ${
+          endurance.byName.length
+            ? `<div class="endu__list">${endurance.byName
+                .slice(0, 5)
+                .map(
+                  (x) => `<div class="mrow"><span class="mrow__name">${escapeHtml(x.name)}</span><span class="mrow__val num">${x.minutes} мин</span></div>`
+                )
+                .join("")}</div>`
+            : ""
+        }
       </div>
+      <div class="hint-box" style="margin-top:10px">Норма — 150 минут в неделю. Растёт от спорта и кардио: 2–3 занятия по 30–60 минут в спокойном темпе или 1–2 интервальные тренировки в неделю.</div>
     </div>
 
-    <div class="section-title"><h2>Тренировок в неделю</h2></div>
+    <div class="section-title"><h2>Шаги</h2><span class="muted">цель 8000 в день</span></div>
     <div class="pad">
       <div class="card card--pad">
-        ${barChart(cser.map((x) => ({ label: x.label, value: x.value })), { fmt: (v) => v, accent: '#5b9dff' })}
+        <div class="endu">
+          <div class="endu__val">${todayStepsCount.toLocaleString('ru-RU')}<small> сегодня</small></div>
+          <div class="endu__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</div>
+        </div>
+        <div class="endu__bar"><i style="width:${Math.min(100, (todayStepsCount / 8000) * 100)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
+        <div class="steps-chart">
+          ${steps.series
+            .map((x) => {
+              const h = Math.max(3, Math.round((x.steps / Math.max(8000, steps.best || 1)) * 44));
+              const d = new Date(x.date);
+              return `<div class="steps-col" title="${x.date}: ${x.steps}">
+                <i style="height:${h}px"></i>
+                <span>${d.getDate()}</span>
+              </div>`;
+            })
+            .join("")}
+        </div>
+        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за неделю</div>
+        <button class="btn btn--soft btn--block" style="margin-top:12px" data-action="open-steps">Добавить шаги</button>
       </div>
     </div>
 
@@ -157,54 +193,18 @@ export default function renderProgress() {
     </div>
 
 
-    <div class="section-title"><h2>Шаги</h2><span class="muted">цель 8000 в день</span></div>
+    <div class="section-title"><h2>Объём по неделям</h2><span class="muted">кг</span></div>
     <div class="pad">
       <div class="card card--pad">
-        <div class="endu">
-          <div class="endu__val">${todayStepsCount.toLocaleString('ru-RU')}<small> сегодня</small></div>
-          <div class="endu__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</div>
-        </div>
-        <div class="endu__bar"><i style="width:${Math.min(100, (todayStepsCount / 8000) * 100)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
-        <div class="steps-chart">
-          ${steps.series
-            .map((x) => {
-              const h = Math.max(3, Math.round((x.steps / Math.max(8000, steps.best || 1)) * 44));
-              const d = new Date(x.date);
-              return `<div class="steps-col" title="${x.date}: ${x.steps}">
-                <i style="height:${h}px"></i>
-                <span>${d.getDate()}</span>
-              </div>`;
-            })
-            .join("")}
-        </div>
-        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за неделю</div>
-        <button class="btn btn--soft btn--block" style="margin-top:12px" data-action="open-steps">Добавить шаги</button>
+        ${barChart(wser.map((x) => ({ label: x.label, value: Math.round(x.volume) })), { fmt: (v) => (v >= 1000 ? (v / 1000).toFixed(1) + 'т' : v) })}
       </div>
     </div>
 
-    <div class="section-title"><h2>Выносливость</h2><span class="muted">цель 150 мин в неделю</span></div>
+    <div class="section-title"><h2>Тренировок в неделю</h2></div>
     <div class="pad">
       <div class="card card--pad">
-        <div class="endu">
-          <div class="endu__val">${endurance.minutes}<small> мин</small></div>
-          <div class="endu__pct num">${Math.round(endurance.pct)}%</div>
-        </div>
-        <div class="endu__bar"><i style="width:${Math.min(100, endurance.pct)}%"></i></div>
-        <div class="endu__sub">
-          цель ${endurance.target} мин за ${periodLabel(period).toLowerCase()} · тренировки ${endurance.trainMinutes} мин + шаги ${endurance.walkMinutes} мин
-        </div>
-        ${
-          endurance.byName.length
-            ? `<div class="endu__list">${endurance.byName
-                .slice(0, 5)
-                .map(
-                  (x) => `<div class="mrow"><span class="mrow__name">${escapeHtml(x.name)}</span><span class="mrow__val num">${x.minutes} мин</span></div>`
-                )
-                .join("")}</div>`
-            : ""
-        }
+        ${barChart(cser.map((x) => ({ label: x.label, value: x.value })), { fmt: (v) => v, accent: '#5b9dff' })}
       </div>
-      <div class="hint-box" style="margin-top:10px">Норма — 150 минут в неделю. Растёт от спорта и кардио: 2–3 занятия по 30–60 минут в спокойном темпе или 1–2 интервальные тренировки в неделю.</div>
     </div>
 
     ${
