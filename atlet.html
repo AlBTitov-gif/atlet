@@ -3381,6 +3381,7 @@ html.timer-alert .rest-pill {
 }
 .steps-col {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3396,7 +3397,8 @@ html.timer-alert .rest-pill {
   min-height: 3px;
 }
 .steps-col span {
-  font-size: 9px;
+  font-size: 8px;
+  white-space: nowrap;
   color: var(--text-3);
 }
 .btn--block {
@@ -4776,52 +4778,17 @@ function fallbackByGroup(ex) {
 }
 
 /* ---------- отрисовка: зона маски → мышца в зависимости от ракурса ---------- */
-const FRONT_ANGLES = new Set([0, 45, 315]);
-const BACK_ANGLES = new Set([135, 180, 225]);
+const ZONES = [...MUSCLES];
 
-const ZONES = [
-  'chest', 'back', 'shoulders', 'arms_up', 'arms_lo',
-  'core', 'glutes', 'legs_up', 'legs_lo',
-];
-
-/** какая мышца показывается зоной в данном ракурсе */
+/** Идентификатор зоны совпадает с мышцей; ракурс влияет только на её контур. */
 function zoneMuscle(zone, angle) {
-  const front = FRONT_ANGLES.has(angle);
-  const back = BACK_ANGLES.has(angle);
-  switch (zone) {
-    case 'arms_up':
-      if (front) return 'biceps';
-      if (back) return 'triceps';
-      return null; // сбоку — по max
-    case 'arms_lo':
-      return 'forearms';
-    case 'legs_up':
-      if (front) return 'quads';
-      if (back) return 'hamstrings';
-      return null;
-    case 'legs_lo':
-      return 'calves';
-    case 'chest':
-      return 'chest';
-    case 'back':
-      return 'back';
-    case 'shoulders':
-      return 'shoulders';
-    case 'core':
-      return 'core';
-    case 'glutes':
-      return 'glutes';
-    default:
-      return null;
-  }
+  return MUSCLES.includes(zone) ? zone : null;
 }
 
-/** значение для зоны: для боковых ракурсов — максимум из пары мышц */
+/** Значение каждой мышцы независимо от соседей и от ракурса. */
 function zoneValue(zone, angle, pct) {
   const direct = zoneMuscle(zone, angle);
   if (direct) return pct[direct] || 0;
-  if (zone === 'arms_up') return Math.max(pct.biceps || 0, pct.triceps || 0);
-  if (zone === 'legs_up') return Math.max(pct.quads || 0, pct.hamstrings || 0);
   return 0;
 }
 
@@ -5236,6 +5203,13 @@ function stepsSummary(days = 7) {
   };
 }
 
+function stepsInRange(from, to = isoDate(new Date())) {
+  const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
+  const entries = Object.entries(stepsMap()).filter(([date]) => date >= from && date <= to);
+  const total = entries.reduce((n, [, value]) => n + Math.max(0, num(value)), 0);
+  return { total, days, avg: Math.round(total / days), minutes: Math.round(total / STEPS_PER_MINUTE) };
+}
+
 /** Минуты «кардио» из шагов за период */
 function stepsMinutes(fromIso, toIso = isoDate(new Date())) {
   const m = stepsMap();
@@ -5548,9 +5522,11 @@ function personalRecords(exerciseId) {
 }
 
 /** Личные рекорды всей базы — топ упражнений по 1ПМ */
-function topRecords(limit = 12) {
+function topRecords(limit = 12, fromIso = '1970-01-01', toIso = isoDate(new Date())) {
   const recs = [];
   for (const w of finishedWorkouts()) {
+    const date = w.date || isoDate(w.startedAt);
+    if (date < fromIso || date > toIso) continue;
     for (const it of w.items || []) {
       const sets = (it.sets || []).filter((s) => s.done && num(s.reps) > 0);
       if (!sets.length) continue;
@@ -5853,8 +5829,9 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 
 }
 
 /** Цель: 4 тренировки мышцы в месяц, взвешенные по интенсивности */
-function muscleTarget(period = 'month') {
-  return Math.max(0.25, Math.min(50, num(state.settings[period === 'week' ? 'muscleWeeklyGoal' : 'muscleMonthlyGoal'], period === 'week' ? 1 : 4)));
+function muscleTarget(period = 'month', days = period === 'week' ? 7 : period === 'quarter' ? 90 : 30) {
+  const base = Math.max(0.25, Math.min(50, num(state.settings[period === 'week' ? 'muscleWeeklyGoal' : 'muscleMonthlyGoal'], period === 'week' ? 1 : 4)));
+  return period === 'week' ? base : base * Math.max(1, days) / 30;
 }
 
 function stepsTarget() {
@@ -5868,6 +5845,7 @@ function enduranceTarget() {
 function historyStart() {
   const dates = finishedWorkouts().map(w => w.date || isoDate(w.startedAt));
   dates.push(...Object.keys(state.steps || {}));
+  dates.push(...(state.measurements || []).map(m => m.date), ...(state.photos || []).map(p => p.date));
   const today = isoDate(new Date());
   return dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today).sort()[0] || today;
 }
@@ -5901,8 +5879,8 @@ function comparePeriods(fromIso, toIso = isoDate(new Date())) {
 }
 
 /** Единая шкала выполнения цели для фигуры, списка и подробностей мышцы. */
-function muscleProgress(sessionsEff, period = 'month') {
-  const target = muscleTarget(period);
+function muscleProgress(sessionsEff, period = 'month', days) {
+  const target = muscleTarget(period, days);
   const rawPct = Math.max(0, num(sessionsEff) / target * 100);
   return { target, rawPct, pct: Math.min(100, rawPct) };
 }
@@ -5942,12 +5920,12 @@ function weeklyCount(weeks = 8) {
 }
 
 /** Топ упражнений по объёму и частоте */
-function topExercises(limit = 8, days = 90) {
-  const from = isoDate(addDays(new Date(), -days));
+function topExercises(limit = 8, days = 90, fromIso = null, toIso = isoDate(new Date())) {
+  const from = fromIso || isoDate(addDays(new Date(), 1 - days));
   const map = new Map();
   for (const w of finishedWorkouts()) {
     const d = w.date || isoDate(w.startedAt);
-    if (d < from) continue;
+    if (d < from || d > toIso) continue;
     for (const it of w.items || []) {
       const sets = (it.sets || []).filter((s) => s.done);
       if (!sets.length) continue;
@@ -9486,6 +9464,69 @@ const LABEL_META = [
   { key: 'legs', x: 178, y: 400, side: 'r' },
 ];
 
+/* ===== js\anatomy-regions.js ===== */
+// Проекции отдельных мышц на существующую фигуру 480×800.
+// Контуры ограничиваются исходными альфа-масками; парные мышцы
+// получают непересекающиеся участки вместо общего цвета всей конечности.
+const splitContours = {
+  0: {
+    arms: [[140,0],[340,0],[340,190],[346,220],[366,250],[380,279],[100,279],[114,250],[134,220],[140,190]],
+  },
+  45: {
+    arms: [[160,0],[332,0],[332,190],[335,220],[352,250],[363,280],[136,280],[147,250],[164,220],[172,190]],
+    legs: [[0,0],[313,0],[313,430],[313,470],[305,520],[293,566],[0,566]],
+  },
+  90: {
+    arms: [[0,0],[260,0],[260,180],[263,205],[263,228],[257,253],[243,280],[0,280]],
+    legs: [[0,0],[252,0],[252,427],[260,465],[265,500],[260,540],[250,570],[0,570]],
+  },
+  135: {
+    arms: [[0,0],[177,0],[177,180],[165,205],[148,238],[132,269],[0,269]],
+    legs: [[0,0],[184,0],[184,427],[195,475],[194,520],[183,571],[0,571]],
+  },
+};
+
+const MASK_PRIORITY = ['shoulders', 'arms_lo', 'arms_up', 'chest', 'back', 'core', 'glutes', 'legs_up', 'legs_lo'];
+
+function muscleMaskStyle(angle, layer) {
+  const n = String(angle).padStart(3, '0');
+  const previous = MASK_PRIORITY.slice(0, MASK_PRIORITY.indexOf(layer.mask));
+  const images = [layer.mask, ...previous].map(mask => `url(assets/anatomy/${n}-${mask}.png)`).join(',');
+  const standard = previous.length ? ['subtract', ...previous.map(() => 'add')].join(',') : 'add';
+  const webkit = previous.length ? ['source-out', ...previous.map(() => 'source-over')].join(',') : 'source-over';
+  return `-webkit-mask-image:${images};-webkit-mask-composite:${webkit};mask-image:${images};mask-composite:${standard};`;
+}
+
+function muscleLayers(angle) {
+  const mirrored = angle > 180;
+  const sourceAngle = mirrored ? 360 - angle : angle;
+  const contours = splitContours[sourceAngle] || {};
+  const project = points => points?.map(([x, y]) => [mirrored ? 480 - x : x, y]);
+  const layers = [
+    { muscle: 'chest', mask: 'chest' }, { muscle: 'back', mask: 'back' },
+    { muscle: 'shoulders', mask: 'shoulders' }, { muscle: 'forearms', mask: 'arms_lo' },
+    { muscle: 'core', mask: 'core' }, { muscle: 'glutes', mask: 'glutes' },
+    { muscle: 'calves', mask: 'legs_lo' },
+  ];
+  if (sourceAngle === 180) layers.push({ muscle: 'triceps', mask: 'arms_up' }, { muscle: 'hamstrings', mask: 'legs_up' });
+  else {
+    const arms = project(contours.arms);
+    layers.push({ muscle: 'biceps', mask: 'arms_up', contour: arms }, { muscle: 'triceps', mask: 'arms_up', contour: arms, inverse: true });
+    if (sourceAngle === 0) layers.push({ muscle: 'quads', mask: 'legs_up' });
+    else {
+      const legs = project(contours.legs);
+      layers.push({ muscle: 'quads', mask: 'legs_up', contour: legs }, { muscle: 'hamstrings', mask: 'legs_up', contour: legs, inverse: true });
+    }
+  }
+  return layers;
+}
+
+function muscleClipPath(layer) {
+  if (!layer.contour) return '';
+  const contour = layer.contour.map(([x, y], i) => `${i ? 'L' : 'M'}${(x / 480).toFixed(6)},${(y / 800).toFixed(6)}`).join(' ') + ' Z';
+  return (layer.inverse ? 'M0,0 H1 V1 H0 Z ' : '') + contour;
+}
+
 /* ===== js\anatomy360.js ===== */
 /* ============================================================
    Вращающаяся карта мышц: 8 кадров (шаг 45°) фотографической
@@ -9549,12 +9590,13 @@ function heatColor(pct) {
   return 'rgb(233, 30, 44)';
 }
 
-function frameHtml(index, pct, mode) {
+function frameHtml(index, pct, mode, prefix) {
   const angle = index * DEG_PER_FRAME;
   const n = String(angle).padStart(3, '0');
   const maxVal = Math.max(1, ...Object.values(pct));
-  const tints = ZONES.map((zone) => {
-    const v = zoneValue(zone, angle, pct);
+  const tints = muscleLayers(angle).map((layer) => {
+    const zone = layer.muscle;
+    const v = pct[zone] || 0;
     if (mode === 'share' && v <= 0) return '';
     const share = v / maxVal;
     let rel;
@@ -9568,8 +9610,8 @@ function frameHtml(index, pct, mode) {
     return (
       `<div class="f360-tint" data-zone="${zone}" data-pct="${v.toFixed(1)}" ` +
       `style="background:${heatColor(rel)};opacity:${opacity.toFixed(2)};` +
-      `-webkit-mask-image:url(assets/anatomy/${n}-${zone}.png);` +
-      `mask-image:url(assets/anatomy/${n}-${zone}.png)"></div>`
+      `${layer.contour ? `clip-path:url(#${prefix}-${angle}-${zone});` : ''}` +
+      `${muscleMaskStyle(angle, layer)}"></div>`
     );
   }).join('');
   return (
@@ -9585,12 +9627,16 @@ function frameHtml(index, pct, mode) {
  * @param {Record<string, number>} pct — проценты по группам мышц
  * @param {'goal'|'share'} mode — как считать цвет
  */
+let figureId = 0;
 function anatomy360Html(pct = {}, mode = 'goal') {
-  const frames = Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, pct, mode)).join('');
+  const prefix = 'muscle-clip-' + (++figureId);
+  const clips = Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
+  const definitions = `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${clips}</defs></svg>`;
+  const frames = Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, pct, mode, prefix)).join('');
   const dots = Array.from({ length: 8 }, (_, k) =>
     `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-label="${VIEW_NAME[k * 45]}"></button>`
   ).join('');
-  return `<div class="f360" data-angle="0">
+  return `<div class="f360" data-angle="0">${definitions}
     <div class="f360__stage" data-stage>
       ${frames}
       <span class="f360__badge" data-badge>Спереди</span>
@@ -10009,8 +10055,8 @@ function viewPhoto(id) {
   return sh;
 }
 
-function viewAllPhotos() {
-  const photos = (state.photos || []).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+function viewAllPhotos({ from = '1970-01-01', to = isoDate(new Date()) } = {}) {
+  const photos = (state.photos || []).filter(p => p.date >= from && p.date <= to).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
   const sh = sheet({
     title: 'Фото прогресса',
     sub: `${photos.length} шт.`,
@@ -10028,6 +10074,36 @@ function viewAllPhotos() {
     b.addEventListener('click', () => viewPhoto(b.dataset.photo));
   }
   return sh;
+}
+
+/* ===== js\periods.js ===== */
+
+
+
+const PROGRESS_PERIODS = [
+  { id: 'week', label: '7 дней', days: 7 },
+  { id: 'month', label: '30 дней', days: 30 },
+  { id: 'quarter', label: '90 дней', days: 90 },
+  { id: 'all', label: 'Всё', days: 0 },
+];
+
+function progressRange(period, to = isoDate(new Date())) {
+  const config = PROGRESS_PERIODS.find(p => p.id === period) || PROGRESS_PERIODS[1];
+  const from = config.id === 'all' ? historyStart() : isoDate(addDays(parseDate(to), 1 - config.days));
+  return { from, to, days: Math.max(1, daysBetween(parseDate(from), parseDate(to)) + 1), label: config.label };
+}
+
+function periodBins(from, to, max = 12) {
+  const days = Math.max(1, daysBetween(parseDate(from), parseDate(to)) + 1);
+  const size = Math.max(1, Math.ceil(days / max));
+  const bins = [];
+  for (let offset = 0; offset < days; offset += size) {
+    const start = isoDate(addDays(parseDate(from), offset));
+    const end = isoDate(addDays(parseDate(from), Math.min(days - 1, offset + size - 1)));
+    const label = days > 366 ? `${start.slice(5, 7)}.${start.slice(2, 4)}` : size === 1 && days <= 7 ? String(Number(start.slice(8))) : fmtDateShort(start);
+    bins.push({ from: start, to: end, label });
+  }
+  return bins;
 }
 
 /* ===== js\views\progress.js ===== */
@@ -10051,75 +10127,47 @@ function viewAllPhotos() {
 
 
 
+
 let period = 'month';
-let musclePeriod = 'month';
 const progressPanels = new Set();
 
-const MUSCLE_PERIODS = [
-  { id: 'week', label: 'Неделя', days: 7 },
-  { id: 'month', label: 'Месяц', days: 30 },
-];
-
-const PERIODS = [
-  { id: 'week', label: '7 дней', days: 7 },
-  { id: 'month', label: '30 дней', days: 30 },
-  { id: 'quarter', label: '90 дней', days: 90 },
-  { id: 'all', label: 'Всё', days: 0 },
-];
-
 function renderProgress() {
-  const total = totalStats();
-  const from = period === 'all' ? historyStart() : isoDate(addDays(new Date(), -(PERIODS.find(p => p.id === period)?.days || 30) + 1));
-  const periodDays = Math.max(1, Math.round((new Date(isoDate(new Date())) - new Date(from)) / 86400000) + 1);
+  const { from, to, days: periodDays } = progressRange(period);
   const stepGoal = stepsTarget();
   const comparison = period === 'all' ? null : comparePeriods(from);
-  const ws = finishedWorkouts().filter((w) => (w.date || isoDate(w.startedAt)) >= from);
-  const vol = ws.reduce((a, w) => a + (w.items || []).reduce((b, it) => b + it.sets.reduce((c, s) => c + (num(s.weight) || 0) * (num(s.reps) || 0), 0), 0), 0);
-  const sets = ws.reduce((a, w) => a + (w.items || []).reduce((b, it) => b + it.sets.length, 0), 0);
-  const avgPerWeek = periodDays >= 7 ? ws.length / (periodDays / 7) : ws.length;
-  const gv = groupVolume(from, isoDate(new Date()));
-  const top = topExercises(6, periodDays);
-  const recs = topRecords(8);
-  const wser = weeklySeries(8);
-  const cser = weeklyCount(8);
-  const streak = currentStreak();
-  const measurements = measurementSeries();
+  const ws = finishedWorkouts().filter(w => { const date = w.date || isoDate(w.startedAt); return date >= from && date <= to; });
+  const total = { workouts: ws.length, volume: ws.reduce((n, w) => n + workoutVolume(w), 0), sets: ws.reduce((n, w) => n + workoutSets(w), 0), hours: ws.reduce((n, w) => n + workoutDuration(w), 0) / 3600, firstDate: ws.map(w => w.date || isoDate(w.startedAt)).sort()[0] };
+  const top = topExercises(6, periodDays, from, to);
+  const recs = topRecords(8, from, to);
+  const bins = periodBins(from, to);
+  const wser = bins.map(bin => { const workouts = ws.filter(w => { const d = w.date || isoDate(w.startedAt); return d >= bin.from && d <= bin.to; }); return { ...bin, volume: workouts.reduce((n, w) => n + workoutVolume(w), 0), count: workouts.length }; });
+  const cser = wser.map(bin => ({ ...bin, value: bin.count }));
+  const measurements = measurementSeries().filter(m => m.date >= from && m.date <= to);
+  const weights = weightSeries().filter(m => m.date >= from && m.date <= to);
   const lastM = measurements[measurements.length - 1];
-  const load = muscleLoad(from, isoDate(new Date()));
-  const pctMap = Object.fromEntries(load.groups.map((g) => [g.group, g.pct]));
-  const muscleLoads = muscleLoadDetail(from, isoDate(new Date()));
-  const musclePct = Object.fromEntries(muscleLoads.map((m) => [m.muscle, m.pct]));
-
-  // ---- прогресс по мышцам ----
-  // Одна шкала цели: неделя — 1 взвешенная тренировка, месяц — 4.
-  const isWeek = musclePeriod === 'week';
-  const mPeriodDays = isWeek ? 7 : 30;
-  const mFrom = isoDate(addDays(new Date(), -mPeriodDays + 1));
-  const mTarget = muscleTarget(musclePeriod);
-  const mShare = Object.fromEntries(
-    muscleLoadDetail(mFrom, isoDate(new Date())).map((m) => [m.muscle, m.pct])
-  );
-  const mStats = muscleSessionStats(mFrom, isoDate(new Date()), { decayDays: isWeek ? 7 : 0 }).map((s) => {
-    const share = mShare[s.muscle] || 0;
+  const isWeek = period === 'week';
+  const mTarget = muscleTarget(period, periodDays);
+  const mStats = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).map((s) => {
     return {
       ...s,
-      share,
-      ...muscleProgress(s.sessionsEff, musclePeriod),
+      ...muscleProgress(s.sessionsEff, period, periodDays),
     };
   });
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
-  const sportPct = load.groups.filter((g) => g.group === 'sport' || g.group === 'cardio').reduce((a, g) => a + g.pct, 0);
   const sports = sportBreakdown(from, isoDate(new Date()));
   const endurance = enduranceStats(from, isoDate(new Date()));
-  const steps = stepsSummary(7);
-  const todayStepsCount = todaySteps();
+  const steps = stepsInRange(from, to);
+  const stepPct = steps.total / (stepGoal * periodDays) * 100;
+  const stepBins = bins.map(bin => ({ ...bin, steps: stepsInRange(bin.from, bin.to).total }));
+  const bestStepsBin = Math.max(stepGoal, ...stepBins.map(b => b.steps));
   const syncStatus = stepsSyncStatus();
 
   const body = `
     <div class="pad" style="margin-top:6px">
       <div class="segmented">
-        ${PERIODS.map((p) => `<button data-period="${p.id}" class="${period === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
+        ${PROGRESS_PERIODS.map((p) => `<button data-period="${p.id}" class="${period === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
       </div>
+      <div class="tiny" style="margin-top:8px">${fmtDate(from)} — ${fmtDate(to)} · общий период аналитики</div>
     </div>
 
     <div class="pad activity-panels">
@@ -10155,29 +10203,29 @@ function renderProgress() {
       <details class="card activity-panel" data-progress-panel="steps" ${progressPanels.has('steps') ? 'open' : ''}>
         <summary>
           <span class="activity-panel__label">Шаги</span>
-          <span class="activity-panel__value num">${todayStepsCount.toLocaleString('ru-RU')}</span>
-          <span class="activity-panel__pct num">${Math.round((todayStepsCount / stepGoal) * 100)}%</span>
+          <span class="activity-panel__value num">${steps.total.toLocaleString('ru-RU')}</span>
+          <span class="activity-panel__pct num">${Math.round(stepPct)}%</span>
         </summary>
         <div class="activity-panel__body">
-        <div class="tiny" style="margin-bottom:8px">Цель — ${stepGoal.toLocaleString('ru-RU')} шагов в день</div>
+        <div class="tiny" style="margin-bottom:8px">Цель — ${stepGoal.toLocaleString('ru-RU')} шагов в день · ${(stepGoal * periodDays).toLocaleString('ru-RU')} за период</div>
         <div class="endu">
-          <div class="endu__val">${todayStepsCount.toLocaleString('ru-RU')}<small> сегодня</small></div>
-          <div class="endu__pct num">${Math.round((todayStepsCount / stepGoal) * 100)}%</div>
+          <div class="endu__val">${steps.total.toLocaleString('ru-RU')}<small> за период</small></div>
+          <div class="endu__pct num">${Math.round(stepPct)}%</div>
         </div>
-        <div class="endu__bar"><i style="width:${Math.min(100, (todayStepsCount / stepGoal) * 100)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
+        <div class="endu__bar"><i style="width:${Math.min(100, stepPct)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
         <div class="steps-chart">
-          ${steps.series
+          ${stepBins
             .map((x) => {
-              const h = Math.max(3, Math.round((x.steps / Math.max(stepGoal, steps.best || 1)) * 44));
-              const d = new Date(x.date);
-              return `<div class="steps-col" title="${x.date}: ${x.steps}">
+              const h = Math.max(3, Math.round((x.steps / bestStepsBin) * 44));
+              
+              return `<div class="steps-col" title="${x.from} — ${x.to}: ${x.steps}">
                 <i style="height:${h}px"></i>
-                <span>${d.getDate()}</span>
+                <span>${x.label}</span>
               </div>`;
             })
             .join("")}
         </div>
-        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за неделю</div>
+        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за период</div>
         <div class="endu__sub" data-steps-sync-status style="margin-top:10px">${escapeHtml(syncStatus)}</div>
         </div>
       </details>
@@ -10185,16 +10233,13 @@ function renderProgress() {
 
     <div class="section-title"><h2>Прогресс по мышцам</h2></div>
     <div class="pad">
-      <div class="segmented segmented--sm" style="margin-bottom:10px">
-        ${MUSCLE_PERIODS.map((p) => `<button data-mperiod="${p.id}" class="${musclePeriod === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
-      </div>
       <div class="card card--pad bodymap-card">
         <div class="anatomy-wrap">
           ${anatomy360Html(mMap, 'goal')}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
-          <span>${mStats.filter((s) => s.sessions > 0).length} из ${mStats.length} мышц · ${isWeek ? 'неделя' : 'месяц'}</span>
+          <span>${mStats.filter((s) => s.sessions > 0).length} из ${mStats.length} мышц · ${periodLabel(period)}</span>
         </div>
         <div class="bodymap-legend">
           ${mStats
@@ -10204,7 +10249,7 @@ function renderProgress() {
               const shown = s.pct >= 100 ? '100' : s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
               const width = s.pct;
               const color = heatColor(s.pct);
-              const info = `${fmt(s.sessionsEff, 2)}/${mTarget}`;
+              const info = `${fmt(s.sessionsEff, 2)}/${fmt(mTarget, 2)}`;
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
                 <span class="bm-dot" style="background:${color}"></span>
                 <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
@@ -10215,31 +10260,31 @@ function renderProgress() {
             })
             .join("")}
         </div>
-        <div class="hint-box" style="margin-top:10px">Цель ${isWeek ? 'недели' : 'месяца'} — ${mTarget} ${plural(mTarget, 'взвешенная тренировка', 'взвешенные тренировки', 'взвешенных тренировок')} мышцы = 100%. ${isWeek ? 'Одна тренировка даёт до 1. Её вклад уменьшается на 1/7 в день и исчезает через 7 дней.' : 'Вклад зависит от выполненных подходов и интенсивности.'} Это оценка нагрузки; историю тренировок уменьшение не меняет.</div>
+        <div class="hint-box" style="margin-top:10px">Цель периода — ${fmt(mTarget, 2)} ${plural(mTarget, 'взвешенная тренировка', 'взвешенные тренировки', 'взвешенных тренировок')} мышцы = 100%. ${isWeek ? 'Одна тренировка даёт до 1. Её вклад уменьшается на 1/7 в день и исчезает через 7 дней.' : 'Вклад зависит от выполненных подходов и интенсивности.'} Это оценка нагрузки; историю тренировок уменьшение не меняет.</div>
         <div class="f360__hint" style="margin-top:6px">Нажмите на мышцу — подробности</div>
       </div>
-      ${load.workouts === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
+      ${ws.length === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
     </div>
 
 
     ${comparison ? comparisonHtml(comparison) : ''}
-    <div class="section-title"><h2>Объём по неделям</h2><span class="muted">кг</span></div>
+    <div class="section-title"><h2>Объём за период</h2><span class="muted">кг</span></div>
     <div class="pad">
       <div class="card card--pad">
-        ${barChart(wser.map((x) => ({ label: x.label, value: Math.round(x.volume) })), { fmt: (v) => (v >= 1000 ? (v / 1000).toFixed(1) + 'т' : v) })}
+        ${barChart(wser.map((x) => ({ ...x, value: Math.round(x.volume) })), { fmt: (v) => (v >= 1000 ? (v / 1000).toFixed(1) + 'т' : v) })}
       </div>
     </div>
 
-    <div class="section-title"><h2>Тренировок в неделю</h2></div>
+    <div class="section-title"><h2>Тренировки за период</h2></div>
     <div class="pad">
       <div class="card card--pad">
-        ${barChart(cser.map((x) => ({ label: x.label, value: x.value })), { fmt: (v) => v, accent: '#5b9dff' })}
+        ${barChart(cser, { fmt: (v) => v, accent: '#5b9dff' })}
       </div>
     </div>
 
     ${
       sports.length
-        ? `<div class="section-title"><h2>Спорт за период</h2><span class="muted">${fmtMinutes(load.sportSeconds)}</span></div>
+        ? `<div class="section-title"><h2>Спорт за период</h2><span class="muted">${fmtMinutes(sports.reduce((n, sp) => n + sp.minutes, 0) * 60)}</span></div>
         <div class="pad"><div class="card card--pad">
           ${sports
             .map(
@@ -10310,8 +10355,8 @@ function renderProgress() {
                 <button class="btn btn--icon btn--soft" data-action="open-measure">${icon('plus', 18)}</button>
               </div>
               ${
-                weightSeries().length > 1
-                  ? `<div style="margin-top:12px">${lineChart(weightSeries().slice(-14), { unit: 'кг' })}</div>`
+                weights.length > 1
+                  ? `<div style="margin-top:12px">${lineChart(weights.slice(-14), { unit: 'кг' })}</div>`
                   : ''
               }
               <button class="btn btn--ghost btn--sm btn--block" style="margin-top:6px" data-action="measure-history">Вся история замеров</button>
@@ -10327,19 +10372,19 @@ function renderProgress() {
 
     <div class="section-title"><h2>Фото прогресса</h2><button class="link" data-action="open-photo">Добавить</button></div>
     <div class="pad">
-      ${photoGallery()}
+      ${photoGallery(from, to)}
     </div>
 
     <div class="pad" style="margin-top:14px">
       <div class="card card--pad">
-        <div class="tiny">ВСЕГО С НАЧАЛА</div>
+        <div class="tiny">ИТОГО ЗА ВЫБРАННЫЙ ПЕРИОД</div>
         <div class="row" style="gap:18px;margin-top:8px;flex-wrap:wrap">
           <div><div class="num" style="font-size:20px;font-weight:750">${total.workouts}</div><div class="tiny">тренировок</div></div>
           <div><div class="num" style="font-size:20px;font-weight:750">${fmtVolume(total.volume)}</div><div class="tiny">объём</div></div>
           <div><div class="num" style="font-size:20px;font-weight:750">${fmt(total.hours, 1)}</div><div class="tiny">часов</div></div>
           <div><div class="num" style="font-size:20px;font-weight:750">${total.sets}</div><div class="tiny">подходов</div></div>
         </div>
-        ${total.firstDate ? `<div class="tiny" style="margin-top:10px">Первая тренировка: ${fmtDate(total.firstDate)}</div>` : ''}
+        ${total.firstDate ? `<div class="tiny" style="margin-top:10px">Первая тренировка в периоде: ${fmtDate(total.firstDate)}</div>` : ''}
       </div>
     </div>`;
 
@@ -10360,12 +10405,6 @@ function renderProgress() {
           else progressPanels.delete(panel.dataset.progressPanel);
         });
       }
-      for (const b of document.querySelectorAll('[data-mperiod]')) {
-        b.addEventListener('click', () => {
-          musclePeriod = b.dataset.mperiod;
-          refresh();
-        });
-      }
       for (const b of document.querySelectorAll('[data-muscle]')) {
         b.addEventListener('click', () => openMuscleSheet(b.dataset.muscle));
       }
@@ -10383,18 +10422,16 @@ function renderProgress() {
 
 /* ---------- свод по одной мышце ---------- */
 function openMuscleSheet(muscle) {
-  const isWeek = musclePeriod === "week";
-  const days = isWeek ? 7 : 30;
-  const target = muscleTarget(musclePeriod);
-  const to = isoDate(new Date());
-  const from = isoDate(addDays(new Date(), -days + 1));
-  const prevTo = isoDate(addDays(new Date(), -days));
-  const prevFrom = isoDate(addDays(new Date(), -days * 2 + 1));
+  const isWeek = period === 'week';
+  const { from, to, days } = progressRange(period);
+  const target = muscleTarget(period, days);
+  const prevTo = isoDate(addDays(parseDate(from), -1));
+  const prevFrom = isoDate(addDays(parseDate(from), -days));
 
   const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const prev = muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
-  const { pct, rawPct } = muscleProgress(eff, musclePeriod);
+  const { pct, rawPct } = muscleProgress(eff, period, days);
   const goalDone = pct >= 10 ? String(Math.round(pct)) : pct.toFixed(1);
   const avgIntensity = cur.sets > 0 ? cur.score / cur.sets : 0;
 
@@ -10405,7 +10442,7 @@ function openMuscleSheet(muscle) {
       : eff > 0
         ? "Цель не добрана"
         : "Не тренировалась";
-  const subtitle = `${eff.toFixed(1)} из ${target} тренировок (с учётом интенсивности)`;
+  const subtitle = `${fmt(eff, 2)} из ${fmt(target, 2)} тренировок (с учётом интенсивности)`;
 
   const topRows = cur.top.length
     ? cur.top
@@ -10420,16 +10457,16 @@ function openMuscleSheet(muscle) {
 
   const sh = sheet({
     title: MUSCLE_LABEL[muscle],
-    sub: isWeek ? "Прогресс за неделю" : "Прогресс за месяц",
+    sub: `Прогресс · ${periodLabel(period)}`,
     body: `
       <div class="mprog">
         <div class="mprog__ring" style="--p:${pct}%;--c:${color}">
-          <b>${goalDone}%</b><span>${isWeek ? "за неделю" : "за месяц"}</span>
+          <b>${goalDone}%</b><span>${periodLabel(period)}</span>
         </div>
         <div class="mprog__info">
           <div class="mprog__status" style="color:${color}">${status}</div>
           <div class="mprog__sub">${subtitle}</div>
-          <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}">
+          <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}" ${period === 'all' ? 'hidden' : ''}>
             ${delta > 0 ? "+" : ""}${delta} к прошлому периоду
           </div>
         </div>
@@ -10441,8 +10478,8 @@ function openMuscleSheet(muscle) {
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
-      <div class="section-title" style="margin-top:16px"><h2>${isWeek ? 'Норма недели' : 'Норма месяца'}</h2></div>
-      <div class="hint-box">${eff.toFixed(1)} из ${target} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
+      <div class="section-title" style="margin-top:16px"><h2>Цель выбранного периода</h2></div>
+      <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
 
       <div class="section-title" style="margin-top:16px"><h2>Последний раз</h2></div>
       <div class="hint-box">${cur.lastDate ? fmtDateFull(new Date(cur.lastDate), true) : "Пока не было"}</div>
@@ -10478,7 +10515,7 @@ function barChart(data, { fmt: fmtFn = (v) => v, accent = 'var(--accent)', heigh
   return `<div class="bars" style="height:${height}px">
     ${data
       .map(
-        (d) => `<div class="bars__col">
+        (d) => `<div class="bars__col" title="${d.from || d.label}${d.to ? ' — ' + d.to : ''}: ${d.value}">
           <div class="bars__val num">${d.value ? fmtFn(d.value) : ''}</div>
           <div class="bars__track">
             <div class="bars__bar" style="height:${Math.max(2, (d.value / max) * 100)}%;background:${d.value ? accent : 'var(--surface-3)'}"></div>
@@ -10558,8 +10595,8 @@ function groupBars(gv) {
     .join('');
 }
 
-function photoGallery() {
-  const photos = (state.photos || []).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+function photoGallery(from, to) {
+  const photos = (state.photos || []).filter(p => p.date >= from && p.date <= to).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
   if (!photos.length) {
     return `<div class="card card--pad" style="text-align:center;padding:22px">
       <div class="empty__icon" style="margin:0 auto 8px">${icon('camera', 24)}</div>
@@ -10580,7 +10617,7 @@ function photoGallery() {
       )
       .join('')}
   </div>
-  ${photos.length > 6 ? `<button class="btn btn--ghost btn--sm btn--block" style="margin-top:8px" data-action="all-photos">Все фото (${photos.length})</button>` : ''}`;
+  ${photos.length > 6 ? `<button class="btn btn--ghost btn--sm btn--block" style="margin-top:8px" data-action="all-photos" data-from="${from}" data-to="${to}">Фото за период (${photos.length})</button>` : ''}`;
 }
 
 /* ===== js\seed.js ===== */
@@ -10926,7 +10963,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.7.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.7.1 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -11081,7 +11118,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.7.0',
+    sub: 'Дневник тренировок v2.7.1',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -12999,7 +13036,7 @@ action('open-measure', () => openMeasureSheet());
 action('measure-history', () => openMeasureHistory());
 action('open-photo', () => openPhotoSheet());
 action('view-photo', (el) => viewPhoto(el.dataset.id));
-action('all-photos', () => viewAllPhotos());
+action('all-photos', el => viewAllPhotos({ from: el.dataset.from, to: el.dataset.to }));
 
 /* профиль */
 action('edit-profile', () => editProfileSheet());

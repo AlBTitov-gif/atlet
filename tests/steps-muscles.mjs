@@ -25,7 +25,7 @@ globalThis.document = {
   createTextNode: (text) => ({ text }),
   getElementById: () => overlays,
   querySelector: () => null,
-  querySelectorAll: (q) => q === '[data-mperiod]' ? periodButtons : [],
+  querySelectorAll: (q) => q === '[data-period]' ? periodButtons : [],
   documentElement: new Element(),
   body: new Element(),
 };
@@ -74,7 +74,7 @@ assert.ok(anatomy360Html({ chest: 7.5 }, 'goal').includes('data-pct="7.5"'));
 assert.ok(anatomy360Html({ chest: 0 }, 'goal').includes('data-zone="chest" data-pct="0.0" style="background:' + heatColor(0)));
 // Переключение недели использует ту же шкалу во всех трёх представлениях.
 let switchWeek;
-periodButtons = [{ dataset: { mperiod: 'week' }, addEventListener: (_, f) => { switchWeek = f; } }];
+periodButtons = [{ dataset: { period: 'week' }, addEventListener: (_, f) => { switchWeek = f; } }];
 state.settings.stepsSync = { enabled: false };
 renderProgress().mount();
 switchWeek();
@@ -82,7 +82,7 @@ html = renderProgress().html;
 assert.ok(html.match(/data-muscle="chest">([^]*?)<\/button>/)[1].includes('100%'));
 detail = openMuscleSheet('chest').el.innerHTML;
 assert.ok(detail.includes('<b>100%</b>'));
-assert.ok(detail.includes('1.0 из 1 тренировок'));
+assert.ok(detail.includes('1 из 1 тренировок'));
 assert.ok(detail.includes('--c:' + heatColor(100)));
 console.log('PASS: month/week/list/figure/detail share the goal scale; low loads and overflow are handled');
 

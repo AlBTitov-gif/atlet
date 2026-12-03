@@ -275,8 +275,8 @@ export function viewPhoto(id) {
   return sh;
 }
 
-export function viewAllPhotos() {
-  const photos = (state.photos || []).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+export function viewAllPhotos({ from = '1970-01-01', to = isoDate(new Date()) } = {}) {
+  const photos = (state.photos || []).filter(p => p.date >= from && p.date <= to).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
   const sh = sheet({
     title: 'Фото прогресса',
     sub: `${photos.length} шт.`,

@@ -4,7 +4,7 @@
    групп мышц по проценту нагрузки.
    ============================================================ */
 
-import { ZONES, zoneValue } from './muscles.js';
+import { muscleLayers, muscleClipPath, muscleMaskStyle } from './anatomy-regions.js';
 
 const FRAME_COUNT = 8;
 const DEG_PER_FRAME = 360 / FRAME_COUNT;
@@ -60,12 +60,13 @@ export function heatColor(pct) {
   return 'rgb(233, 30, 44)';
 }
 
-function frameHtml(index, pct, mode) {
+function frameHtml(index, pct, mode, prefix) {
   const angle = index * DEG_PER_FRAME;
   const n = String(angle).padStart(3, '0');
   const maxVal = Math.max(1, ...Object.values(pct));
-  const tints = ZONES.map((zone) => {
-    const v = zoneValue(zone, angle, pct);
+  const tints = muscleLayers(angle).map((layer) => {
+    const zone = layer.muscle;
+    const v = pct[zone] || 0;
     if (mode === 'share' && v <= 0) return '';
     const share = v / maxVal;
     let rel;
@@ -79,8 +80,8 @@ function frameHtml(index, pct, mode) {
     return (
       `<div class="f360-tint" data-zone="${zone}" data-pct="${v.toFixed(1)}" ` +
       `style="background:${heatColor(rel)};opacity:${opacity.toFixed(2)};` +
-      `-webkit-mask-image:url(assets/anatomy/${n}-${zone}.png);` +
-      `mask-image:url(assets/anatomy/${n}-${zone}.png)"></div>`
+      `${layer.contour ? `clip-path:url(#${prefix}-${angle}-${zone});` : ''}` +
+      `${muscleMaskStyle(angle, layer)}"></div>`
     );
   }).join('');
   return (
@@ -96,12 +97,16 @@ function frameHtml(index, pct, mode) {
  * @param {Record<string, number>} pct — проценты по группам мышц
  * @param {'goal'|'share'} mode — как считать цвет
  */
+let figureId = 0;
 export function anatomy360Html(pct = {}, mode = 'goal') {
-  const frames = Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, pct, mode)).join('');
+  const prefix = 'muscle-clip-' + (++figureId);
+  const clips = Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
+  const definitions = `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${clips}</defs></svg>`;
+  const frames = Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, pct, mode, prefix)).join('');
   const dots = Array.from({ length: 8 }, (_, k) =>
     `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-label="${VIEW_NAME[k * 45]}"></button>`
   ).join('');
-  return `<div class="f360" data-angle="0">
+  return `<div class="f360" data-angle="0">${definitions}
     <div class="f360__stage" data-stage>
       ${frames}
       <span class="f360__badge" data-badge>Спереди</span>

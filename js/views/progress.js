@@ -6,10 +6,12 @@ import { icon } from '../icons.js';
 import {
   escapeHtml, num, fmt, fmtVolume, fmtMinutes, fmtDate, fmtDateShort, fmtWeight, isoDate, addDays,
   plural, e1rm, haptic, fmtDateFull,
+  parseDate,
 } from '../utils.js';
 import {
   weekSummary, weeklySeries, weeklyCount, groupVolume, topExercises, topRecords, totalStats,
   currentStreak, finishedWorkouts, exerciseName, exerciseGroup, weightSeries, measurementSeries,
+  workoutVolume, workoutSets, workoutDuration,
 } from '../analytics.js';
 import { GROUPS, GROUP_ORDER, MUSCLE_GROUPS } from '../exercises.js';
 import { bodyMapSvg } from '../body-map.js';
@@ -19,80 +21,52 @@ import { muscleLoad, muscleLoadDetail, muscleSessionStats, muscleTarget, muscleP
 import { MUSCLE_LABEL } from '../muscles.js';
 import { topbar, emptyState, refresh, sheet, confirmDialog, toast, promptDialog } from '../ui.js';
 import { openMeasureSheet, openPhotoSheet, PHOTO_TYPES } from './measure.js';
-import { stepsSummary, todaySteps } from '../steps.js';
+import { stepsInRange, stepsFor } from '../steps.js';
 import { stepsSyncStatus, autoSyncSteps } from '../stepsync.js';
 import { stepsTarget, enduranceTarget, historyStart, comparePeriods } from '../analytics.js';
 import { photoSource } from '../photos.js';
+import { PROGRESS_PERIODS, progressRange, periodBins } from '../periods.js';
 
 let period = 'month';
-let musclePeriod = 'month';
 const progressPanels = new Set();
 
-const MUSCLE_PERIODS = [
-  { id: 'week', label: 'Неделя', days: 7 },
-  { id: 'month', label: 'Месяц', days: 30 },
-];
-
-const PERIODS = [
-  { id: 'week', label: '7 дней', days: 7 },
-  { id: 'month', label: '30 дней', days: 30 },
-  { id: 'quarter', label: '90 дней', days: 90 },
-  { id: 'all', label: 'Всё', days: 0 },
-];
-
 export default function renderProgress() {
-  const total = totalStats();
-  const from = period === 'all' ? historyStart() : isoDate(addDays(new Date(), -(PERIODS.find(p => p.id === period)?.days || 30) + 1));
-  const periodDays = Math.max(1, Math.round((new Date(isoDate(new Date())) - new Date(from)) / 86400000) + 1);
+  const { from, to, days: periodDays } = progressRange(period);
   const stepGoal = stepsTarget();
   const comparison = period === 'all' ? null : comparePeriods(from);
-  const ws = finishedWorkouts().filter((w) => (w.date || isoDate(w.startedAt)) >= from);
-  const vol = ws.reduce((a, w) => a + (w.items || []).reduce((b, it) => b + it.sets.reduce((c, s) => c + (num(s.weight) || 0) * (num(s.reps) || 0), 0), 0), 0);
-  const sets = ws.reduce((a, w) => a + (w.items || []).reduce((b, it) => b + it.sets.length, 0), 0);
-  const avgPerWeek = periodDays >= 7 ? ws.length / (periodDays / 7) : ws.length;
-  const gv = groupVolume(from, isoDate(new Date()));
-  const top = topExercises(6, periodDays);
-  const recs = topRecords(8);
-  const wser = weeklySeries(8);
-  const cser = weeklyCount(8);
-  const streak = currentStreak();
-  const measurements = measurementSeries();
+  const ws = finishedWorkouts().filter(w => { const date = w.date || isoDate(w.startedAt); return date >= from && date <= to; });
+  const total = { workouts: ws.length, volume: ws.reduce((n, w) => n + workoutVolume(w), 0), sets: ws.reduce((n, w) => n + workoutSets(w), 0), hours: ws.reduce((n, w) => n + workoutDuration(w), 0) / 3600, firstDate: ws.map(w => w.date || isoDate(w.startedAt)).sort()[0] };
+  const top = topExercises(6, periodDays, from, to);
+  const recs = topRecords(8, from, to);
+  const bins = periodBins(from, to);
+  const wser = bins.map(bin => { const workouts = ws.filter(w => { const d = w.date || isoDate(w.startedAt); return d >= bin.from && d <= bin.to; }); return { ...bin, volume: workouts.reduce((n, w) => n + workoutVolume(w), 0), count: workouts.length }; });
+  const cser = wser.map(bin => ({ ...bin, value: bin.count }));
+  const measurements = measurementSeries().filter(m => m.date >= from && m.date <= to);
+  const weights = weightSeries().filter(m => m.date >= from && m.date <= to);
   const lastM = measurements[measurements.length - 1];
-  const load = muscleLoad(from, isoDate(new Date()));
-  const pctMap = Object.fromEntries(load.groups.map((g) => [g.group, g.pct]));
-  const muscleLoads = muscleLoadDetail(from, isoDate(new Date()));
-  const musclePct = Object.fromEntries(muscleLoads.map((m) => [m.muscle, m.pct]));
-
-  // ---- прогресс по мышцам ----
-  // Одна шкала цели: неделя — 1 взвешенная тренировка, месяц — 4.
-  const isWeek = musclePeriod === 'week';
-  const mPeriodDays = isWeek ? 7 : 30;
-  const mFrom = isoDate(addDays(new Date(), -mPeriodDays + 1));
-  const mTarget = muscleTarget(musclePeriod);
-  const mShare = Object.fromEntries(
-    muscleLoadDetail(mFrom, isoDate(new Date())).map((m) => [m.muscle, m.pct])
-  );
-  const mStats = muscleSessionStats(mFrom, isoDate(new Date()), { decayDays: isWeek ? 7 : 0 }).map((s) => {
-    const share = mShare[s.muscle] || 0;
+  const isWeek = period === 'week';
+  const mTarget = muscleTarget(period, periodDays);
+  const mStats = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).map((s) => {
     return {
       ...s,
-      share,
-      ...muscleProgress(s.sessionsEff, musclePeriod),
+      ...muscleProgress(s.sessionsEff, period, periodDays),
     };
   });
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
-  const sportPct = load.groups.filter((g) => g.group === 'sport' || g.group === 'cardio').reduce((a, g) => a + g.pct, 0);
   const sports = sportBreakdown(from, isoDate(new Date()));
   const endurance = enduranceStats(from, isoDate(new Date()));
-  const steps = stepsSummary(7);
-  const todayStepsCount = todaySteps();
+  const steps = stepsInRange(from, to);
+  const stepPct = steps.total / (stepGoal * periodDays) * 100;
+  const stepBins = bins.map(bin => ({ ...bin, steps: stepsInRange(bin.from, bin.to).total }));
+  const bestStepsBin = Math.max(stepGoal, ...stepBins.map(b => b.steps));
   const syncStatus = stepsSyncStatus();
 
   const body = `
     <div class="pad" style="margin-top:6px">
       <div class="segmented">
-        ${PERIODS.map((p) => `<button data-period="${p.id}" class="${period === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
+        ${PROGRESS_PERIODS.map((p) => `<button data-period="${p.id}" class="${period === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
       </div>
+      <div class="tiny" style="margin-top:8px">${fmtDate(from)} — ${fmtDate(to)} · общий период аналитики</div>
     </div>
 
     <div class="pad activity-panels">
@@ -128,29 +102,29 @@ export default function renderProgress() {
       <details class="card activity-panel" data-progress-panel="steps" ${progressPanels.has('steps') ? 'open' : ''}>
         <summary>
           <span class="activity-panel__label">Шаги</span>
-          <span class="activity-panel__value num">${todayStepsCount.toLocaleString('ru-RU')}</span>
-          <span class="activity-panel__pct num">${Math.round((todayStepsCount / stepGoal) * 100)}%</span>
+          <span class="activity-panel__value num">${steps.total.toLocaleString('ru-RU')}</span>
+          <span class="activity-panel__pct num">${Math.round(stepPct)}%</span>
         </summary>
         <div class="activity-panel__body">
-        <div class="tiny" style="margin-bottom:8px">Цель — ${stepGoal.toLocaleString('ru-RU')} шагов в день</div>
+        <div class="tiny" style="margin-bottom:8px">Цель — ${stepGoal.toLocaleString('ru-RU')} шагов в день · ${(stepGoal * periodDays).toLocaleString('ru-RU')} за период</div>
         <div class="endu">
-          <div class="endu__val">${todayStepsCount.toLocaleString('ru-RU')}<small> сегодня</small></div>
-          <div class="endu__pct num">${Math.round((todayStepsCount / stepGoal) * 100)}%</div>
+          <div class="endu__val">${steps.total.toLocaleString('ru-RU')}<small> за период</small></div>
+          <div class="endu__pct num">${Math.round(stepPct)}%</div>
         </div>
-        <div class="endu__bar"><i style="width:${Math.min(100, (todayStepsCount / stepGoal) * 100)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
+        <div class="endu__bar"><i style="width:${Math.min(100, stepPct)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
         <div class="steps-chart">
-          ${steps.series
+          ${stepBins
             .map((x) => {
-              const h = Math.max(3, Math.round((x.steps / Math.max(stepGoal, steps.best || 1)) * 44));
-              const d = new Date(x.date);
-              return `<div class="steps-col" title="${x.date}: ${x.steps}">
+              const h = Math.max(3, Math.round((x.steps / bestStepsBin) * 44));
+              
+              return `<div class="steps-col" title="${x.from} — ${x.to}: ${x.steps}">
                 <i style="height:${h}px"></i>
-                <span>${d.getDate()}</span>
+                <span>${x.label}</span>
               </div>`;
             })
             .join("")}
         </div>
-        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за неделю</div>
+        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за период</div>
         <div class="endu__sub" data-steps-sync-status style="margin-top:10px">${escapeHtml(syncStatus)}</div>
         </div>
       </details>
@@ -158,16 +132,13 @@ export default function renderProgress() {
 
     <div class="section-title"><h2>Прогресс по мышцам</h2></div>
     <div class="pad">
-      <div class="segmented segmented--sm" style="margin-bottom:10px">
-        ${MUSCLE_PERIODS.map((p) => `<button data-mperiod="${p.id}" class="${musclePeriod === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
-      </div>
       <div class="card card--pad bodymap-card">
         <div class="anatomy-wrap">
           ${anatomy360Html(mMap, 'goal')}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
-          <span>${mStats.filter((s) => s.sessions > 0).length} из ${mStats.length} мышц · ${isWeek ? 'неделя' : 'месяц'}</span>
+          <span>${mStats.filter((s) => s.sessions > 0).length} из ${mStats.length} мышц · ${periodLabel(period)}</span>
         </div>
         <div class="bodymap-legend">
           ${mStats
@@ -177,7 +148,7 @@ export default function renderProgress() {
               const shown = s.pct >= 100 ? '100' : s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
               const width = s.pct;
               const color = heatColor(s.pct);
-              const info = `${fmt(s.sessionsEff, 2)}/${mTarget}`;
+              const info = `${fmt(s.sessionsEff, 2)}/${fmt(mTarget, 2)}`;
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
                 <span class="bm-dot" style="background:${color}"></span>
                 <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
@@ -188,31 +159,31 @@ export default function renderProgress() {
             })
             .join("")}
         </div>
-        <div class="hint-box" style="margin-top:10px">Цель ${isWeek ? 'недели' : 'месяца'} — ${mTarget} ${plural(mTarget, 'взвешенная тренировка', 'взвешенные тренировки', 'взвешенных тренировок')} мышцы = 100%. ${isWeek ? 'Одна тренировка даёт до 1. Её вклад уменьшается на 1/7 в день и исчезает через 7 дней.' : 'Вклад зависит от выполненных подходов и интенсивности.'} Это оценка нагрузки; историю тренировок уменьшение не меняет.</div>
+        <div class="hint-box" style="margin-top:10px">Цель периода — ${fmt(mTarget, 2)} ${plural(mTarget, 'взвешенная тренировка', 'взвешенные тренировки', 'взвешенных тренировок')} мышцы = 100%. ${isWeek ? 'Одна тренировка даёт до 1. Её вклад уменьшается на 1/7 в день и исчезает через 7 дней.' : 'Вклад зависит от выполненных подходов и интенсивности.'} Это оценка нагрузки; историю тренировок уменьшение не меняет.</div>
         <div class="f360__hint" style="margin-top:6px">Нажмите на мышцу — подробности</div>
       </div>
-      ${load.workouts === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
+      ${ws.length === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
     </div>
 
 
     ${comparison ? comparisonHtml(comparison) : ''}
-    <div class="section-title"><h2>Объём по неделям</h2><span class="muted">кг</span></div>
+    <div class="section-title"><h2>Объём за период</h2><span class="muted">кг</span></div>
     <div class="pad">
       <div class="card card--pad">
-        ${barChart(wser.map((x) => ({ label: x.label, value: Math.round(x.volume) })), { fmt: (v) => (v >= 1000 ? (v / 1000).toFixed(1) + 'т' : v) })}
+        ${barChart(wser.map((x) => ({ ...x, value: Math.round(x.volume) })), { fmt: (v) => (v >= 1000 ? (v / 1000).toFixed(1) + 'т' : v) })}
       </div>
     </div>
 
-    <div class="section-title"><h2>Тренировок в неделю</h2></div>
+    <div class="section-title"><h2>Тренировки за период</h2></div>
     <div class="pad">
       <div class="card card--pad">
-        ${barChart(cser.map((x) => ({ label: x.label, value: x.value })), { fmt: (v) => v, accent: '#5b9dff' })}
+        ${barChart(cser, { fmt: (v) => v, accent: '#5b9dff' })}
       </div>
     </div>
 
     ${
       sports.length
-        ? `<div class="section-title"><h2>Спорт за период</h2><span class="muted">${fmtMinutes(load.sportSeconds)}</span></div>
+        ? `<div class="section-title"><h2>Спорт за период</h2><span class="muted">${fmtMinutes(sports.reduce((n, sp) => n + sp.minutes, 0) * 60)}</span></div>
         <div class="pad"><div class="card card--pad">
           ${sports
             .map(
@@ -283,8 +254,8 @@ export default function renderProgress() {
                 <button class="btn btn--icon btn--soft" data-action="open-measure">${icon('plus', 18)}</button>
               </div>
               ${
-                weightSeries().length > 1
-                  ? `<div style="margin-top:12px">${lineChart(weightSeries().slice(-14), { unit: 'кг' })}</div>`
+                weights.length > 1
+                  ? `<div style="margin-top:12px">${lineChart(weights.slice(-14), { unit: 'кг' })}</div>`
                   : ''
               }
               <button class="btn btn--ghost btn--sm btn--block" style="margin-top:6px" data-action="measure-history">Вся история замеров</button>
@@ -300,19 +271,19 @@ export default function renderProgress() {
 
     <div class="section-title"><h2>Фото прогресса</h2><button class="link" data-action="open-photo">Добавить</button></div>
     <div class="pad">
-      ${photoGallery()}
+      ${photoGallery(from, to)}
     </div>
 
     <div class="pad" style="margin-top:14px">
       <div class="card card--pad">
-        <div class="tiny">ВСЕГО С НАЧАЛА</div>
+        <div class="tiny">ИТОГО ЗА ВЫБРАННЫЙ ПЕРИОД</div>
         <div class="row" style="gap:18px;margin-top:8px;flex-wrap:wrap">
           <div><div class="num" style="font-size:20px;font-weight:750">${total.workouts}</div><div class="tiny">тренировок</div></div>
           <div><div class="num" style="font-size:20px;font-weight:750">${fmtVolume(total.volume)}</div><div class="tiny">объём</div></div>
           <div><div class="num" style="font-size:20px;font-weight:750">${fmt(total.hours, 1)}</div><div class="tiny">часов</div></div>
           <div><div class="num" style="font-size:20px;font-weight:750">${total.sets}</div><div class="tiny">подходов</div></div>
         </div>
-        ${total.firstDate ? `<div class="tiny" style="margin-top:10px">Первая тренировка: ${fmtDate(total.firstDate)}</div>` : ''}
+        ${total.firstDate ? `<div class="tiny" style="margin-top:10px">Первая тренировка в периоде: ${fmtDate(total.firstDate)}</div>` : ''}
       </div>
     </div>`;
 
@@ -333,12 +304,6 @@ export default function renderProgress() {
           else progressPanels.delete(panel.dataset.progressPanel);
         });
       }
-      for (const b of document.querySelectorAll('[data-mperiod]')) {
-        b.addEventListener('click', () => {
-          musclePeriod = b.dataset.mperiod;
-          refresh();
-        });
-      }
       for (const b of document.querySelectorAll('[data-muscle]')) {
         b.addEventListener('click', () => openMuscleSheet(b.dataset.muscle));
       }
@@ -356,18 +321,16 @@ export default function renderProgress() {
 
 /* ---------- свод по одной мышце ---------- */
 export function openMuscleSheet(muscle) {
-  const isWeek = musclePeriod === "week";
-  const days = isWeek ? 7 : 30;
-  const target = muscleTarget(musclePeriod);
-  const to = isoDate(new Date());
-  const from = isoDate(addDays(new Date(), -days + 1));
-  const prevTo = isoDate(addDays(new Date(), -days));
-  const prevFrom = isoDate(addDays(new Date(), -days * 2 + 1));
+  const isWeek = period === 'week';
+  const { from, to, days } = progressRange(period);
+  const target = muscleTarget(period, days);
+  const prevTo = isoDate(addDays(parseDate(from), -1));
+  const prevFrom = isoDate(addDays(parseDate(from), -days));
 
   const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const prev = muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
-  const { pct, rawPct } = muscleProgress(eff, musclePeriod);
+  const { pct, rawPct } = muscleProgress(eff, period, days);
   const goalDone = pct >= 10 ? String(Math.round(pct)) : pct.toFixed(1);
   const avgIntensity = cur.sets > 0 ? cur.score / cur.sets : 0;
 
@@ -378,7 +341,7 @@ export function openMuscleSheet(muscle) {
       : eff > 0
         ? "Цель не добрана"
         : "Не тренировалась";
-  const subtitle = `${eff.toFixed(1)} из ${target} тренировок (с учётом интенсивности)`;
+  const subtitle = `${fmt(eff, 2)} из ${fmt(target, 2)} тренировок (с учётом интенсивности)`;
 
   const topRows = cur.top.length
     ? cur.top
@@ -393,16 +356,16 @@ export function openMuscleSheet(muscle) {
 
   const sh = sheet({
     title: MUSCLE_LABEL[muscle],
-    sub: isWeek ? "Прогресс за неделю" : "Прогресс за месяц",
+    sub: `Прогресс · ${periodLabel(period)}`,
     body: `
       <div class="mprog">
         <div class="mprog__ring" style="--p:${pct}%;--c:${color}">
-          <b>${goalDone}%</b><span>${isWeek ? "за неделю" : "за месяц"}</span>
+          <b>${goalDone}%</b><span>${periodLabel(period)}</span>
         </div>
         <div class="mprog__info">
           <div class="mprog__status" style="color:${color}">${status}</div>
           <div class="mprog__sub">${subtitle}</div>
-          <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}">
+          <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}" ${period === 'all' ? 'hidden' : ''}>
             ${delta > 0 ? "+" : ""}${delta} к прошлому периоду
           </div>
         </div>
@@ -414,8 +377,8 @@ export function openMuscleSheet(muscle) {
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
-      <div class="section-title" style="margin-top:16px"><h2>${isWeek ? 'Норма недели' : 'Норма месяца'}</h2></div>
-      <div class="hint-box">${eff.toFixed(1)} из ${target} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
+      <div class="section-title" style="margin-top:16px"><h2>Цель выбранного периода</h2></div>
+      <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
 
       <div class="section-title" style="margin-top:16px"><h2>Последний раз</h2></div>
       <div class="hint-box">${cur.lastDate ? fmtDateFull(new Date(cur.lastDate), true) : "Пока не было"}</div>
@@ -451,7 +414,7 @@ export function barChart(data, { fmt: fmtFn = (v) => v, accent = 'var(--accent)'
   return `<div class="bars" style="height:${height}px">
     ${data
       .map(
-        (d) => `<div class="bars__col">
+        (d) => `<div class="bars__col" title="${d.from || d.label}${d.to ? ' — ' + d.to : ''}: ${d.value}">
           <div class="bars__val num">${d.value ? fmtFn(d.value) : ''}</div>
           <div class="bars__track">
             <div class="bars__bar" style="height:${Math.max(2, (d.value / max) * 100)}%;background:${d.value ? accent : 'var(--surface-3)'}"></div>
@@ -531,8 +494,8 @@ function groupBars(gv) {
     .join('');
 }
 
-function photoGallery() {
-  const photos = (state.photos || []).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+function photoGallery(from, to) {
+  const photos = (state.photos || []).filter(p => p.date >= from && p.date <= to).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
   if (!photos.length) {
     return `<div class="card card--pad" style="text-align:center;padding:22px">
       <div class="empty__icon" style="margin:0 auto 8px">${icon('camera', 24)}</div>
@@ -553,5 +516,5 @@ function photoGallery() {
       )
       .join('')}
   </div>
-  ${photos.length > 6 ? `<button class="btn btn--ghost btn--sm btn--block" style="margin-top:8px" data-action="all-photos">Все фото (${photos.length})</button>` : ''}`;
+  ${photos.length > 6 ? `<button class="btn btn--ghost btn--sm btn--block" style="margin-top:8px" data-action="all-photos" data-from="${from}" data-to="${to}">Фото за период (${photos.length})</button>` : ''}`;
 }

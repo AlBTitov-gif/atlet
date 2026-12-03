@@ -192,9 +192,11 @@ export function personalRecords(exerciseId) {
 }
 
 /** Личные рекорды всей базы — топ упражнений по 1ПМ */
-export function topRecords(limit = 12) {
+export function topRecords(limit = 12, fromIso = '1970-01-01', toIso = isoDate(new Date())) {
   const recs = [];
   for (const w of finishedWorkouts()) {
+    const date = w.date || isoDate(w.startedAt);
+    if (date < fromIso || date > toIso) continue;
     for (const it of w.items || []) {
       const sets = (it.sets || []).filter((s) => s.done && num(s.reps) > 0);
       if (!sets.length) continue;
@@ -497,8 +499,9 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decay
 }
 
 /** Цель: 4 тренировки мышцы в месяц, взвешенные по интенсивности */
-export function muscleTarget(period = 'month') {
-  return Math.max(0.25, Math.min(50, num(state.settings[period === 'week' ? 'muscleWeeklyGoal' : 'muscleMonthlyGoal'], period === 'week' ? 1 : 4)));
+export function muscleTarget(period = 'month', days = period === 'week' ? 7 : period === 'quarter' ? 90 : 30) {
+  const base = Math.max(0.25, Math.min(50, num(state.settings[period === 'week' ? 'muscleWeeklyGoal' : 'muscleMonthlyGoal'], period === 'week' ? 1 : 4)));
+  return period === 'week' ? base : base * Math.max(1, days) / 30;
 }
 
 export function stepsTarget() {
@@ -512,6 +515,7 @@ export function enduranceTarget() {
 export function historyStart() {
   const dates = finishedWorkouts().map(w => w.date || isoDate(w.startedAt));
   dates.push(...Object.keys(state.steps || {}));
+  dates.push(...(state.measurements || []).map(m => m.date), ...(state.photos || []).map(p => p.date));
   const today = isoDate(new Date());
   return dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today).sort()[0] || today;
 }
@@ -545,8 +549,8 @@ export function comparePeriods(fromIso, toIso = isoDate(new Date())) {
 }
 
 /** Единая шкала выполнения цели для фигуры, списка и подробностей мышцы. */
-export function muscleProgress(sessionsEff, period = 'month') {
-  const target = muscleTarget(period);
+export function muscleProgress(sessionsEff, period = 'month', days) {
+  const target = muscleTarget(period, days);
   const rawPct = Math.max(0, num(sessionsEff) / target * 100);
   return { target, rawPct, pct: Math.min(100, rawPct) };
 }
@@ -586,12 +590,12 @@ export function weeklyCount(weeks = 8) {
 }
 
 /** Топ упражнений по объёму и частоте */
-export function topExercises(limit = 8, days = 90) {
-  const from = isoDate(addDays(new Date(), -days));
+export function topExercises(limit = 8, days = 90, fromIso = null, toIso = isoDate(new Date())) {
+  const from = fromIso || isoDate(addDays(new Date(), 1 - days));
   const map = new Map();
   for (const w of finishedWorkouts()) {
     const d = w.date || isoDate(w.startedAt);
-    if (d < from) continue;
+    if (d < from || d > toIso) continue;
     for (const it of w.items || []) {
       const sets = (it.sets || []).filter((s) => s.done);
       if (!sets.length) continue;

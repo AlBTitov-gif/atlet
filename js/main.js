@@ -597,7 +597,7 @@ action('open-measure', () => openMeasureSheet());
 action('measure-history', () => openMeasureHistory());
 action('open-photo', () => openPhotoSheet());
 action('view-photo', (el) => viewPhoto(el.dataset.id));
-action('all-photos', () => viewAllPhotos());
+action('all-photos', el => viewAllPhotos({ from: el.dataset.from, to: el.dataset.to }));
 
 /* профиль */
 action('edit-profile', () => editProfileSheet());
