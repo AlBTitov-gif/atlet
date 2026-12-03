@@ -19,11 +19,12 @@ import { muscleLoad, muscleLoadDetail, muscleSessionStats, muscleTarget, muscleP
 import { MUSCLE_LABEL } from '../muscles.js';
 import { topbar, emptyState, refresh, sheet, confirmDialog, toast, promptDialog } from '../ui.js';
 import { openMeasureSheet, openPhotoSheet, PHOTO_TYPES } from './measure.js';
-import { openStepsSheet, stepsSummary, todaySteps } from '../steps.js';
-import { stepsSyncStatus } from '../stepsync.js';
+import { stepsSummary, todaySteps } from '../steps.js';
+import { stepsSyncStatus, autoSyncSteps } from '../stepsync.js';
 
 let period = 'month';
 let musclePeriod = 'month';
+const progressPanels = new Set();
 
 const MUSCLE_PERIODS = [
   { id: 'week', label: 'Неделя', days: 7 },
@@ -90,9 +91,14 @@ export default function renderProgress() {
       </div>
     </div>
 
-    <div class="section-title"><h2>Выносливость</h2><span class="muted">цель 150 мин в неделю</span></div>
-    <div class="pad">
-      <div class="card card--pad">
+    <div class="pad activity-panels">
+      <details class="card activity-panel" data-progress-panel="endurance" ${progressPanels.has('endurance') ? 'open' : ''}>
+        <summary>
+          <span class="activity-panel__label">Выносливость</span>
+          <span class="activity-panel__value num">${endurance.minutes} мин</span>
+          <span class="activity-panel__pct num">${Math.round(endurance.pct)}%</span>
+        </summary>
+        <div class="activity-panel__body">
         <div class="endu">
           <div class="endu__val">${endurance.minutes}<small> мин</small></div>
           <div class="endu__pct num">${Math.round(endurance.pct)}%</div>
@@ -111,13 +117,18 @@ export default function renderProgress() {
                 .join("")}</div>`
             : ""
         }
-      </div>
-      <div class="hint-box" style="margin-top:10px">Норма — 150 минут в неделю. Растёт от спорта и кардио: 2–3 занятия по 30–60 минут в спокойном темпе или 1–2 интервальные тренировки в неделю.</div>
-    </div>
+          <div class="hint-box" style="margin-top:10px">Норма — 150 минут в неделю. Растёт от спорта и кардио: 2–3 занятия по 30–60 минут в спокойном темпе или 1–2 интервальные тренировки в неделю.</div>
+        </div>
+      </details>
 
-    <div class="section-title"><h2>Шаги</h2><span class="muted">цель 8000 в день</span></div>
-    <div class="pad">
-      <div class="card card--pad">
+      <details class="card activity-panel" data-progress-panel="steps" ${progressPanels.has('steps') ? 'open' : ''}>
+        <summary>
+          <span class="activity-panel__label">Шаги</span>
+          <span class="activity-panel__value num">${todayStepsCount.toLocaleString('ru-RU')}</span>
+          <span class="activity-panel__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</span>
+        </summary>
+        <div class="activity-panel__body">
+        <div class="tiny" style="margin-bottom:8px">Цель — 8000 шагов в день</div>
         <div class="endu">
           <div class="endu__val">${todayStepsCount.toLocaleString('ru-RU')}<small> сегодня</small></div>
           <div class="endu__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</div>
@@ -136,13 +147,9 @@ export default function renderProgress() {
             .join("")}
         </div>
         <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за неделю</div>
-        <div class="endu__sub" style="margin-top:10px">${escapeHtml(syncStatus)}</div>
-        <div class="btn-row" style="margin-top:12px;flex-wrap:wrap">
-          <button class="btn btn--soft" data-action="sync-steps-now">Обновить шаги</button>
-          <button class="btn btn--soft" data-action="steps-sync">Подключить «Фитнес»</button>
+        <div class="endu__sub" data-steps-sync-status style="margin-top:10px">${escapeHtml(syncStatus)}</div>
         </div>
-        <button class="btn btn--soft btn--block" style="margin-top:8px" data-action="open-steps">Ввести вручную</button>
-      </div>
+      </details>
     </div>
 
     <div class="section-title"><h2>Прогресс по мышцам</h2></div>
@@ -314,6 +321,13 @@ export default function renderProgress() {
       }) + `<div class="view">${body}</div>`,
     mount() {
       mountAnatomy360();
+      autoSyncSteps();
+      for (const panel of document.querySelectorAll('[data-progress-panel]')) {
+        panel.addEventListener('toggle', () => {
+          if (panel.open) progressPanels.add(panel.dataset.progressPanel);
+          else progressPanels.delete(panel.dataset.progressPanel);
+        });
+      }
       for (const b of document.querySelectorAll('[data-mperiod]')) {
         b.addEventListener('click', () => {
           musclePeriod = b.dataset.mperiod;
