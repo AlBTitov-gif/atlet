@@ -312,7 +312,7 @@ export function renderWorkoutDetail(params) {
               .map(
                 (s, i) => `<span class="wo-set ${s === best ? 'is-best' : ''}">
                 <span class="wo-set__i">${i + 1}</span>
-                <span class="num">${num(s.weight)} × ${num(s.reps)}</span>
+                <span class="num">${formatSet(s, ex)}</span>
               </span>`
               )
               .join('')}
@@ -340,3 +340,4 @@ export function renderWorkoutDetail(params) {
     mount() {},
   };
 }
+import { formatSet } from '../activity.js';

@@ -1,7 +1,9 @@
 /* ============================================================
    Профиль: настройки, программа, данные, установка
    ============================================================ */
-import { state, save, setSettings, exportJSON, importJSON, resetAll } from '../store.js';
+import { state, save, setSettings, exportJSON, importJSON, inspectBackup, inspectProgramList, resetAll } from '../store.js';
+import { loadPhotos, readImportBackup } from '../photos.js';
+import { stepsTarget, enduranceTarget, muscleTarget } from '../analytics.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, num, fmt, fmtVolume, fmtDate, isoDate, plural, isIOS, isStandalone, download, haptic,
@@ -61,6 +63,10 @@ export default function renderProfile() {
           <span class="grow"><span class="list__label" style="display:block">Отдых по умолчанию</span>
             <span class="list__sub">${s.restSec} секунд между подходами</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
+        </button>
+        <button class="list__row" data-action="progress-goals">
+          <span class="list__icon">${icon('target', 18)}</span>
+          <span class="grow"><span class="list__label" style="display:block">Цели прогресса</span><span class="list__sub">${stepsTarget()} шагов · ${enduranceTarget()} мин в неделю · нагрузка мышц</span></span>${icon('chevronRight', 18, 'list__chev')}
         </button>
         <button class="list__row" data-action="toggle-auto-timer">
           <span class="list__icon">${icon('play', 18)}</span>
@@ -149,6 +155,7 @@ export default function renderProfile() {
             <span class="list__sub">JSON-файл Атлета</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
+        <button class="list__row" data-action="restore-before-import"><span class="list__icon">${icon('history', 18)}</span><span class="grow"><span class="list__label" style="display:block">Копия перед последним импортом</span><span class="list__sub">Вернуть историю, настройки и фото</span></span>${icon('chevronRight', 18, 'list__chev')}</button>
         <button class="list__row" data-action="export-programs">
           <span class="list__icon">${icon('layers', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Экспорт программ</span>
@@ -204,12 +211,12 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 1.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.7.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
       <div class="tiny" style="text-align:center;margin-top:14px;line-height:1.5">
-        Данные хранятся только на вашем устройстве.<br>Никаких подписок и рекламы.
+        История и фото хранятся на устройстве.<br>Шаги передаются через ваш приёмник.<br>Никаких подписок и рекламы.
       </div>
     </div>`;
 
@@ -359,7 +366,7 @@ export function installHelpSheet() {
 export function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v1.0',
+    sub: 'Дневник тренировок v2.7.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -403,6 +410,7 @@ export function doImportPrograms() {
         toast("В файле нет программ", "danger");
         return;
       }
+      inspectProgramList(list);
       const have = new Set((state.programs || []).map((p) => p.id));
       const fresh = list.filter((p) => p && p.id && p.name && !have.has(p.id));
       state.programs = [...(state.programs || []), ...fresh];
@@ -418,7 +426,8 @@ export function doImportPrograms() {
 }
 
 /* ---------- операции с данными ---------- */
-export function doExport() {
+export async function doExport() {
+  await loadPhotos().catch(() => {});
   const json = exportJSON();
   const name = `atlet-backup-${isoDate(new Date())}.json`;
   download(name, json);
@@ -434,6 +443,10 @@ export function doImport() {
     if (!file) return;
     try {
       const text = await file.text();
+      const data = inspectBackup(text);
+      const ok = await confirmDialog({ title: 'Восстановить эту копию?', text: `В файле: ${data.workouts.length} тренировок, ${data.programs.length} программ, ${data.measurements.length} замеров и ${data.photos.length} фото. Текущие данные будут заменены. Перед заменой сохраним отдельную копию — её можно вернуть в профиле.`, ok: 'Восстановить', danger: false });
+      if (!ok) return;
+      await loadPhotos().catch(() => {});
       await importJSON(text);
       applySettings(state.settings);
       toast('Данные восстановлены');
@@ -446,6 +459,41 @@ export function doImport() {
   input.click();
 }
 
+export async function restoreBeforeImport() {
+  try {
+    const text = await readImportBackup();
+    if (!text) { toast('Копия появится после первого импорта'); return; }
+    const data = inspectBackup(text);
+    const ok = await confirmDialog({ title: 'Вернуть данные до импорта?', text: `Будет восстановлено тренировок: ${data.workouts.length}, замеров: ${data.measurements.length}, фото: ${data.photos.length}. Текущее состояние также сохраним.`, ok: 'Вернуть', danger: false });
+    if (!ok) return;
+    await importJSON(text);
+    applyTheme();
+    refresh();
+    toast('Предыдущие данные восстановлены');
+  } catch (error) { toast(error.message || 'Не удалось восстановить копию', 'danger', 5000); }
+}
+
+export function progressGoalsSheet() {
+  const fields = [
+    ['stepsGoal', 'Шагов в день', stepsTarget(), 100, 100000, 100],
+    ['enduranceGoal', 'Минут выносливости в неделю', enduranceTarget(), 10, 3000, 10],
+    ['muscleWeeklyGoal', 'Взвешенных тренировок мышцы за неделю', muscleTarget('week'), 0.25, 50, 0.25],
+    ['muscleMonthlyGoal', 'Взвешенных тренировок мышцы за 30 дней', muscleTarget('month'), 0.25, 50, 0.25],
+  ];
+  const sh = sheet({ title: 'Цели прогресса', body: fields.map(([id, label, value, min, max, step]) => `<label class="field" style="display:block;margin-bottom:14px"><span class="field__label">${label}</span><input class="input" type="number" inputmode="decimal" data-goal="${id}" value="${value}" min="${min}" max="${max}" step="${step}"></label>`).join('') + '<div class="tiny">Цели задают шкалу процентов. В недельном прогрессе вклад тренировки ежедневно уменьшается на 1/7.</div>', foot: '<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-save-goals>Сохранить</button>' });
+  sh.el.querySelector('[data-save-goals]').addEventListener('click', () => {
+    const patch = {};
+    for (const [id, label, , min, max] of fields) {
+      const value = num(sh.el.querySelector(`[data-goal="${id}"]`).value, NaN);
+      if (!Number.isFinite(value) || value < min || value > max) { toast(`${label}: от ${min} до ${max}`, 'danger'); return; }
+      patch[id] = value;
+    }
+    setSettings(patch);
+    if (!save({ immediate: true })) return;
+    sh.close('save'); refresh(); toast('Цели сохранены');
+  });
+}
+
 export async function doReset() {
   const ok = await confirmDialog({
     title: 'Удалить все данные?',
@@ -453,7 +501,7 @@ export async function doReset() {
     ok: 'Удалить всё',
   });
   if (!ok) return;
-  resetAll();
+  await resetAll();
   applySettings(state.settings);
   toast('Данные удалены');
   refresh();

@@ -2,6 +2,8 @@
    Хранилище: единый стейт в localStorage + подписки
    ============================================================ */
 import { debounce, uid } from './utils.js';
+import { photosForExport, storePhotos, saveImportBackup, clearPhotoStorage } from './photos.js';
+import { alignSportDuration } from './activity.js';
 
 const KEY = 'atlet.state.v1';
 const BACKUP_KEY = 'atlet.backup.v1';
@@ -25,6 +27,10 @@ export function defaultSettings() {
     showPrev: true,
     e1rmFormula: 'epley',
     weeklyGoal: 4,
+    stepsGoal: 8000,
+    enduranceGoal: 150,
+    muscleWeeklyGoal: 1,
+    muscleMonthlyGoal: 4,
     onboardingDone: false,
     lastSeenAt: 0,
     installHintDone: false,
@@ -51,12 +57,29 @@ export function defaultState() {
 
 const listeners = new Set();
 export let state = defaultState();
+export const storageStatus = { error: '', recovered: false, backupWarning: '' };
+let lastUndo = null;
+
+export function offerUndo(label, restore) {
+  lastUndo = { label, restore };
+  emit('undo:available', label);
+}
+
+export function undoLast() {
+  if (!lastUndo) return false;
+  const entry = lastUndo;
+  entry.restore();
+  if (!save({ immediate: true })) return false;
+  lastUndo = null;
+  return true;
+}
 
 function deepMerge(base, patch) {
   if (Array.isArray(base)) return Array.isArray(patch) ? patch : base;
   if (base && typeof base === 'object') {
     const out = { ...base };
     for (const [k, v] of Object.entries(patch || {})) {
+      if (['__proto__', 'prototype', 'constructor'].includes(k)) continue;
       out[k] = deepMerge(base[k], v);
     }
     return out;
@@ -77,6 +100,10 @@ export function migrate(data) {
   const base = defaultState();
   const next = deepMerge(base, data);
   next.settings = { ...base.settings, ...(data.settings || {}) };
+  for (const [key, value] of Object.entries(base.settings)) {
+    if (typeof value === 'number') next.settings[key] = Number.isFinite(Number(next.settings[key])) && Number(next.settings[key]) >= 0 ? Number(next.settings[key]) : value;
+    if (typeof value === 'boolean') next.settings[key] = typeof next.settings[key] === 'boolean' ? next.settings[key] : value;
+  }
   next.customExercises = Array.isArray(data.customExercises) ? data.customExercises : [];
   next.programs = Array.isArray(data.programs) ? data.programs : [];
   next.workouts = Array.isArray(data.workouts) ? data.workouts : [];
@@ -86,6 +113,7 @@ export function migrate(data) {
     ? data.session
     : null;
   next.v = SCHEMA_VERSION;
+  for (const w of [...next.workouts, ...(next.session ? [next.session.workout] : [])]) if (Number(w.durationMin) > 0) alignSportDuration(w, Number(w.durationMin));
   return next;
 }
 
@@ -94,12 +122,14 @@ export function load() {
   try {
     raw = localStorage.getItem(KEY);
   } catch {}
-  if (!raw) {
+  let parsed = raw ? safeParse(raw) : null;
+  if (!parsed || !Array.isArray(parsed.workouts)) {
     try {
       raw = localStorage.getItem(BACKUP_KEY);
+      parsed = raw ? safeParse(raw) : null;
+      storageStatus.recovered = !!parsed;
     } catch {}
   }
-  const parsed = raw ? safeParse(raw) : null;
   if (parsed) {
     state = migrate(parsed);
   } else {
@@ -108,27 +138,41 @@ export function load() {
   return state;
 }
 
-const persist = debounce(() => {
+function persistNow() {
   state.updatedAt = Date.now();
   try {
     const json = JSON.stringify(state);
     localStorage.setItem(KEY, json);
+    storageStatus.error = '';
     // лёгкая резервная копия раз в сутки
     const lastBackup = Number(localStorage.getItem('atlet.backup.at') || 0);
     if (Date.now() - lastBackup > 86400000) {
-      localStorage.setItem(BACKUP_KEY, json);
-      localStorage.setItem('atlet.backup.at', String(Date.now()));
+      try {
+        localStorage.setItem(BACKUP_KEY, json);
+        localStorage.setItem('atlet.backup.at', String(Date.now()));
+        storageStatus.backupWarning = '';
+      } catch {
+        storageStatus.backupWarning = 'Не удалось обновить резервную копию. Сделайте экспорт данных.';
+        emit('storage:backup-error', storageStatus.backupWarning);
+      }
     }
+    emit('storage:saved');
+    return true;
   } catch (e) {
     console.error('Не удалось сохранить данные', e);
+    storageStatus.error = 'Изменения не сохранены. Освободите место или экспортируйте данные.';
     emit('storage:error', e);
+    return false;
   }
-}, 300);
+}
+const persist = debounce(persistNow, 300);
 
 export function save(opts = {}) {
-  if (opts.immediate) persist.flush();
+  let ok = true;
+  if (opts.immediate) { persist.cancel(); ok = persistNow(); }
   else persist();
   emit('change', state);
+  return ok;
 }
 
 export function subscribe(fn) {
@@ -147,11 +191,15 @@ export function emit(type, detail) {
 }
 
 export function replaceState(next) {
+  const previous = state;
   state = migrate(next);
-  save({ immediate: true });
+  if (!save({ immediate: true })) { state = previous; throw new Error(storageStatus.error); }
+  lastUndo = null;
 }
 
-export function resetAll() {
+export async function resetAll() {
+  await clearPhotoStorage();
+  lastUndo = null;
   state = defaultState();
   try {
     localStorage.removeItem(KEY);
@@ -163,17 +211,54 @@ export function resetAll() {
 
 /* ---------- сериализация ---------- */
 export function exportJSON() {
-  const data = { ...state, exportedAt: new Date().toISOString(), app: 'atlet' };
+  const data = { ...state, photos: photosForExport(state.photos), exportedAt: new Date().toISOString(), app: 'atlet' };
   return JSON.stringify(data, null, 2);
 }
 
-export function importJSON(text) {
-  const data = JSON.parse(text);
-  if (!data || typeof data !== 'object') throw new Error('Файл повреждён');
-  if (!Array.isArray(data.workouts) && !Array.isArray(data.programs)) {
-    throw new Error('Это не файл резервной копии Атлета');
+export function inspectBackup(text) {
+  const data = JSON.parse(text, (key, value) => ['__proto__', 'prototype', 'constructor'].includes(key) ? undefined : value);
+  if (!data || data.app !== 'atlet' || !Array.isArray(data.workouts) || !Array.isArray(data.programs) || !Array.isArray(data.measurements) || !Array.isArray(data.photos) || !data.settings || typeof data.settings !== 'object') throw new Error('Это не полная резервная копия Атлета. Программы импортируйте через «Импорт программ».');
+  const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(value);
+  const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+  const validSet = s => s && ['weight', 'reps', 'duration', 'distance'].every(k => s[k] === undefined || (Number.isFinite(Number(s[k])) && Number(s[k]) >= 0));
+  const safeOptionalId = obj => obj.id === undefined || validId(obj.id);
+  for (const w of [...data.workouts, ...(data.session?.workout ? [data.session.workout] : [])]) {
+    if (!Array.isArray(w?.items) || w.items.some(i => !i || !safeOptionalId(i) || !validId(i.exerciseId) || !Array.isArray(i.sets) || i.sets.some(s => !validSet(s) || !safeOptionalId(s)))) throw new Error('Повреждены подходы тренировки');
   }
-  replaceState(data);
+  if (!Array.isArray(data.customExercises) || data.customExercises.some(e => !e || !validId(e.id) || typeof e.name !== 'string' || !Array.isArray(e.cues || []))) throw new Error('Повреждена база упражнений');
+  if (data.workouts.some(w => !w || !validId(w.id) || !validDate(w.date) || !Array.isArray(w.items) || w.items.some(i => !i || !validId(i.exerciseId) || !Array.isArray(i.sets) || i.sets.some(s => !validSet(s))))) throw new Error('Повреждена структура тренировок');
+  inspectProgramList(data.programs);
+  if (data.measurements.some(m => !m || !validId(m.id) || !validDate(m.date))) throw new Error('Повреждена структура замеров');
+  if (data.photos.some(p => !p || !validId(p.id) || !validDate(p.date) || typeof p.data !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(p.data))) throw new Error('В резервной копии недоступны или повреждены фото');
+  return data;
+}
+
+export function inspectProgramList(programs) {
+  const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(value);
+  if (!Array.isArray(programs) || programs.some(p => !p || !validId(p.id) || typeof p.name !== 'string' || !Array.isArray(p.days) || p.days.some(d => !d || d.id !== undefined && !validId(d.id) || !Array.isArray(d.items) || d.items.some(i => !i || i.id !== undefined && !validId(i.id) || !validId(i.exerciseId) || !Number.isInteger(Number(i.sets)) || i.sets < 1 || i.sets > 100)))) throw new Error('Повреждена структура программ');
+  return programs;
+}
+
+export async function importJSON(text) {
+  const data = inspectBackup(text);
+  await saveImportBackup(exportJSON());
+  const photos = await storePhotos(data.photos.map(p => ({ ...p, id: uid('ph') })));
+  replaceState({ ...data, photos });
+}
+
+export function compactPhotoBackup() {
+  try {
+    const backup = safeParse(localStorage.getItem(BACKUP_KEY));
+    if (!backup?.photos) return;
+    backup.photos = backup.photos.map(p => {
+      try {
+        if (!p.data || photosForExport([{ id: p.id }])[0].data !== p.data) return p;
+        const { data, ...metadata } = p;
+        return metadata;
+      } catch { return p; }
+    });
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(backup));
+  } catch {}
 }
 
 export function setSettings(patch) {
