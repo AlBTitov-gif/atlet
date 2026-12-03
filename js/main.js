@@ -19,7 +19,7 @@ import {
   finishSession, discardSession, repeatWorkout, syncTimerSettings,
 } from './session.js';
 import { openStepsSheet, consumeStepsFromUrl, parseStepsText, importSteps } from './steps.js';
-import { openStepsSyncSheet, autoSyncSteps, syncSteps } from './stepsync.js';
+import { openStepsSyncSheet, autoSyncSteps } from './stepsync.js';
 import renderToday from './views/today.js';
 import renderSessionView, { openRestSheet, itemMenu, requestFinish } from './views/session.js';
 import renderPrograms, {
@@ -160,7 +160,7 @@ initActions();
 if (consumeStepsFromUrl()) toast('Шаги добавлены', 'success');
 
 /* автошаги: тихо подтягиваем при запуске */
-autoSyncSteps();
+autoSyncSteps({ force: true });
 
 /* навигация */
 action('go', (el) => navigate(el.dataset.view, {}));
@@ -522,11 +522,6 @@ export function openWorkoutWhenSheet(w, onSaved) {
 }
 
 action('steps-sync', () => openStepsSyncSheet());
-action('sync-steps-now', async (el) => {
-  el.disabled = true;
-  try { await syncSteps({ silent: false }); }
-  finally { el.disabled = false; }
-});
 
 action('import-steps', () => {
   const input = document.createElement('input');
@@ -856,7 +851,12 @@ window.addEventListener('beforeunload', (e) => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     if (activeSession() && ui.view === 'session') paint();
-    autoSyncSteps();
+    autoSyncSteps({ force: true });
   }
 });
-window.addEventListener('online', () => autoSyncSteps());
+window.addEventListener('online', () => autoSyncSteps({ force: true }));
+
+// Получаем новые отправки с iPhone, пока приложение открыто.
+setInterval(() => {
+  if (!document.hidden) autoSyncSteps();
+}, 60 * 1000);
