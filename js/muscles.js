@@ -165,51 +165,16 @@ function fallbackByGroup(ex) {
 }
 
 /* ---------- отрисовка: зона маски → мышца в зависимости от ракурса ---------- */
-const FRONT_ANGLES = new Set([0, 45, 315]);
-const BACK_ANGLES = new Set([135, 180, 225]);
+export const ZONES = [...MUSCLES];
 
-export const ZONES = [
-  'chest', 'back', 'shoulders', 'arms_up', 'arms_lo',
-  'core', 'glutes', 'legs_up', 'legs_lo',
-];
-
-/** какая мышца показывается зоной в данном ракурсе */
+/** Идентификатор зоны совпадает с мышцей; ракурс влияет только на её контур. */
 export function zoneMuscle(zone, angle) {
-  const front = FRONT_ANGLES.has(angle);
-  const back = BACK_ANGLES.has(angle);
-  switch (zone) {
-    case 'arms_up':
-      if (front) return 'biceps';
-      if (back) return 'triceps';
-      return null; // сбоку — по max
-    case 'arms_lo':
-      return 'forearms';
-    case 'legs_up':
-      if (front) return 'quads';
-      if (back) return 'hamstrings';
-      return null;
-    case 'legs_lo':
-      return 'calves';
-    case 'chest':
-      return 'chest';
-    case 'back':
-      return 'back';
-    case 'shoulders':
-      return 'shoulders';
-    case 'core':
-      return 'core';
-    case 'glutes':
-      return 'glutes';
-    default:
-      return null;
-  }
+  return MUSCLES.includes(zone) ? zone : null;
 }
 
-/** значение для зоны: для боковых ракурсов — максимум из пары мышц */
+/** Значение каждой мышцы независимо от соседей и от ракурса. */
 export function zoneValue(zone, angle, pct) {
   const direct = zoneMuscle(zone, angle);
   if (direct) return pct[direct] || 0;
-  if (zone === 'arms_up') return Math.max(pct.biceps || 0, pct.triceps || 0);
-  if (zone === 'legs_up') return Math.max(pct.quads || 0, pct.hamstrings || 0);
   return 0;
 }

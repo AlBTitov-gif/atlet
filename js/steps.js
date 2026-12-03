@@ -57,6 +57,13 @@ export function stepsSummary(days = 7) {
   };
 }
 
+export function stepsInRange(from, to = isoDate(new Date())) {
+  const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
+  const entries = Object.entries(stepsMap()).filter(([date]) => date >= from && date <= to);
+  const total = entries.reduce((n, [, value]) => n + Math.max(0, num(value)), 0);
+  return { total, days, avg: Math.round(total / days), minutes: Math.round(total / STEPS_PER_MINUTE) };
+}
+
 /** Минуты «кардио» из шагов за период */
 export function stepsMinutes(fromIso, toIso = isoDate(new Date())) {
   const m = stepsMap();
