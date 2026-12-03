@@ -96,14 +96,14 @@ async function receiveSteps(silent) {
     c.lastDataDate = latestDate;
     c.lastError = '';
     save({ immediate: true });
-    if (ui.view === 'progress') refresh();
+    updateStepsDisplay(added > 0);
     if (!silent) toast(!received ? 'Данных пока нет. Запустите команду на iPhone и повторите через минуту.' : added ? `Обновлено дней: ${added}` : 'Шаги уже актуальны', received ? 'success' : 'info');
     return added;
   } catch (e) {
     if (!c.enabled || c.url !== receiver || c.token !== token || state.settings.stepsSync !== c) return 0;
     c.lastError = e.name === 'AbortError' ? 'Приёмник не ответил за 15 секунд' : 'Не удалось связаться с приёмником';
     save({ immediate: true });
-    if (ui.view === 'progress') refresh();
+    updateStepsDisplay();
     if (!silent) toast(`${c.lastError}. Сохранённые шаги оставлены.`, 'danger');
     return 0;
   } finally {
@@ -130,11 +130,24 @@ function cut(v) {
   return v ? String(v).slice(0, 10) : '';
 }
 
-/** При запуске, возврате в приложение и восстановлении сети; не чаще раза в минуту. */
-export async function autoSyncSteps() {
+/** Обновление шага и статуса без сброса прокрутки и поворота фигуры при опросе. */
+function updateStepsDisplay(changed = false) {
+  if (typeof document === 'undefined') return;
+  if (changed && ui.view === 'progress') {
+    const scrollY = window.scrollY || 0;
+    refresh();
+    window.scrollTo({ top: scrollY, behavior: 'instant' });
+  }
+  for (const el of document.querySelectorAll('[data-steps-sync-status], [data-ss-status]')) {
+    el.textContent = stepsSyncStatus();
+  }
+}
+
+/** Фоновый опрос — раз в минуту; при запуске и возврате сразу проверяем свежие шаги. */
+export async function autoSyncSteps({ force = false } = {}) {
   const c = syncConfig();
   if (!c.enabled || !c.url) return;
-  if (c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
+  if (!force && c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
   return syncSteps({ silent: true });
 }
 

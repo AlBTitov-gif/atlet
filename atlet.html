@@ -2649,6 +2649,39 @@ html.timer-alert .rest-pill {
    Прогресс, профиль
    ============================================================ */
 
+/* ---------- компактные строки активности ---------- */
+.activity-panels {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.activity-panel > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 12px;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 10px 14px;
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.activity-panel > summary::-webkit-details-marker { display: none; }
+.activity-panel > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--text-3);
+  border-bottom: 2px solid var(--text-3);
+  transform: rotate(45deg) translateY(-2px);
+}
+.activity-panel[open] > summary::after { transform: rotate(225deg) translate(-2px, -1px); }
+.activity-panel > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: var(--r-lg); }
+.activity-panel__label { font-size: 14px; font-weight: 650; }
+.activity-panel__value { font-size: 15px; font-weight: 750; white-space: nowrap; }
+.activity-panel__pct { font-size: 12px; font-weight: 650; color: var(--accent); white-space: nowrap; }
+.activity-panel__body { padding: 14px; border-top: 1px solid var(--line); }
+
 /* ---------- графики ---------- */
 .bars {
   display: flex;
@@ -7092,14 +7125,14 @@ async function receiveSteps(silent) {
     c.lastDataDate = latestDate;
     c.lastError = '';
     save({ immediate: true });
-    if (ui.view === 'progress') refresh();
+    updateStepsDisplay(added > 0);
     if (!silent) toast(!received ? 'Данных пока нет. Запустите команду на iPhone и повторите через минуту.' : added ? `Обновлено дней: ${added}` : 'Шаги уже актуальны', received ? 'success' : 'info');
     return added;
   } catch (e) {
     if (!c.enabled || c.url !== receiver || c.token !== token || state.settings.stepsSync !== c) return 0;
     c.lastError = e.name === 'AbortError' ? 'Приёмник не ответил за 15 секунд' : 'Не удалось связаться с приёмником';
     save({ immediate: true });
-    if (ui.view === 'progress') refresh();
+    updateStepsDisplay();
     if (!silent) toast(`${c.lastError}. Сохранённые шаги оставлены.`, 'danger');
     return 0;
   } finally {
@@ -7126,11 +7159,24 @@ function cut(v) {
   return v ? String(v).slice(0, 10) : '';
 }
 
-/** При запуске, возврате в приложение и восстановлении сети; не чаще раза в минуту. */
-async function autoSyncSteps() {
+/** Обновление шага и статуса без сброса прокрутки и поворота фигуры при опросе. */
+function updateStepsDisplay(changed = false) {
+  if (typeof document === 'undefined') return;
+  if (changed && ui.view === 'progress') {
+    const scrollY = window.scrollY || 0;
+    refresh();
+    window.scrollTo({ top: scrollY, behavior: 'instant' });
+  }
+  for (const el of document.querySelectorAll('[data-steps-sync-status], [data-ss-status]')) {
+    el.textContent = stepsSyncStatus();
+  }
+}
+
+/** Фоновый опрос — раз в минуту; при запуске и возврате сразу проверяем свежие шаги. */
+async function autoSyncSteps({ force = false } = {}) {
   const c = syncConfig();
   if (!c.enabled || !c.url) return;
-  if (c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
+  if (!force && c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
   return syncSteps({ silent: true });
 }
 
@@ -9708,6 +9754,7 @@ function viewAllPhotos() {
 
 let period = 'month';
 let musclePeriod = 'month';
+const progressPanels = new Set();
 
 const MUSCLE_PERIODS = [
   { id: 'week', label: 'Неделя', days: 7 },
@@ -9774,9 +9821,14 @@ function renderProgress() {
       </div>
     </div>
 
-    <div class="section-title"><h2>Выносливость</h2><span class="muted">цель 150 мин в неделю</span></div>
-    <div class="pad">
-      <div class="card card--pad">
+    <div class="pad activity-panels">
+      <details class="card activity-panel" data-progress-panel="endurance" ${progressPanels.has('endurance') ? 'open' : ''}>
+        <summary>
+          <span class="activity-panel__label">Выносливость</span>
+          <span class="activity-panel__value num">${endurance.minutes} мин</span>
+          <span class="activity-panel__pct num">${Math.round(endurance.pct)}%</span>
+        </summary>
+        <div class="activity-panel__body">
         <div class="endu">
           <div class="endu__val">${endurance.minutes}<small> мин</small></div>
           <div class="endu__pct num">${Math.round(endurance.pct)}%</div>
@@ -9795,13 +9847,18 @@ function renderProgress() {
                 .join("")}</div>`
             : ""
         }
-      </div>
-      <div class="hint-box" style="margin-top:10px">Норма — 150 минут в неделю. Растёт от спорта и кардио: 2–3 занятия по 30–60 минут в спокойном темпе или 1–2 интервальные тренировки в неделю.</div>
-    </div>
+          <div class="hint-box" style="margin-top:10px">Норма — 150 минут в неделю. Растёт от спорта и кардио: 2–3 занятия по 30–60 минут в спокойном темпе или 1–2 интервальные тренировки в неделю.</div>
+        </div>
+      </details>
 
-    <div class="section-title"><h2>Шаги</h2><span class="muted">цель 8000 в день</span></div>
-    <div class="pad">
-      <div class="card card--pad">
+      <details class="card activity-panel" data-progress-panel="steps" ${progressPanels.has('steps') ? 'open' : ''}>
+        <summary>
+          <span class="activity-panel__label">Шаги</span>
+          <span class="activity-panel__value num">${todayStepsCount.toLocaleString('ru-RU')}</span>
+          <span class="activity-panel__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</span>
+        </summary>
+        <div class="activity-panel__body">
+        <div class="tiny" style="margin-bottom:8px">Цель — 8000 шагов в день</div>
         <div class="endu">
           <div class="endu__val">${todayStepsCount.toLocaleString('ru-RU')}<small> сегодня</small></div>
           <div class="endu__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</div>
@@ -9820,13 +9877,9 @@ function renderProgress() {
             .join("")}
         </div>
         <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за неделю</div>
-        <div class="endu__sub" style="margin-top:10px">${escapeHtml(syncStatus)}</div>
-        <div class="btn-row" style="margin-top:12px;flex-wrap:wrap">
-          <button class="btn btn--soft" data-action="sync-steps-now">Обновить шаги</button>
-          <button class="btn btn--soft" data-action="steps-sync">Подключить «Фитнес»</button>
+        <div class="endu__sub" data-steps-sync-status style="margin-top:10px">${escapeHtml(syncStatus)}</div>
         </div>
-        <button class="btn btn--soft btn--block" style="margin-top:8px" data-action="open-steps">Ввести вручную</button>
-      </div>
+      </details>
     </div>
 
     <div class="section-title"><h2>Прогресс по мышцам</h2></div>
@@ -9998,6 +10051,13 @@ function renderProgress() {
       }) + `<div class="view">${body}</div>`,
     mount() {
       mountAnatomy360();
+      autoSyncSteps();
+      for (const panel of document.querySelectorAll('[data-progress-panel]')) {
+        panel.addEventListener('toggle', () => {
+          if (panel.open) progressPanels.add(panel.dataset.progressPanel);
+          else progressPanels.delete(panel.dataset.progressPanel);
+        });
+      }
       for (const b of document.querySelectorAll('[data-mperiod]')) {
         b.addEventListener('click', () => {
           musclePeriod = b.dataset.mperiod;
@@ -12139,7 +12199,7 @@ initActions();
 if (consumeStepsFromUrl()) toast('Шаги добавлены', 'success');
 
 /* автошаги: тихо подтягиваем при запуске */
-autoSyncSteps();
+autoSyncSteps({ force: true });
 
 /* навигация */
 action('go', (el) => navigate(el.dataset.view, {}));
@@ -12501,11 +12561,6 @@ function openWorkoutWhenSheet(w, onSaved) {
 }
 
 action('steps-sync', () => openStepsSyncSheet());
-action('sync-steps-now', async (el) => {
-  el.disabled = true;
-  try { await syncSteps({ silent: false }); }
-  finally { el.disabled = false; }
-});
 
 action('import-steps', () => {
   const input = document.createElement('input');
@@ -12830,10 +12885,15 @@ window.addEventListener('beforeunload', (e) => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     if (activeSession() && ui.view === 'session') paint();
-    autoSyncSteps();
+    autoSyncSteps({ force: true });
   }
 });
-window.addEventListener('online', () => autoSyncSteps());
+window.addEventListener('online', () => autoSyncSteps({ force: true }));
+
+// Получаем новые отправки с iPhone, пока приложение открыто.
+setInterval(() => {
+  if (!document.hidden) autoSyncSteps();
+}, 60 * 1000);
 
 
 </script>
