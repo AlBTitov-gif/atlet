@@ -494,6 +494,13 @@ export function muscleTarget() {
   return 4;
 }
 
+/** Единая шкала выполнения цели для фигуры, списка и подробностей мышцы. */
+export function muscleProgress(sessionsEff, period = 'month') {
+  const target = period === 'week' ? 1 : muscleTarget();
+  const rawPct = Math.max(0, num(sessionsEff) / target * 100);
+  return { target, rawPct, pct: Math.min(100, rawPct) };
+}
+
 /** Доля нагрузки по конкретным мышцам (взвешенная по интенсивности) */
 export function muscleLoadDetail(fromIso, toIso = isoDate(new Date())) {
   const rows = muscleSessionStats(fromIso, toIso);

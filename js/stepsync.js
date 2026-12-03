@@ -5,17 +5,21 @@
    ваш личный адрес-приёмник, а приложение забирает их оттуда.
    ============================================================ */
 import { state, save } from './store.js';
-import { isoDate, addDays, num } from './utils.js';
-import { sheet, toast, refresh } from './ui.js';
-import { setSteps, stepsFor, importSteps } from './steps.js';
+import { isoDate, addDays, escapeHtml } from './utils.js';
+import { sheet, toast, refresh, ui } from './ui.js';
+import { setSteps, stepsFor } from './steps.js';
+
+const DEFAULT_STEPS_URL = 'https://atlet-steps.albtitov.workers.dev/steps';
+const SYNC_INTERVAL = 60 * 1000;
+let pendingSync = null;
 
 export function syncConfig() {
-  const URL = 'https://atlet-steps.albtitov.workers.dev/steps';
-  if (!state.settings.stepsSync) state.settings.stepsSync = { enabled: true, url: URL, token: '' };
+  // Старые копии могли хранить настройки вне settings. Ключ не меняем.
+  if (!state.settings.stepsSync) state.settings.stepsSync = { ...(state.stepsSync || {}) };
   const c = state.settings.stepsSync;
   let changed = false;
   if (!c.token) { c.token = makeToken(); changed = true; }
-  if (!c.url) { c.url = URL; c.enabled = true; changed = true; }
+  if (!c.url) { c.url = DEFAULT_STEPS_URL; changed = true; }
   if (c.enabled === undefined) { c.enabled = true; changed = true; }
   if (changed) save({ immediate: true });
   return c;
@@ -28,123 +32,231 @@ function makeToken() {
   } catch {
     for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256);
   }
-  return Array.from(a, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 14);
+  return Array.from(a, (b) => b.toString(36).padStart(2, '0')).join('');
 }
 
 export function setSyncConfig(patch) {
   const c = syncConfig();
+  if (patch.url !== undefined) {
+    const url = new URL(patch.url.trim());
+    if (url.protocol !== 'https:') throw new Error('Адрес приёмника должен начинаться с https://');
+    patch = { ...patch, url: url.href };
+    if (patch.url !== c.url) patch = { ...patch, lastSync: 0, lastAttempt: 0, lastDataDate: '', lastError: '' };
+  }
   Object.assign(c, patch);
   save({ immediate: true });
   return c;
 }
 
 /** Забрать шаги с приёмника. Возвращает число добавленных дней. */
-export async function syncSteps({ silent = true } = {}) {
+export function syncSteps({ silent = true } = {}) {
+  if (pendingSync) return pendingSync;
+  pendingSync = receiveSteps(silent).finally(() => { pendingSync = null; });
+  return pendingSync;
+}
+
+async function receiveSteps(silent) {
   const c = syncConfig();
   if (!c.enabled || !c.url) {
     if (!silent) toast('Сначала включите автошаги и укажите адрес', 'danger');
     return 0;
   }
   const from = isoDate(addDays(new Date(), -30));
-  const url = `${c.url}${c.url.includes('?') ? '&' : '?'}token=${encodeURIComponent(c.token)}&from=${from}`;
+  const to = isoDate(new Date());
+  const receiver = c.url;
+  const token = c.token;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  c.lastAttempt = Date.now();
   try {
-    const res = await fetch(url, { cache: 'no-store' });
+    const url = new URL(receiver);
+    url.searchParams.set('token', token);
+    url.searchParams.set('from', from);
+    const res = await fetch(url.href, { cache: 'no-store', signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    if (!data || typeof data !== 'object' || data.error) throw new Error('Некорректный ответ приёмника');
     const rows = normalize(data);
+    if (!c.enabled || c.url !== receiver || c.token !== token || state.settings.stepsSync !== c) return 0;
     let added = 0;
+    let received = 0;
+    let latestDate = '';
     for (const r of rows) {
-      if (!r.date || !(r.steps > 0)) continue;
-      if (stepsFor(r.date) !== r.steps) {
-        setSteps(r.date, r.steps);
+      if (r.date < from || r.date > to) continue;
+      received++;
+      if (r.date > latestDate) latestDate = r.date;
+      const count = Math.round(r.steps);
+      // Это итог за день, а не прибавка. Повторный синк не удваивает шаги.
+      if (stepsFor(r.date) !== count) {
+        setSteps(r.date, count);
         added++;
       }
     }
     c.lastSync = Date.now();
-    save();
-    if (!silent) toast(added ? `Обновлено дней: ${added}` : 'Шаги уже актуальны', 'success');
+    c.lastDataDate = latestDate;
+    c.lastError = '';
+    save({ immediate: true });
+    if (ui.view === 'progress') refresh();
+    if (!silent) toast(!received ? 'Данных пока нет. Запустите команду на iPhone и повторите через минуту.' : added ? `Обновлено дней: ${added}` : 'Шаги уже актуальны', received ? 'success' : 'info');
     return added;
   } catch (e) {
-    console.error('steps sync', e);
-    if (!silent) toast('Не удалось получить шаги', 'danger');
+    if (!c.enabled || c.url !== receiver || c.token !== token || state.settings.stepsSync !== c) return 0;
+    c.lastError = e.name === 'AbortError' ? 'Приёмник не ответил за 15 секунд' : 'Не удалось связаться с приёмником';
+    save({ immediate: true });
+    if (ui.view === 'progress') refresh();
+    if (!silent) toast(`${c.lastError}. Сохранённые шаги оставлены.`, 'danger');
     return 0;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
 function normalize(data) {
-  if (!data) return [];
-  if (Array.isArray(data)) return data.map((x) => ({ date: cut(x.date || x.day), steps: num(x.steps || x.value) }));
-  if (data.steps && Array.isArray(data.steps)) return normalize(data.steps);
-  if (typeof data === 'object') {
-    return Object.entries(data)
-      .filter(([k]) => /^\d{4}-\d{2}-\d{2}$/.test(k))
-      .map(([k, v]) => ({ date: k, steps: num(typeof v === 'object' ? v.steps : v) }));
-  }
-  return [];
+  const list = Array.isArray(data) ? data : Array.isArray(data.steps) ? data.steps :
+    Object.entries(data).map(([date, value]) => ({ date, steps: value && typeof value === 'object' ? value.steps : value }));
+  return list.filter((x) => x && typeof x === 'object').map((x) => ({
+    date: cut(x.date ?? x.day), steps: x.steps ?? x.value,
+  })).filter((x) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.date)) return false;
+    const date = new Date(x.date);
+    if (!Number.isFinite(date.getTime()) || date.toISOString() !== `${x.date}T00:00:00.000Z`) return false;
+    if (x.steps === null || x.steps === '' || !['number', 'string'].includes(typeof x.steps)) return false;
+    const n = Number(x.steps);
+    return Number.isFinite(n) && n >= 0 && n <= 100000;
+  }).map((x) => ({ date: x.date, steps: Number(x.steps) }));
 }
 
 function cut(v) {
   return v ? String(v).slice(0, 10) : '';
 }
 
-/** Автосинк при открытии: не чаще раза в 3 часа */
+/** При запуске, возврате в приложение и восстановлении сети; не чаще раза в минуту. */
 export async function autoSyncSteps() {
   const c = syncConfig();
   if (!c.enabled || !c.url) return;
-  if (c.lastSync && Date.now() - c.lastSync < 3 * 3600 * 1000) return;
-  await syncSteps({ silent: true });
+  if (c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
+  return syncSteps({ silent: true });
+}
+
+export function stepsSyncStatus() {
+  const c = state.settings.stepsSync || state.stepsSync;
+  if (!c || !c.enabled) return 'Apple «Фитнес»: подключите шаги через «Команды»';
+  if (c.lastError) return `${c.lastError}. Показаны сохранённые шаги.`;
+  if (!c.lastSync || !c.lastDataDate) return 'Apple «Фитнес»: ожидается первая отправка с iPhone';
+  return `Проверено ${new Date(c.lastSync).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · данные за ${c.lastDataDate}`;
+}
+
+export function stepsShortcutUrl(receiver, token) {
+  const url = new URL(receiver);
+  if (url.protocol !== 'https:') throw new Error('Укажите HTTPS-адрес приёмника');
+  url.hash = '';
+  url.searchParams.delete('date');
+  url.searchParams.delete('steps');
+  url.searchParams.delete('from');
+  url.searchParams.set('token', token);
+  return `${url.href}&date=ДАТА&steps=ШАГИ`;
 }
 
 /* ---------- настройка ---------- */
 export function openStepsSyncSheet() {
   const c = syncConfig();
   const body = `<div class="dialog" style="padding:0">
-    <p style="margin-top:0">Приложение само забирает шаги с вашего адреса-приёмника. Настройка занимает пару минут, дальше всё автоматически.</p>
+    <p style="margin-top:0">Шаги Apple «Фитнеса» передаются из «Здоровья» через команду на iPhone. После однократной настройки «Атлет» получает их при открытии и возврате в приложение.</p>
+    <p class="hint-box" data-ss-status>${escapeHtml(stepsSyncStatus())}</p>
 
     <label class="row" style="gap:10px;margin-top:12px">
-      <span class="grow">Включить автошаги</span>
+      <span class="grow">Получать шаги с iPhone</span>
       <input type="checkbox" data-ss-enabled ${c.enabled ? 'checked' : ''}>
     </label>
 
     <div class="field" style="margin-top:12px">
       <div class="field__label">Адрес приёмника</div>
-      <input class="input" data-ss-url placeholder="https://ваш-воркер.workers.dev/steps" value="${(c.url || '').replace(/"/g, '&quot;')}">
+      <input class="input" type="url" data-ss-url placeholder="https://ваш-воркер.workers.dev/steps" value="${escapeHtml(c.url)}">
     </div>
 
     <div class="field" style="margin-top:10px">
       <div class="field__label">Ваш ключ (вставьте в команду на iPhone)</div>
-      <input class="input" data-ss-token value="${c.token}" readonly>
+      <input class="input" data-ss-token value="${escapeHtml(c.token)}" readonly>
     </div>
 
-    <div style="display:block;margin-top:12px;padding:12px;border-radius:12px;background:var(--surface-2);font-size:12px;line-height:1.5;color:var(--text-3)">
-      <div>Адрес в команде на iPhone:</div>
-      <div style="margin:6px 0;color:var(--text);font-family:ui-monospace,Menlo,monospace;font-size:11px;word-break:break-all">адрес?token=${c.token}&amp;date=ДАТА&amp;steps=ШАГИ</div>
-      <div>Метод POST. Дальше приложение забирает шаги само.</div>
+    <div class="field" style="margin-top:12px">
+      <div class="field__label">Адрес для команды на iPhone</div>
+      <textarea class="input" data-ss-shortcut readonly rows="4" style="font-size:12px;word-break:break-all">${escapeHtml(stepsShortcutUrl(c.url, c.token))}</textarea>
+      <button class="btn btn--soft btn--block" data-ss-copy style="margin-top:8px">Скопировать адрес</button>
     </div>
+
+    <details style="margin-top:16px" open>
+      <summary style="font-weight:650">Настроить на iPhone — один раз</summary>
+      <ol style="padding-left:20px;line-height:1.6;font-size:13px">
+        <li>Откройте «Команды» и создайте команду «Шаги в Атлет».</li>
+        <li>Добавьте «Найти образцы здоровья»: тип «Шаги», дата начала — сегодня. Отключите ограничение числа образцов. Для вашего случая выберите источник — этот iPhone.</li>
+        <li>Добавьте «Вычислить статистику»: операция «Сумма», вход — найденные шаги.</li>
+        <li>Добавьте «Форматировать дату»: текущая дата, свой формат <code>yyyy-MM-dd</code>.</li>
+        <li>Добавьте «URL» и вставьте адрес выше. Замените ДАТА переменной отформатированной даты, ШАГИ — результатом «Сумма».</li>
+        <li>Добавьте «Получить содержимое URL», метод <b>POST</b>. Запустите команду и разрешите чтение шагов и обращение к приёмнику.</li>
+        <li>Вернитесь сюда через минуту и нажмите «Проверить». Сверьте число с «Здоровьем» → «Шаги» за сегодня.</li>
+      </ol>
+      <p class="muted" style="font-size:12px">Для автоматической отправки: «Команды» → «Автоматизация» → «Время суток» → ежедневно в 22:30 → «Запустить немедленно» → выполнить «Шаги в Атлет». Можно добавить дневное время и запуск при закрытии «Фитнеса». Данные обновляются после отправки команды, а не непрерывно.</p>
+    </details>
+    <p class="muted" style="font-size:12px">Приёмник хранит дату и число шагов под вашим ключом. Тренировки и фото не отправляются. При подключении Apple Watch потребуется пересмотреть источник, чтобы не удвоить шаги.</p>
 
     <div class="btn-row" style="margin-top:16px">
       <button class="btn btn--soft" data-ss-check>Проверить</button>
       <button class="btn btn--primary" data-ss-save>Сохранить</button>
     </div>
   </div>`;
-  const sh = sheet({ title: 'Автоматические шаги', body });
-  sh.el.querySelector('[data-ss-save]').addEventListener('click', () => {
-    setSyncConfig({
-      enabled: !!sh.el.querySelector('[data-ss-enabled]').checked,
-      url: sh.el.querySelector('[data-ss-url]').value.trim(),
-    });
+  const sh = sheet({ title: 'Шаги Apple «Фитнес»', body });
+  const readConfig = () => {
+    try {
+      setSyncConfig({
+        enabled: !!sh.el.querySelector('[data-ss-enabled]').checked,
+        url: sh.el.querySelector('[data-ss-url]').value.trim(),
+      });
+      return true;
+    } catch {
+      toast('Укажите корректный адрес приёмника с https://', 'danger');
+      return false;
+    }
+  };
+  const updateShortcut = () => {
+    try {
+      sh.el.querySelector('[data-ss-shortcut]').value = stepsShortcutUrl(sh.el.querySelector('[data-ss-url]').value.trim(), c.token);
+    } catch {
+      sh.el.querySelector('[data-ss-shortcut]').value = '';
+    }
+  };
+  sh.el.querySelector('[data-ss-url]').addEventListener('input', updateShortcut);
+  sh.el.querySelector('[data-ss-copy]').addEventListener('click', async () => {
+    updateShortcut();
+    const input = sh.el.querySelector('[data-ss-shortcut]');
+    if (!input.value) { toast('Сначала укажите HTTPS-адрес приёмника', 'danger'); return; }
+    try {
+      await navigator.clipboard.writeText(input.value);
+      toast('Адрес скопирован. В команде замените ДАТА и ШАГИ переменными.');
+    } catch {
+      input.focus();
+      input.select();
+      toast('Адрес выделен — нажмите «Скопировать»');
+    }
+  });
+  sh.el.querySelector('[data-ss-save]').addEventListener('click', async () => {
+    if (!readConfig()) return;
     sh.close('save');
     toast('Сохранено');
     refresh();
-    syncSteps({ silent: false });
+    if (c.enabled) await syncSteps({ silent: false });
   });
   sh.el.querySelector('[data-ss-check]').addEventListener('click', async () => {
-    setSyncConfig({
-      enabled: !!sh.el.querySelector('[data-ss-enabled]').checked,
-      url: sh.el.querySelector('[data-ss-url]').value.trim(),
-      lastSync: 0,
-    });
-    await syncSteps({ silent: false });
+    if (!readConfig()) return;
+    const btn = sh.el.querySelector('[data-ss-check]');
+    btn.disabled = true;
+    btn.textContent = 'Проверяем…';
+    try { await syncSteps({ silent: false }); }
+    finally {
+      btn.disabled = false;
+      btn.textContent = 'Проверить';
+      sh.el.querySelector('[data-ss-status]').textContent = stepsSyncStatus();
+    }
   });
   return sh;
 }

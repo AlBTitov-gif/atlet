@@ -1,5 +1,5 @@
 /* ============================================================
-   Вращающаяся карта мышц: 32 кадра (шаг 11.25°) фотографической
+   Вращающаяся карта мышц: 8 кадров (шаг 45°) фотографической
    фигуры, плавный поворот перетаскиванием + послойная подсветка
    групп мышц по проценту нагрузки.
    ============================================================ */
@@ -66,7 +66,7 @@ function frameHtml(index, pct, mode) {
   const maxVal = Math.max(1, ...Object.values(pct));
   const tints = ZONES.map((zone) => {
     const v = zoneValue(zone, angle, pct);
-    if (v <= 1) return '';
+    if (mode === 'share' && v <= 0) return '';
     const share = v / maxVal;
     let rel;
     if (mode === 'share') {
@@ -74,9 +74,8 @@ function frameHtml(index, pct, mode) {
       rel = Math.pow(share, 1.3) * 100;
     } else {
       rel = Math.min(100, v);
-      if (rel < 30) return '';
     }
-    const opacity = Math.min(0.92, 0.24 + (rel / 100) * 0.62);
+    const opacity = mode === 'share' ? Math.min(0.92, 0.24 + (rel / 100) * 0.62) : 0.86;
     return (
       `<div class="f360-tint" data-zone="${zone}" data-pct="${v.toFixed(1)}" ` +
       `style="background:${heatColor(rel)};opacity:${opacity.toFixed(2)};` +

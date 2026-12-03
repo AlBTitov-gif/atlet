@@ -19,7 +19,7 @@ import {
   finishSession, discardSession, repeatWorkout, syncTimerSettings,
 } from './session.js';
 import { openStepsSheet, consumeStepsFromUrl, parseStepsText, importSteps } from './steps.js';
-import { openStepsSyncSheet, autoSyncSteps } from './stepsync.js';
+import { openStepsSyncSheet, autoSyncSteps, syncSteps } from './stepsync.js';
 import renderToday from './views/today.js';
 import renderSessionView, { openRestSheet, itemMenu, requestFinish } from './views/session.js';
 import renderPrograms, {
@@ -522,6 +522,11 @@ export function openWorkoutWhenSheet(w, onSaved) {
 }
 
 action('steps-sync', () => openStepsSyncSheet());
+action('sync-steps-now', async (el) => {
+  el.disabled = true;
+  try { await syncSteps({ silent: false }); }
+  finally { el.disabled = false; }
+});
 
 action('import-steps', () => {
   const input = document.createElement('input');
@@ -849,5 +854,9 @@ window.addEventListener('beforeunload', (e) => {
 
 // обновление «сегодня» после возврата
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && activeSession() && ui.view === 'session') paint();
+  if (!document.hidden) {
+    if (activeSession() && ui.view === 'session') paint();
+    autoSyncSteps();
+  }
 });
+window.addEventListener('online', () => autoSyncSteps());
