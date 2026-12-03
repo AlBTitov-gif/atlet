@@ -1,7 +1,8 @@
 /* ============================================================
    Замеры тела и фото прогресса
    ============================================================ */
-import { state, save } from '../store.js';
+import { state, save, offerUndo } from '../store.js';
+import { storePhotos, photoSource } from '../photos.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, uid, num, fmt, fmtDate, isoDate, haptic,
@@ -77,7 +78,7 @@ export function openMeasureSheet() {
     }
     // вес из замеров синхронизируем в профиль
     if (vals.weight) state.settings.weight = vals.weight;
-    save({ immediate: true });
+    if (!save({ immediate: true })) return;
     haptic('heavy');
     sh.close('save');
     toast('Замер сохранён');
@@ -147,18 +148,21 @@ function openMeasureEdit(m) {
       else delete m[f.id];
     }
     m.note = sh.el.querySelector('[data-field="note"]').value.trim();
-    save({ immediate: true });
+    if (!save({ immediate: true })) return;
     sh.close('save');
     toast('Обновлено');
     refresh();
   });
   sh.el.querySelector('[data-del]').addEventListener('click', async () => {
-    const ok = await confirmDialog({ title: 'Удалить замер?', text: 'Действие нельзя отменить.', ok: 'Удалить' });
+    const ok = await confirmDialog({ title: 'Удалить замер?', text: 'Последнее удаление можно отменить.', ok: 'Удалить' });
     if (!ok) return;
-    state.measurements = (state.measurements || []).filter((x) => x.id !== m.id);
-    save({ immediate: true });
+    const previous = state.measurements;
+    const index = previous.findIndex(x => x.id === m.id);
+    state.measurements = previous.filter(x => x.id !== m.id);
+    if (!save({ immediate: true })) { state.measurements = previous; return; }
     sh.close('del');
     refresh();
+    offerUndo('Замер удалён', () => { if (!state.measurements.some(x => x.id === m.id)) state.measurements.splice(index, 0, m); });
   });
 }
 
@@ -203,13 +207,9 @@ export function openPhotoSheet() {
       const data = await compressImage(file, 1100, 0.72);
       const date = sh.el.querySelector('[data-field="date"]').value || isoDate(new Date());
       const photo = { id: uid('ph'), date, type: ptype, data, createdAt: Date.now() };
-      const used = estimateUsage();
-      if (used + data.length > 4_200_000) {
-        toast('Мало места: удалите старые фото', 'danger', 3200);
-        return;
-      }
-      state.photos = [...(state.photos || []), photo];
-      save({ immediate: true });
+      const [metadata] = await storePhotos([photo]);
+      state.photos = [...(state.photos || []), metadata];
+      if (!save({ immediate: true })) return;
       sh.close('save');
       toast('Фото добавлено');
       haptic('heavy');
@@ -261,7 +261,7 @@ export function viewPhoto(id) {
   if (!p) return;
   const sh = sheet({
     title: `${PHOTO_TYPES[p.type] || 'Фото'} · ${fmtDate(p.date)}`,
-    body: `<img src="${p.data}" alt="Фото прогресса" style="width:100%;border-radius:16px">`,
+    body: `<img src="${photoSource(p)}" alt="Фото прогресса" style="width:100%;border-radius:16px">`,
     foot: `<button class="btn btn--danger" data-del-photo>${icon('trash', 17)} Удалить</button>`,
   });
   sh.el.querySelector('[data-del-photo]').addEventListener('click', async () => {
@@ -283,7 +283,7 @@ export function viewAllPhotos() {
     body: `<div class="photo-grid">${photos
       .map(
         (p) => `<button class="photo-card" data-photo="${p.id}">
-          <img src="${p.data}" alt="${fmtDate(p.date)}" loading="lazy">
+          <img src="${photoSource(p)}" alt="${fmtDate(p.date)}" loading="lazy">
           <span class="photo-card__date">${fmtDate(p.date)}</span>
           <span class="photo-card__tag">${PHOTO_TYPES[p.type] || 'Фото'}</span>
         </button>`

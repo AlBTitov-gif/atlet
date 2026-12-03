@@ -1333,6 +1333,9 @@ html.has-sheet .toasts {
   mask-image: linear-gradient(90deg, #000 92%, transparent);
   -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent);
 }
+/* Ошибка записи остаётся видимой до успешного сохранения. */
+.storage-warning { position:fixed; z-index:2000; left:12px; right:12px; top:calc(env(safe-area-inset-top, 0px) + 8px); padding:12px 14px; border:1px solid #ff6b6b; border-radius:14px; background:var(--surface, #202228); color:var(--text, #fff); box-shadow:0 8px 24px #0006; font-size:13px; line-height:1.5; }
+.storage-warning .link { margin-left:10px; color:#ff9b9b; }
 
 /* css/session.css */
 /* ============================================================
@@ -3598,6 +3601,7 @@ function debounce(fn, ms = 250) {
     clearTimeout(t);
     fn(...args);
   };
+  wrapped.cancel = () => clearTimeout(t);
   return wrapped;
 }
 
@@ -3662,10 +3666,140 @@ function e1rm(weight, reps) {
   return w * (1 + r / 30);
 }
 
+/* ===== js\photos.js ===== */
+// Фото отделены от JSON истории. Старые встроенные фото остаются до успешной записи.
+const photoCache = new Map();
+let photoDatabase;
+
+function openPhotoDatabase() {
+  if (!photoDatabase) photoDatabase = new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('Хранилище фото недоступно'));
+    const request = indexedDB.open('atlet.photos.v1', 2);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('photos')) request.result.createObjectStore('photos', { keyPath: 'id' });
+      if (!request.result.objectStoreNames.contains('backups')) request.result.createObjectStore('backups');
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Закройте другие окна Атлета и повторите'));
+  }).catch(error => { photoDatabase = null; throw error; });
+  return photoDatabase;
+}
+
+async function loadPhotos() {
+  const db = await openPhotoDatabase();
+  await new Promise((resolve, reject) => {
+    const request = db.transaction('photos').objectStore('photos').getAll();
+    request.onsuccess = () => { for (const p of request.result) photoCache.set(p.id, p.data); resolve(); };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function storePhotos(photos) {
+  const fresh = photos.filter(p => p.data);
+  if (!fresh.length) return photos;
+  const db = await openPhotoDatabase();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('photos', 'readwrite');
+    for (const p of fresh) tx.objectStore('photos').put({ id: p.id, data: p.data });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Фото не сохранены'));
+  });
+  for (const p of fresh) photoCache.set(p.id, p.data);
+  return photos.map(({ data, ...metadata }) => metadata);
+}
+
+function photoSource(photo) {
+  const src = photo.data || photoCache.get(photo.id) || '';
+  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(src) ? src : '';
+}
+
+function photosForExport(photos) {
+  return photos.map(p => {
+    const data = photoSource(p);
+    if (!data) throw new Error('Фото недоступно. Повторно откройте приложение перед экспортом.');
+    return { ...p, data };
+  });
+}
+
+async function saveImportBackup(json) {
+  const db = await openPhotoDatabase();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('backups', 'readwrite');
+    tx.objectStore('backups').put(json, 'before-import');
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Не удалось создать копию перед импортом'));
+  });
+}
+
+async function readImportBackup() {
+  const db = await openPhotoDatabase();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction('backups').objectStore('backups').get('before-import');
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function clearPhotoStorage() {
+  const db = await openPhotoDatabase();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(['photos', 'backups'], 'readwrite');
+    tx.objectStore('photos').clear();
+    tx.objectStore('backups').clear();
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Не удалось очистить хранилище фото'));
+  });
+  photoCache.clear();
+}
+
+/* ===== js\activity.js ===== */
+
+
+// Единицы сохранены явно: спорт/тренажёры — минуты, короткие удержания — секунды.
+function durationUnit(ex) {
+  return ex?.durationUnit || (ex?.group === 'core' || ['burpee', 'mountain-climber', 'sprint'].includes(ex?.id) ? 'sec' : 'min');
+}
+
+function setMinutes(set, ex) {
+  if (!ex?.time && !ex?.sport) return 0;
+  const value = Math.max(0, num(set.duration));
+  return (set.durationUnit || durationUnit(ex)) === 'sec' ? value / 60 : value;
+}
+
+function activityMinutes(workout, item, ex) {
+  if (ex?.sport && workout.items?.length === 1 && num(workout.durationMin) > 0) return num(workout.durationMin);
+  return (item.sets || []).filter(s => s.done).reduce((n, s) => n + setMinutes(s, ex), 0);
+}
+
+function alignSportDuration(workout, minutes) {
+  const item = workout.items?.length === 1 ? workout.items[0] : null;
+  if (!item?.exerciseId?.startsWith('sport-')) return;
+  const sets = item.sets || [];
+  const total = sets.reduce((n, s) => n + num(s.duration), 0);
+  sets.forEach((s, i) => {
+    s.duration = total > 0 ? num(s.duration) / total * minutes : i === 0 ? minutes : 0;
+    s.durationUnit = 'min';
+  });
+}
+
+function formatSet(set, ex) {
+  if (ex?.time || ex?.sport) {
+    const unit = set.durationUnit || durationUnit(ex);
+    return `${num(set.weight) > 0 ? fmt(set.weight) + ' кг · ' : ''}${fmt(set.duration, 2)} ${unit === 'sec' ? 'сек' : 'мин'}${num(set.distance) > 0 ? ' · ' + fmt(set.distance, 2) + ' км' : ''}`;
+  }
+  return `${fmt(set.weight)} × ${num(set.reps)}`;
+}
+
 /* ===== js\store.js ===== */
 /* ============================================================
    Хранилище: единый стейт в localStorage + подписки
    ============================================================ */
+
+
 
 
 const KEY = 'atlet.state.v1';
@@ -3690,6 +3824,10 @@ function defaultSettings() {
     showPrev: true,
     e1rmFormula: 'epley',
     weeklyGoal: 4,
+    stepsGoal: 8000,
+    enduranceGoal: 150,
+    muscleWeeklyGoal: 1,
+    muscleMonthlyGoal: 4,
     onboardingDone: false,
     lastSeenAt: 0,
     installHintDone: false,
@@ -3716,12 +3854,29 @@ function defaultState() {
 
 const listeners = new Set();
 let state = defaultState();
+const storageStatus = { error: '', recovered: false, backupWarning: '' };
+let lastUndo = null;
+
+function offerUndo(label, restore) {
+  lastUndo = { label, restore };
+  emit('undo:available', label);
+}
+
+function undoLast() {
+  if (!lastUndo) return false;
+  const entry = lastUndo;
+  entry.restore();
+  if (!save({ immediate: true })) return false;
+  lastUndo = null;
+  return true;
+}
 
 function deepMerge(base, patch) {
   if (Array.isArray(base)) return Array.isArray(patch) ? patch : base;
   if (base && typeof base === 'object') {
     const out = { ...base };
     for (const [k, v] of Object.entries(patch || {})) {
+      if (['__proto__', 'prototype', 'constructor'].includes(k)) continue;
       out[k] = deepMerge(base[k], v);
     }
     return out;
@@ -3742,6 +3897,10 @@ function migrate(data) {
   const base = defaultState();
   const next = deepMerge(base, data);
   next.settings = { ...base.settings, ...(data.settings || {}) };
+  for (const [key, value] of Object.entries(base.settings)) {
+    if (typeof value === 'number') next.settings[key] = Number.isFinite(Number(next.settings[key])) && Number(next.settings[key]) >= 0 ? Number(next.settings[key]) : value;
+    if (typeof value === 'boolean') next.settings[key] = typeof next.settings[key] === 'boolean' ? next.settings[key] : value;
+  }
   next.customExercises = Array.isArray(data.customExercises) ? data.customExercises : [];
   next.programs = Array.isArray(data.programs) ? data.programs : [];
   next.workouts = Array.isArray(data.workouts) ? data.workouts : [];
@@ -3751,6 +3910,7 @@ function migrate(data) {
     ? data.session
     : null;
   next.v = SCHEMA_VERSION;
+  for (const w of [...next.workouts, ...(next.session ? [next.session.workout] : [])]) if (Number(w.durationMin) > 0) alignSportDuration(w, Number(w.durationMin));
   return next;
 }
 
@@ -3759,12 +3919,14 @@ function load() {
   try {
     raw = localStorage.getItem(KEY);
   } catch {}
-  if (!raw) {
+  let parsed = raw ? safeParse(raw) : null;
+  if (!parsed || !Array.isArray(parsed.workouts)) {
     try {
       raw = localStorage.getItem(BACKUP_KEY);
+      parsed = raw ? safeParse(raw) : null;
+      storageStatus.recovered = !!parsed;
     } catch {}
   }
-  const parsed = raw ? safeParse(raw) : null;
   if (parsed) {
     state = migrate(parsed);
   } else {
@@ -3773,27 +3935,41 @@ function load() {
   return state;
 }
 
-const persist = debounce(() => {
+function persistNow() {
   state.updatedAt = Date.now();
   try {
     const json = JSON.stringify(state);
     localStorage.setItem(KEY, json);
+    storageStatus.error = '';
     // лёгкая резервная копия раз в сутки
     const lastBackup = Number(localStorage.getItem('atlet.backup.at') || 0);
     if (Date.now() - lastBackup > 86400000) {
-      localStorage.setItem(BACKUP_KEY, json);
-      localStorage.setItem('atlet.backup.at', String(Date.now()));
+      try {
+        localStorage.setItem(BACKUP_KEY, json);
+        localStorage.setItem('atlet.backup.at', String(Date.now()));
+        storageStatus.backupWarning = '';
+      } catch {
+        storageStatus.backupWarning = 'Не удалось обновить резервную копию. Сделайте экспорт данных.';
+        emit('storage:backup-error', storageStatus.backupWarning);
+      }
     }
+    emit('storage:saved');
+    return true;
   } catch (e) {
     console.error('Не удалось сохранить данные', e);
+    storageStatus.error = 'Изменения не сохранены. Освободите место или экспортируйте данные.';
     emit('storage:error', e);
+    return false;
   }
-}, 300);
+}
+const persist = debounce(persistNow, 300);
 
 function save(opts = {}) {
-  if (opts.immediate) persist.flush();
+  let ok = true;
+  if (opts.immediate) { persist.cancel(); ok = persistNow(); }
   else persist();
   emit('change', state);
+  return ok;
 }
 
 function subscribe(fn) {
@@ -3812,11 +3988,15 @@ function emit(type, detail) {
 }
 
 function replaceState(next) {
+  const previous = state;
   state = migrate(next);
-  save({ immediate: true });
+  if (!save({ immediate: true })) { state = previous; throw new Error(storageStatus.error); }
+  lastUndo = null;
 }
 
-function resetAll() {
+async function resetAll() {
+  await clearPhotoStorage();
+  lastUndo = null;
   state = defaultState();
   try {
     localStorage.removeItem(KEY);
@@ -3828,17 +4008,54 @@ function resetAll() {
 
 /* ---------- сериализация ---------- */
 function exportJSON() {
-  const data = { ...state, exportedAt: new Date().toISOString(), app: 'atlet' };
+  const data = { ...state, photos: photosForExport(state.photos), exportedAt: new Date().toISOString(), app: 'atlet' };
   return JSON.stringify(data, null, 2);
 }
 
-function importJSON(text) {
-  const data = JSON.parse(text);
-  if (!data || typeof data !== 'object') throw new Error('Файл повреждён');
-  if (!Array.isArray(data.workouts) && !Array.isArray(data.programs)) {
-    throw new Error('Это не файл резервной копии Атлета');
+function inspectBackup(text) {
+  const data = JSON.parse(text, (key, value) => ['__proto__', 'prototype', 'constructor'].includes(key) ? undefined : value);
+  if (!data || data.app !== 'atlet' || !Array.isArray(data.workouts) || !Array.isArray(data.programs) || !Array.isArray(data.measurements) || !Array.isArray(data.photos) || !data.settings || typeof data.settings !== 'object') throw new Error('Это не полная резервная копия Атлета. Программы импортируйте через «Импорт программ».');
+  const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(value);
+  const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+  const validSet = s => s && ['weight', 'reps', 'duration', 'distance'].every(k => s[k] === undefined || (Number.isFinite(Number(s[k])) && Number(s[k]) >= 0));
+  const safeOptionalId = obj => obj.id === undefined || validId(obj.id);
+  for (const w of [...data.workouts, ...(data.session?.workout ? [data.session.workout] : [])]) {
+    if (!Array.isArray(w?.items) || w.items.some(i => !i || !safeOptionalId(i) || !validId(i.exerciseId) || !Array.isArray(i.sets) || i.sets.some(s => !validSet(s) || !safeOptionalId(s)))) throw new Error('Повреждены подходы тренировки');
   }
-  replaceState(data);
+  if (!Array.isArray(data.customExercises) || data.customExercises.some(e => !e || !validId(e.id) || typeof e.name !== 'string' || !Array.isArray(e.cues || []))) throw new Error('Повреждена база упражнений');
+  if (data.workouts.some(w => !w || !validId(w.id) || !validDate(w.date) || !Array.isArray(w.items) || w.items.some(i => !i || !validId(i.exerciseId) || !Array.isArray(i.sets) || i.sets.some(s => !validSet(s))))) throw new Error('Повреждена структура тренировок');
+  inspectProgramList(data.programs);
+  if (data.measurements.some(m => !m || !validId(m.id) || !validDate(m.date))) throw new Error('Повреждена структура замеров');
+  if (data.photos.some(p => !p || !validId(p.id) || !validDate(p.date) || typeof p.data !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(p.data))) throw new Error('В резервной копии недоступны или повреждены фото');
+  return data;
+}
+
+function inspectProgramList(programs) {
+  const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(value);
+  if (!Array.isArray(programs) || programs.some(p => !p || !validId(p.id) || typeof p.name !== 'string' || !Array.isArray(p.days) || p.days.some(d => !d || d.id !== undefined && !validId(d.id) || !Array.isArray(d.items) || d.items.some(i => !i || i.id !== undefined && !validId(i.id) || !validId(i.exerciseId) || !Number.isInteger(Number(i.sets)) || i.sets < 1 || i.sets > 100)))) throw new Error('Повреждена структура программ');
+  return programs;
+}
+
+async function importJSON(text) {
+  const data = inspectBackup(text);
+  await saveImportBackup(exportJSON());
+  const photos = await storePhotos(data.photos.map(p => ({ ...p, id: uid('ph') })));
+  replaceState({ ...data, photos });
+}
+
+function compactPhotoBackup() {
+  try {
+    const backup = safeParse(localStorage.getItem(BACKUP_KEY));
+    if (!backup?.photos) return;
+    backup.photos = backup.photos.map(p => {
+      try {
+        if (!p.data || photosForExport([{ id: p.id }])[0].data !== p.data) return p;
+        const { data, ...metadata } = p;
+        return metadata;
+      } catch { return p; }
+    });
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(backup));
+  } catch {}
 }
 
 function setSettings(patch) {
@@ -4287,7 +4504,7 @@ const BASE = RAW.map(([id, name, group, eq, level, compound, cues, alts = [], ex
   compound,
   cues,
   alts: alts.filter(Boolean),
-  time: !!(extra.time || group === 'core' || eq === 'cardio'),
+  time: !!(extra.time || eq === 'cardio'),
   dist: !!extra.dist,
   custom: false,
 }));
@@ -4615,6 +4832,7 @@ function zoneValue(zone, angle, pct) {
 
 
 
+
 /* ---------- приложение / роутер ---------- */
 const ui = {
   view: 'today',
@@ -4710,7 +4928,7 @@ function topbar({ title = '', sub = '', back = null, actions = '', cls = '' }) {
     <div class="top__bar">
       ${back ? `<button class="top__back" data-action="${back}" aria-label="Назад">${icon('chevronLeft', 22)}</button>` : ''}
       <div class="grow">
-        <h1 class="top__title">${title}${sub ? `<small>${sub}</small>` : ''}</h1>
+        <h1 class="top__title">${escapeHtml(title)}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</h1>
       </div>
       ${actions ? `<div class="top__actions">${actions}</div>` : ''}
     </div>
@@ -4743,10 +4961,13 @@ function initActions() {
     e.preventDefault();
     e.stopPropagation();
     try {
-      fn(el, e);
+      Promise.resolve(fn(el, e)).catch(err => {
+        console.error('action', name, err);
+        toast(err.message || 'Не удалось выполнить действие', 'danger', 4500);
+      });
     } catch (err) {
       console.error('action', name, err);
-      toast('Что-то пошло не так. Попробуйте ещё раз', 'danger');
+      toast(err.message || 'Не удалось выполнить действие', 'danger', 4500);
     }
   });
 }
@@ -4770,13 +4991,21 @@ function formValues(root, scope = '') {
 }
 
 /* ---------- тосты ---------- */
-function toast(text, kind = 'ok', ms = 2400) {
+function toast(text, kind = 'ok', ms = 2400, control = null) {
+  if (storageStatus.error && kind !== 'danger') { text = storageStatus.error; kind = 'danger'; ms = 6000; }
   const host = document.getElementById('toasts');
   const el = h('div', {
     class: `toast ${kind === 'danger' ? 'toast--danger' : ''}`,
     html: `${icon(kind === 'danger' ? 'alert' : kind === 'info' ? 'info' : 'check', 17)}<span>${escapeHtml(text)}</span>`,
   });
   host.append(el);
+  if (control) {
+    const button = h('button', { class: 'link', text: control.label });
+    button.addEventListener('click', () => {
+      try { control.onClick(); el.remove(); } catch (error) { toast(error.message, 'danger', 4500); }
+    });
+    el.append(button);
+  }
   setTimeout(() => {
     el.classList.add('is-out');
     setTimeout(() => el.remove(), 240);
@@ -4802,8 +5031,8 @@ function sheet({ title = '', sub = '', body = '', foot = '', onClose = null, cen
         title
           ? `<div class="sheet__head">
               <div class="grow">
-                <div class="sheet__title">${title}</div>
-                ${sub ? `<div class="sheet__sub">${sub}</div>` : ''}
+                <div class="sheet__title">${escapeHtml(title)}</div>
+                ${sub ? `<div class="sheet__sub">${escapeHtml(sub)}</div>` : ''}
               </div>
               <button class="sheet__close" data-close aria-label="Закрыть">${icon('x', 18)}</button>
             </div>`
@@ -4847,8 +5076,8 @@ function confirmDialog({ title, text, ok = 'Удалить', cancel = 'Отме�
     const s = sheet({
       center: true,
       body: `<div class="dialog">
-        <h3>${title}</h3>
-        ${text ? `<p>${text}</p>` : ''}
+        <h3>${escapeHtml(title)}</h3>
+        ${text ? `<p>${escapeHtml(text)}</p>` : ''}
         <div class="btn-row">
           <button class="btn btn--soft" data-answer="0">${cancel}</button>
           <button class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-answer="1">${ok}</button>
@@ -4874,7 +5103,7 @@ function promptDialog({ title, label = '', value = '', placeholder = '', ok = '�
     const s = sheet({
       center: true,
       body: `<div class="dialog">
-        <h3>${title}</h3>
+        <h3>${escapeHtml(title)}</h3>
         <div style="margin-top:16px">
           ${label ? `<div class="field__label" style="margin-bottom:6px">${label}</div>` : ''}
           ${
@@ -5135,6 +5364,7 @@ function importSteps(rows) {
 
 
 
+
 function sportAsExercise(s) {
   return {
     id: s.id,
@@ -5307,7 +5537,7 @@ function personalRecords(exerciseId) {
   let maxVolume = 0;
   let best1rm = 0;
   for (const entry of h) {
-    if (entry.best.weight > maxWeight) maxWeight = entry.best.weight;
+    maxWeight = Math.max(maxWeight, ...entry.sets.map(s => num(s.weight)));
     const reps = Math.max(...entry.sets.map((s) => num(s.reps)));
     if (reps > maxReps) maxReps = reps;
     const e = Math.max(...entry.sets.map((s) => e1rm(num(s.weight), num(s.reps))));
@@ -5319,12 +5549,9 @@ function personalRecords(exerciseId) {
 
 /** Личные рекорды всей базы — топ упражнений по 1ПМ */
 function topRecords(limit = 12) {
-  const seen = new Set();
   const recs = [];
   for (const w of finishedWorkouts()) {
     for (const it of w.items || []) {
-      if (seen.has(it.exerciseId)) continue;
-      seen.add(it.exerciseId);
       const sets = (it.sets || []).filter((s) => s.done && num(s.reps) > 0);
       if (!sets.length) continue;
       const bestSet = sets.reduce(
@@ -5401,7 +5628,7 @@ function muscleLoad(fromIso, toIso = isoDate(new Date())) {
 
       if (ex?.sport || isSportExercise(it.exerciseId)) {
         const sp = sportOf(ex) || { load: { legs: 0.5, core: 0.5, cardio: 0.5 } };
-        const minutes = sum(done, (s) => num(s.duration));
+        const minutes = activityMinutes(w, it, ex);
         const eq = sportScore(minutes || 30);
         for (const [mg, weight] of Object.entries(sp.load)) {
           if (mg === 'cardio') {
@@ -5447,7 +5674,7 @@ function sportBreakdown(fromIso, toIso = isoDate(new Date())) {
       if (!ex?.sport) continue;
       const done = (it.sets || []).filter((s) => s.done);
       if (!done.length) continue;
-      const minutes = sum(done, (s) => num(s.duration)) || workoutDuration(w) / 60;
+      const minutes = activityMinutes(w, it, ex);
       const cur = map.get(it.exerciseId) || { id: it.exerciseId, name: ex.name, minutes: 0, sessions: 0 };
       cur.minutes += minutes;
       cur.sessions += 1;
@@ -5488,13 +5715,13 @@ function bestE1rmMap() {
 function setScore(ex, set, best) {
   const reps = num(set.reps);
   const weight = num(set.weight);
-  const seconds = num(set.duration);
+  const minutes = setMinutes(set, ex);
   if (ex && ex.time && weight <= 0) {
-    // упражнение на время: duration в минутах, 1 минута ≈ 0.5 подхода
-    return clamp$1(seconds / 2, 0.2, 1.6);
+    return minutes > 0 ? clamp$1(minutes / 2, 0.2, 1.6) : 0;
   }
+  if (ex?.eq === 'bodyweight' && weight <= 0 && reps > 0) return clamp$1(reps / 10, 0.2, 1.6);
   const e = e1rm(weight, reps);
-  if (e <= 0) return seconds > 0 ? clamp$1(seconds / 2, 0.2, 1.6) : 0;
+  if (e <= 0) return minutes > 0 ? clamp$1(minutes / 2, 0.2, 1.6) : 0;
   const max = best && best[ex.id] ? best[ex.id] : e;
   const rel = clamp$1(e / max, 0, 1.15);
   const repsFactor = clamp$1(1 + 0.03 * (reps - 8), 0.5, 1.6);
@@ -5504,10 +5731,12 @@ function setScore(ex, set, best) {
 /** Минуты спорта за период с учётом интенсивности вида */
 function enduranceStats(fromIso, toIso = isoDate(new Date())) {
   const days = Math.max(1, Math.round((new Date(toIso) - new Date(fromIso)) / 86400000) + 1);
-  const target = Math.round((days / 7) * 150); // 150 минут в неделю
+  const target = Math.round((days / 7) * enduranceTarget());
   let minutes = 0;
+  let actualMinutes = 0;
   let sessions = 0;
   const byName = {};
+  const actualByName = {};
   for (const w of finishedWorkouts()) {
     const d = w.date || isoDate(w.startedAt);
     if (d < fromIso || d > toIso) continue;
@@ -5518,13 +5747,15 @@ function enduranceStats(fromIso, toIso = isoDate(new Date())) {
       if (!done.length) continue;
       const isSp = ex.sport || ex.group === 'cardio';
       if (!isSp) continue;
-      const mins = done.reduce((a, s) => a + (num(s.duration) || 0), 0);
+      const mins = activityMinutes(w, it, ex);
       if (mins <= 0) continue;
       const k = ex.sport ? sportIntensity(ex.id) : 0.8;
       minutes += mins * k;
+      actualMinutes += mins;
       sessions += 1;
       const key = ex.sport ? sportNameSafe(ex) : ex.name;
       byName[key] = (byName[key] || 0) + mins * k;
+      actualByName[key] = (actualByName[key] || 0) + mins;
     }
   }
   const walkRaw = stepsMinutes(fromIso, toIso);
@@ -5534,6 +5765,7 @@ function enduranceStats(fromIso, toIso = isoDate(new Date())) {
   minutes += walkMin;
   return {
     minutes: Math.round(minutes),
+    actualMinutes: Math.round(actualMinutes),
     trainMinutes: Math.round(trainMin),
     walkMinutes: Math.round(walkMin),
     walkRawMinutes: walkRaw,
@@ -5541,7 +5773,7 @@ function enduranceStats(fromIso, toIso = isoDate(new Date())) {
     target,
     pct: target > 0 ? Math.min(200, (minutes / target) * 100) : 0,
     byName: Object.entries(byName)
-      .map(([name, m]) => ({ name, minutes: Math.round(m) }))
+      .map(([name, m]) => ({ name, minutes: Math.round(m), actualMinutes: Math.round(name === 'Шаги' ? walkRaw : actualByName[name] || 0) }))
       .sort((a, b) => b.minutes - a.minutes),
   };
 }
@@ -5552,7 +5784,7 @@ function sportNameSafe(ex) {
 }
 
 /** Статистика по мышцам с учётом интенсивности */
-function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
+function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 0 } = {}) {
   const best = bestE1rmMap();
   const out = {};
   for (const m of MUSCLES) {
@@ -5575,7 +5807,7 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
       if (!done.length) continue;
       const mm = exerciseMuscles(ex);
       const sport = ex.sport;
-      const minutes = done.reduce((a, s) => a + (num(s.duration) || 0), 0);
+      const minutes = activityMinutes(w, it, ex);
       const sportAmount = sport && minutes > 0 ? (minutes * sportIntensity(ex.id)) / 10 : 0;
       let amount = 0;
       if (!sport) {
@@ -5601,7 +5833,11 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
     for (const [m, sc] of Object.entries(perMuscle)) {
       out[m].sessions += 1;
       // 3 «эффективных подхода» ≈ одна полноценная тренировка мышцы
-      out[m].sessionsEff += clamp$1(sc / 3, 0.25, 1.6);
+      const ageDays = Math.round((new Date(toIso) - new Date(d)) / 86400000);
+      const freshness = decayDays > 0 ? clamp$1(1 - ageDays / decayDays, 0, 1) : 1;
+      // В недельной шкале одна тренировка даёт не более одной полной
+      // тренировки мышцы: сверхнагрузка не создаёт запас, скрывающий спад.
+      out[m].sessionsEff += clamp$1(sc / 3, 0.25, decayDays > 0 ? 1 : 1.6) * freshness;
       if (d > out[m].lastDate) out[m].lastDate = d;
     }
   }
@@ -5609,7 +5845,7 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
     const r = out[m];
     const top = Object.values(r.ex).sort((a, b) => b.score - a.score).slice(0, 3);
     return {
-      muscle: m, sessions: r.sessions, sessionsEff: Math.round(r.sessionsEff * 10) / 10,
+      muscle: m, sessions: r.sessions, sessionsEff: Math.round(r.sessionsEff * 10000) / 10000,
       sets: r.sets, volume: r.volume, score: Math.round(r.score * 10) / 10,
       lastDate: r.lastDate, top,
     };
@@ -5617,13 +5853,56 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
 }
 
 /** Цель: 4 тренировки мышцы в месяц, взвешенные по интенсивности */
-function muscleTarget() {
-  return 4;
+function muscleTarget(period = 'month') {
+  return Math.max(0.25, Math.min(50, num(state.settings[period === 'week' ? 'muscleWeeklyGoal' : 'muscleMonthlyGoal'], period === 'week' ? 1 : 4)));
+}
+
+function stepsTarget() {
+  return Math.max(100, Math.min(100000, num(state.settings.stepsGoal, 8000)));
+}
+
+function enduranceTarget() {
+  return Math.max(10, Math.min(3000, num(state.settings.enduranceGoal, 150)));
+}
+
+function historyStart() {
+  const dates = finishedWorkouts().map(w => w.date || isoDate(w.startedAt));
+  dates.push(...Object.keys(state.steps || {}));
+  const today = isoDate(new Date());
+  return dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today).sort()[0] || today;
+}
+
+function comparePeriods(fromIso, toIso = isoDate(new Date())) {
+  const length = Math.max(1, daysBetween(parseDate(fromIso), parseDate(toIso)) + 1);
+  const prevTo = isoDate(addDays(parseDate(fromIso), -1));
+  const prevFrom = isoDate(addDays(parseDate(fromIso), -length));
+  const collect = (from, to) => {
+    const map = new Map();
+    const workouts = finishedWorkouts().filter(w => { const d = w.date || isoDate(w.startedAt); return d >= from && d <= to; });
+    const days = new Set();
+    for (const w of workouts) {
+      days.add(w.date || isoDate(w.startedAt));
+      for (const it of w.items || []) {
+        const ex = exerciseById(it.exerciseId);
+        if (ex?.time || ex?.sport) continue;
+        for (const set of it.sets || []) {
+          if (!set.done) continue;
+          const old = map.get(it.exerciseId) || { weight: 0, reps: 0 };
+          const weight = num(set.weight), reps = num(set.reps);
+          if (weight > old.weight || weight === old.weight && reps > old.reps) map.set(it.exerciseId, { weight, reps });
+        }
+      }
+    }
+    return { workouts: workouts.length, days: days.size, exercises: map };
+  };
+  const current = collect(fromIso, toIso), previous = collect(prevFrom, prevTo);
+  const exercises = [...current.exercises].filter(([id]) => previous.exercises.has(id)).map(([id, now]) => ({ id, name: exerciseName(id), now, before: previous.exercises.get(id) })).sort((a, b) => Math.abs(b.now.weight - b.before.weight) - Math.abs(a.now.weight - a.before.weight)).slice(0, 5);
+  return { current, previous, prevFrom, prevTo, exercises };
 }
 
 /** Единая шкала выполнения цели для фигуры, списка и подробностей мышцы. */
 function muscleProgress(sessionsEff, period = 'month') {
-  const target = period === 'week' ? 1 : muscleTarget();
+  const target = muscleTarget(period);
   const rawPct = Math.max(0, num(sessionsEff) / target * 100);
   return { target, rawPct, pct: Math.min(100, rawPct) };
 }
@@ -6667,6 +6946,7 @@ document.addEventListener('visibilitychange', () => {
 
 
 
+
 function activeSession() {
   const s = state.session;
   return s && s.workout && Array.isArray(s.workout.items) ? s : null;
@@ -6684,9 +6964,9 @@ function newSet(weight = 0, reps = 10) {
 function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '') {
   const ex = exerciseById(exerciseId);
   const r = parseReps(reps);
-  const isTime = !!ex?.time && ex.group === 'core';
+  const isTime = !!ex?.time;
   const setList = Array.from({ length: Math.max(1, sets) }, () =>
-    isTime ? { id: uid('s'), weight: 0, reps: r.lo, done: false, duration: r.lo } : newSet(0, r.lo)
+    isTime ? { id: uid('s'), weight: 0, reps: 0, done: false, duration: r.lo, durationUnit: durationUnit(ex) } : newSet(0, r.lo)
   );
   return {
     id: uid('it'),
@@ -6722,21 +7002,7 @@ function startSession({ name, programId = null, dayIndex = null, programDay = nu
 }
 
 function dayToItems(day) {
-  return (day?.items || []).map((it) => ({
-    id: uid('it'),
-    exerciseId: it.exerciseId,
-    note: it.note || '',
-    rest: it.rest ?? null,
-    targetSets: it.sets || 3,
-    targetReps: String(it.reps || '8-12'),
-    sets: Array.from({ length: Math.max(1, it.sets || 3) }, () => {
-      const ex = exerciseById(it.exerciseId);
-      const r = parseReps(it.reps || '8-12');
-      return ex?.time && ex.group === 'core'
-        ? { id: uid('s'), weight: 0, reps: r.lo, done: false, duration: r.lo }
-        : { id: uid('s'), weight: 0, reps: r.lo, done: false };
-    }),
-  }));
+  return (day?.items || []).map(it => makeItem(it.exerciseId, it.sets || 3, it.reps || '8-12', it.rest, it.note));
 }
 
 function startFromProgramDay(program, day, extra = {}) {
@@ -6771,8 +7037,8 @@ function addExercise(exerciseId, opts = {}) {
   if (!ex) return null;
   const item = makeItem(
     exerciseId,
-    opts.sets || 3,
-    opts.reps || (ex.group === 'core' ? '30-45' : ex.group === 'cardio' ? '20' : '8-12'),
+    opts.sets || (ex.group === 'cardio' || ex.sport ? 1 : 3),
+    opts.reps || (ex.time ? durationUnit(ex) === 'sec' ? '30-45' : '20' : '8-12'),
     opts.rest,
     opts.note
   );
@@ -6829,6 +7095,7 @@ function addSet(itemId, copyFrom = null) {
     weight: last ? num(last.weight) : 0,
     reps: last ? num(last.reps) : 10,
     duration: last?.duration || 0,
+    durationUnit: last?.durationUnit || durationUnit(exerciseById(it.exerciseId)),
     distance: last?.distance || 0,
     done: false,
   });
@@ -6840,8 +7107,17 @@ function removeSet(itemId, setId) {
   if (!s) return;
   const it = s.workout.items.find((x) => x.id === itemId);
   if (!it || it.sets.length <= 1) return;
+  const index = it.sets.findIndex(x => x.id === setId);
+  const removed = it.sets[index];
+  if (!removed) return;
   it.sets = it.sets.filter((x) => x.id !== setId);
   save();
+  const workoutId = s.workout.id;
+  offerUndo('Подход удалён', () => {
+    const item = activeSession()?.workout.id === workoutId && activeSession().workout.items.find(x => x.id === itemId);
+    if (!item) throw new Error('Тренировка уже завершена или упражнение удалено');
+    if (!item.sets.some(x => x.id === removed.id)) item.sets.splice(index, 0, removed);
+  });
 }
 
 function updateSet(itemId, setId, patch) {
@@ -6850,6 +7126,8 @@ function updateSet(itemId, setId, patch) {
   const it = s.workout.items.find((x) => x.id === itemId);
   const set = it?.sets.find((x) => x.id === setId);
   if (!set) return;
+  for (const key of ['weight', 'reps', 'duration', 'distance']) if (key in patch) patch[key] = Math.max(0, num(patch[key]));
+  if ('duration' in patch) patch.durationUnit = durationUnit(exerciseById(it.exerciseId));
   Object.assign(set, patch);
   save();
 }
@@ -6864,6 +7142,8 @@ function completeSet(itemId, setId, { startRest = true } = {}) {
   if (!it) return null;
   const set = it.sets.find((x) => x.id === setId);
   if (!set) return null;
+  const ex = exerciseById(it.exerciseId);
+  if (ex?.time ? !(num(set.duration) > 0) : !(num(set.reps) > 0)) throw new Error(ex?.time ? 'Укажите длительность подхода' : 'Укажите число повторений');
 
   const isPr = checkPr(it.exerciseId, set);
   set.done = true;
@@ -6938,6 +7218,7 @@ function finishSession() {
   const w = s.workout;
   const now = Date.now();
   const manualMin = num(w.durationMin);
+  if (manualMin > 0) alignSportDuration(w, manualMin);
   // если дата/время заданы вручную — считаем от них, иначе от «сейчас»
   if (w.startedAt && w.date && w.date !== isoDate(new Date())) {
     w.finishedAt = manualMin > 0 ? w.startedAt + manualMin * 60000 : w.startedAt + 60 * 60000;
@@ -6950,6 +7231,7 @@ function finishSession() {
   w.items = w.items.filter((it) => it.sets.some((set) => set.done));
   for (const it of w.items) it.sets = it.sets.filter((set) => set.done);
   const hasAny = w.items.length > 0;
+  const previousWorkouts = state.workouts;
   if (hasAny) {
     state.workouts = [w, ...(state.workouts || []).filter((x) => x.id !== w.id)];
     if (w.programId) {
@@ -6958,7 +7240,11 @@ function finishSession() {
     }
   }
   state.session = null;
-  save({ immediate: true });
+  if (!save({ immediate: true })) {
+    state.session = s;
+    state.workouts = previousWorkouts;
+    throw new Error('Тренировка не сохранена. Сделайте экспорт и повторите сохранение.');
+  }
   restTimer.skip();
   return hasAny ? w : null;
 }
@@ -6982,6 +7268,9 @@ function repeatWorkout(workout, { sameDate = false } = {}) {
       id: uid('s'),
       weight: num(st.weight),
       reps: num(st.reps),
+      duration: num(st.duration),
+      durationUnit: st.durationUnit || durationUnit(exerciseById(it.exerciseId)),
+      distance: num(st.distance),
       done: false,
     })),
   }));
@@ -7002,7 +7291,7 @@ function fillFromLast(itemId) {
   if (!it) return;
   // ищем последнюю тренировку с этим упражнением
   let sets = null;
-  for (const w of state.workouts || []) {
+  for (const w of [...(state.workouts || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.startedAt - a.startedAt)) {
     const found = (w.items || []).find((i) => i.exerciseId === it.exerciseId);
     if (found && found.sets?.length) {
       sets = found.sets;
@@ -7014,6 +7303,9 @@ function fillFromLast(itemId) {
     id: uid('s'),
     weight: num(st.weight),
     reps: num(st.reps),
+    duration: num(st.duration),
+    durationUnit: st.durationUnit || durationUnit(exerciseById(it.exerciseId)),
+    distance: num(st.distance),
     done: false,
   }));
   it.targetSets = sets.length;
@@ -7790,9 +8082,11 @@ function showWorkoutSummary(w) {
 
 
 
+
 let clockTimer = null;
 let restUnsub = null;
 let restSheetOpen = false;
+let setInputsBound = false;
 
 function renderSession() {
   const s = activeSession();
@@ -7855,10 +8149,10 @@ function itemCard(it, idx, count) {
   const done = doneCount === it.sets.length;
   const collapsed = !!it.collapsed;
   const target = it.targetReps || '8-12';
-  const timeBased = !!ex?.time && ex.group === 'core';
-  const sportMode = ex?.group === 'sport';
+  const sportMode = ex?.sport || ex?.time && ex.group === 'cardio';
+  const timeBased = !!ex?.time && !sportMode;
   const wUnit = sportMode ? 'мин' : 'кг';
-  const rUnit = sportMode ? 'мин' : timeBased ? 'сек' : 'повт';
+  const rUnit = sportMode ? 'км' : timeBased ? durationUnit(ex) === 'sec' ? 'сек' : 'мин' : 'повт';
 
   const lastMap = new Map();
   if (last) last.sets.forEach((st, i) => lastMap.set(i, st));
@@ -7868,12 +8162,12 @@ function itemCard(it, idx, count) {
       const prev = lastMap.get(i);
       const prevTxt = sportMode
         ? prev ? `${fmtNum(prev.duration || 60)} мин` : '—'
-        : prev ? `${fmtNum(prev.weight)}×${fmtNum(prev.reps)}` : '—';
+        : prev ? timeBased ? `${fmtNum(prev.duration)} ${rUnit}` : `${fmtNum(prev.weight)}×${fmtNum(prev.reps)}` : '—';
       const sugg = sportMode ? { weight: 0, reps: 60 } : suggestionFor(it.exerciseId, target, it.sets.length);
       const weightHint = sugg.weight || (prev && num(prev.weight));
       const placeholder = done ? '' : sportMode ? 'placeholder="60"' : weightHint ? `placeholder="${fmtNum(weightHint)}"` : 'placeholder="—"';
       const wValue = sportMode ? (set.duration ? fmtNum(set.duration) : '') : (set.weight ? fmtNum(set.weight) : '');
-      const rValue = sportMode ? (set.distance ? fmtNum(set.distance) : '') : (set.reps ? fmtNum(set.reps) : '');
+      const rValue = sportMode ? (set.distance ? fmtNum(set.distance) : '') : timeBased ? (set.duration ? fmtNum(set.duration) : '') : (set.reps ? fmtNum(set.reps) : '');
       return `<div class="setrow ${set.done ? 'is-done' : ''}" data-item="${it.id}" data-set="${set.id}">
         <div class="setrow__n">${i + 1}</div>
         <div class="setrow__prev" data-prev="${set.id}" title="Прошлый раз">${prevTxt}</div>
@@ -7885,9 +8179,9 @@ function itemCard(it, idx, count) {
         </div>
         <div class="setrow__field">
           <input class="setin" type="number" inputmode="numeric" step="${sportMode ? 0.1 : 1}" min="0"
-            data-field-${sportMode ? 'distance' : 'reps'} data-item="${it.id}" data-set="${set.id}"
+            data-field-${sportMode ? 'distance' : timeBased ? 'duration' : 'reps'} data-item="${it.id}" data-set="${set.id}"
             value="${rValue}"
-            aria-label="${sportMode ? 'Дистанция, км' : timeBased ? 'Секунды' : 'Повторения'}" ${set.done ? 'readonly' : ''}>
+            aria-label="${sportMode ? 'Дистанция, км' : timeBased ? rUnit === 'сек' ? 'Секунды' : 'Минуты' : 'Повторения'}" ${set.done ? 'readonly' : ''}>
         </div>
         <button class="setrow__check ${set.done ? 'is-on' : ''}" data-action="toggle-set"
           data-item="${it.id}" data-set="${set.id}" aria-label="${set.done ? 'Отменить подход' : 'Выполнить подход'}">
@@ -7904,7 +8198,7 @@ function itemCard(it, idx, count) {
       <div class="ex-idx" style="background:${g.color}22;color:${g.color}">${done ? icon('check', 16) : idx + 1}</div>
       <div class="grow">
         <div class="ex-name">${escape(ex?.name || 'Упражнение')}</div>
-        <div class="ex-sub">${g.label} · цель ${it.sets.length}×${target}${ex?.time && ex.group === 'core' ? ' сек' : ''}</div>
+        <div class="ex-sub">${g.label} · цель ${it.sets.length}×${target}${ex?.time ? sportMode ? ' мин' : ' ' + rUnit : ''}</div>
       </div>
       <div class="ex-head__right">
         ${done ? (volume > 0 ? `<span class="badge badge--accent">${fmtVolume(volume)}</span>` : `<span class="badge badge--accent">${icon('check', 12)}</span>`) : `<span class="badge">${doneCount}/${it.sets.length}</span>`}
@@ -7919,7 +8213,7 @@ function itemCard(it, idx, count) {
         last
           ? `<div class="ex-prev">${icon('history', 13)} <span>Прошлый раз ${fmtDate(last.date)}: ${sportMode
               ? last.sets.map((x) => `${fmtNum(x.duration || 60)} мин`).join(', ')
-              : last.sets.map((x) => `${fmtNum(x.weight)}×${fmtNum(x.reps)}`).join(', ')}</span></div>`
+              : last.sets.map((x) => formatSet(x, ex)).join(', ')}</span></div>`
           : `<div class="ex-prev">${icon('info', 13)} <span>Новое упражнение — запишите свой первый подход</span></div>`
       }
       <div class="setrow setrow--head">
@@ -7943,6 +8237,8 @@ function itemCard(it, idx, count) {
 
 /* ---------- ввод значений подхода ---------- */
 function bindSetInputs() {
+  if (setInputsBound) return;
+  setInputsBound = true;
   const handler = (e) => {
     const el = e.target;
     if (!el.classList || !el.classList.contains('setin')) return;
@@ -8178,7 +8474,7 @@ async function itemMenu(itemId) {
   if (!it) return;
   const ex = exerciseById(it.exerciseId);
   const sh = sheet({
-    title: escape(ex?.name || 'Упражнение'),
+    title: ex?.name || 'Упражнение',
     body: `<div class="list" style="margin-bottom:4px">
       <button class="list__row" data-action="item-move" data-item="${itemId}" data-dir="-1"><span class="list__icon">${icon('chevronUp', 18)}</span><span class="list__label">Выше</span></button>
       <button class="list__row" data-action="item-move" data-item="${itemId}" data-dir="1"><span class="list__icon">${icon('chevronDown', 18)}</span><span class="list__label">Ниже</span></button>
@@ -8828,7 +9124,7 @@ function renderWorkoutDetail(params) {
               .map(
                 (s, i) => `<span class="wo-set ${s === best ? 'is-best' : ''}">
                 <span class="wo-set__i">${i + 1}</span>
-                <span class="num">${num(s.weight)} × ${num(s.reps)}</span>
+                <span class="num">${formatSet(s, ex)}</span>
               </span>`
               )
               .join('')}
@@ -8856,6 +9152,7 @@ function renderWorkoutDetail(params) {
     mount() {},
   };
 }
+
 
 /* ===== js\body-map.js ===== */
 /* ============================================================
@@ -9446,6 +9743,7 @@ function mountAnatomy360(root = document) {
 
 
 
+
 const MEASURE_FIELDS = [
   { id: 'weight', label: 'Вес', unit: 'кг', icon: 'scale', step: 0.1 },
   { id: 'neck', label: 'Шея', unit: 'см', icon: 'ruler', step: 0.5 },
@@ -9514,7 +9812,7 @@ function openMeasureSheet() {
     }
     // вес из замеров синхронизируем в профиль
     if (vals.weight) state.settings.weight = vals.weight;
-    save({ immediate: true });
+    if (!save({ immediate: true })) return;
     haptic('heavy');
     sh.close('save');
     toast('Замер сохранён');
@@ -9584,18 +9882,21 @@ function openMeasureEdit(m) {
       else delete m[f.id];
     }
     m.note = sh.el.querySelector('[data-field="note"]').value.trim();
-    save({ immediate: true });
+    if (!save({ immediate: true })) return;
     sh.close('save');
     toast('Обновлено');
     refresh();
   });
   sh.el.querySelector('[data-del]').addEventListener('click', async () => {
-    const ok = await confirmDialog({ title: 'Удалить замер?', text: 'Действие нельзя отменить.', ok: 'Удалить' });
+    const ok = await confirmDialog({ title: 'Удалить замер?', text: 'Последнее удаление можно отменить.', ok: 'Удалить' });
     if (!ok) return;
-    state.measurements = (state.measurements || []).filter((x) => x.id !== m.id);
-    save({ immediate: true });
+    const previous = state.measurements;
+    const index = previous.findIndex(x => x.id === m.id);
+    state.measurements = previous.filter(x => x.id !== m.id);
+    if (!save({ immediate: true })) { state.measurements = previous; return; }
     sh.close('del');
     refresh();
+    offerUndo('Замер удалён', () => { if (!state.measurements.some(x => x.id === m.id)) state.measurements.splice(index, 0, m); });
   });
 }
 
@@ -9640,13 +9941,9 @@ function openPhotoSheet() {
       const data = await compressImage(file, 1100, 0.72);
       const date = sh.el.querySelector('[data-field="date"]').value || isoDate(new Date());
       const photo = { id: uid('ph'), date, type: ptype, data, createdAt: Date.now() };
-      const used = estimateUsage();
-      if (used + data.length > 4_200_000) {
-        toast('Мало места: удалите старые фото', 'danger', 3200);
-        return;
-      }
-      state.photos = [...(state.photos || []), photo];
-      save({ immediate: true });
+      const [metadata] = await storePhotos([photo]);
+      state.photos = [...(state.photos || []), metadata];
+      if (!save({ immediate: true })) return;
       sh.close('save');
       toast('Фото добавлено');
       haptic('heavy');
@@ -9698,7 +9995,7 @@ function viewPhoto(id) {
   if (!p) return;
   const sh = sheet({
     title: `${PHOTO_TYPES[p.type] || 'Фото'} · ${fmtDate(p.date)}`,
-    body: `<img src="${p.data}" alt="Фото прогресса" style="width:100%;border-radius:16px">`,
+    body: `<img src="${photoSource(p)}" alt="Фото прогресса" style="width:100%;border-radius:16px">`,
     foot: `<button class="btn btn--danger" data-del-photo>${icon('trash', 17)} Удалить</button>`,
   });
   sh.el.querySelector('[data-del-photo]').addEventListener('click', async () => {
@@ -9720,7 +10017,7 @@ function viewAllPhotos() {
     body: `<div class="photo-grid">${photos
       .map(
         (p) => `<button class="photo-card" data-photo="${p.id}">
-          <img src="${p.data}" alt="${fmtDate(p.date)}" loading="lazy">
+          <img src="${photoSource(p)}" alt="${fmtDate(p.date)}" loading="lazy">
           <span class="photo-card__date">${fmtDate(p.date)}</span>
           <span class="photo-card__tag">${PHOTO_TYPES[p.type] || 'Фото'}</span>
         </button>`
@@ -9752,6 +10049,8 @@ function viewAllPhotos() {
 
 
 
+
+
 let period = 'month';
 let musclePeriod = 'month';
 const progressPanels = new Set();
@@ -9765,13 +10064,15 @@ const PERIODS = [
   { id: 'week', label: '7 дней', days: 7 },
   { id: 'month', label: '30 дней', days: 30 },
   { id: 'quarter', label: '90 дней', days: 90 },
-  { id: 'all', label: 'Всё', days: 3650 },
+  { id: 'all', label: 'Всё', days: 0 },
 ];
 
 function renderProgress() {
   const total = totalStats();
-  const periodDays = PERIODS.find((p) => p.id === period)?.days || 30;
-  const from = isoDate(addDays(new Date(), -periodDays + 1));
+  const from = period === 'all' ? historyStart() : isoDate(addDays(new Date(), -(PERIODS.find(p => p.id === period)?.days || 30) + 1));
+  const periodDays = Math.max(1, Math.round((new Date(isoDate(new Date())) - new Date(from)) / 86400000) + 1);
+  const stepGoal = stepsTarget();
+  const comparison = period === 'all' ? null : comparePeriods(from);
   const ws = finishedWorkouts().filter((w) => (w.date || isoDate(w.startedAt)) >= from);
   const vol = ws.reduce((a, w) => a + (w.items || []).reduce((b, it) => b + it.sets.reduce((c, s) => c + (num(s.weight) || 0) * (num(s.reps) || 0), 0), 0), 0);
   const sets = ws.reduce((a, w) => a + (w.items || []).reduce((b, it) => b + it.sets.length, 0), 0);
@@ -9794,11 +10095,11 @@ function renderProgress() {
   const isWeek = musclePeriod === 'week';
   const mPeriodDays = isWeek ? 7 : 30;
   const mFrom = isoDate(addDays(new Date(), -mPeriodDays + 1));
-  const mTarget = muscleTarget();
+  const mTarget = muscleTarget(musclePeriod);
   const mShare = Object.fromEntries(
     muscleLoadDetail(mFrom, isoDate(new Date())).map((m) => [m.muscle, m.pct])
   );
-  const mStats = muscleSessionStats(mFrom, isoDate(new Date())).map((s) => {
+  const mStats = muscleSessionStats(mFrom, isoDate(new Date()), { decayDays: isWeek ? 7 : 0 }).map((s) => {
     const share = mShare[s.muscle] || 0;
     return {
       ...s,
@@ -9842,12 +10143,12 @@ function renderProgress() {
             ? `<div class="endu__list">${endurance.byName
                 .slice(0, 5)
                 .map(
-                  (x) => `<div class="mrow"><span class="mrow__name">${escapeHtml(x.name)}</span><span class="mrow__val num">${x.minutes} мин</span></div>`
+                  (x) => `<div class="mrow"><span class="mrow__name">${escapeHtml(x.name)}</span><span class="mrow__val num">${x.actualMinutes} мин → ${x.minutes} мин</span></div>`
                 )
                 .join("")}</div>`
             : ""
         }
-          <div class="hint-box" style="margin-top:10px">Норма — 150 минут в неделю. Растёт от спорта и кардио: 2–3 занятия по 30–60 минут в спокойном темпе или 1–2 интервальные тренировки в неделю.</div>
+          <div class="hint-box" style="margin-top:10px">Цель — ${enduranceTarget()} мин в неделю. В списке: фактическое время → вклад в выносливость с коэффициентом активности. Шаги переводятся в минуты приблизительно.</div>
         </div>
       </details>
 
@@ -9855,19 +10156,19 @@ function renderProgress() {
         <summary>
           <span class="activity-panel__label">Шаги</span>
           <span class="activity-panel__value num">${todayStepsCount.toLocaleString('ru-RU')}</span>
-          <span class="activity-panel__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</span>
+          <span class="activity-panel__pct num">${Math.round((todayStepsCount / stepGoal) * 100)}%</span>
         </summary>
         <div class="activity-panel__body">
-        <div class="tiny" style="margin-bottom:8px">Цель — 8000 шагов в день</div>
+        <div class="tiny" style="margin-bottom:8px">Цель — ${stepGoal.toLocaleString('ru-RU')} шагов в день</div>
         <div class="endu">
           <div class="endu__val">${todayStepsCount.toLocaleString('ru-RU')}<small> сегодня</small></div>
-          <div class="endu__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</div>
+          <div class="endu__pct num">${Math.round((todayStepsCount / stepGoal) * 100)}%</div>
         </div>
-        <div class="endu__bar"><i style="width:${Math.min(100, (todayStepsCount / 8000) * 100)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
+        <div class="endu__bar"><i style="width:${Math.min(100, (todayStepsCount / stepGoal) * 100)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
         <div class="steps-chart">
           ${steps.series
             .map((x) => {
-              const h = Math.max(3, Math.round((x.steps / Math.max(8000, steps.best || 1)) * 44));
+              const h = Math.max(3, Math.round((x.steps / Math.max(stepGoal, steps.best || 1)) * 44));
               const d = new Date(x.date);
               return `<div class="steps-col" title="${x.date}: ${x.steps}">
                 <i style="height:${h}px"></i>
@@ -9903,7 +10204,7 @@ function renderProgress() {
               const shown = s.pct >= 100 ? '100' : s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
               const width = s.pct;
               const color = heatColor(s.pct);
-              const info = `${s.sessionsEff}/${isWeek ? 1 : mTarget}`;
+              const info = `${fmt(s.sessionsEff, 2)}/${mTarget}`;
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
                 <span class="bm-dot" style="background:${color}"></span>
                 <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
@@ -9914,13 +10215,14 @@ function renderProgress() {
             })
             .join("")}
         </div>
-        <div class="hint-box" style="margin-top:10px">${isWeek ? "Норма недели — 1 полноценная тренировка мышцы = 100%. Интенсивность подхода учитывается." : "Норма месяца — 4 тренировки мышцы = 100%. Вес каждой зависит от интенсивности: рабочий вес и повторы относительно вашего максимума."}</div>
+        <div class="hint-box" style="margin-top:10px">Цель ${isWeek ? 'недели' : 'месяца'} — ${mTarget} ${plural(mTarget, 'взвешенная тренировка', 'взвешенные тренировки', 'взвешенных тренировок')} мышцы = 100%. ${isWeek ? 'Одна тренировка даёт до 1. Её вклад уменьшается на 1/7 в день и исчезает через 7 дней.' : 'Вклад зависит от выполненных подходов и интенсивности.'} Это оценка нагрузки; историю тренировок уменьшение не меняет.</div>
         <div class="f360__hint" style="margin-top:6px">Нажмите на мышцу — подробности</div>
       </div>
       ${load.workouts === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
     </div>
 
 
+    ${comparison ? comparisonHtml(comparison) : ''}
     <div class="section-title"><h2>Объём по неделям</h2><span class="muted">кг</span></div>
     <div class="pad">
       <div class="card card--pad">
@@ -10083,14 +10385,14 @@ function renderProgress() {
 function openMuscleSheet(muscle) {
   const isWeek = musclePeriod === "week";
   const days = isWeek ? 7 : 30;
-  const target = isWeek ? 1 : muscleTarget();
+  const target = muscleTarget(musclePeriod);
   const to = isoDate(new Date());
   const from = isoDate(addDays(new Date(), -days + 1));
   const prevTo = isoDate(addDays(new Date(), -days));
   const prevFrom = isoDate(addDays(new Date(), -days * 2 + 1));
 
-  const cur = muscleSessionStats(from, to).find((x) => x.muscle === muscle);
-  const prev = muscleSessionStats(prevFrom, prevTo).find((x) => x.muscle === muscle);
+  const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
+  const prev = muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
   const { pct, rawPct } = muscleProgress(eff, musclePeriod);
   const goalDone = pct >= 10 ? String(Math.round(pct)) : pct.toFixed(1);
@@ -10154,6 +10456,19 @@ function openMuscleSheet(muscle) {
 
 function periodLabel(p) {
   return { week: '7 дней', month: '30 дней', quarter: '90 дней', all: 'всё время' }[p] || '';
+}
+
+function comparisonHtml(data) {
+  const { current, previous } = data;
+  const delta = current.workouts - previous.workouts;
+  return `<div class="pad" style="margin-top:14px"><details class="card activity-panel">
+    <summary><span class="activity-panel__label">Сравнение периодов</span><span class="activity-panel__value num">${delta > 0 ? '+' : ''}${delta} трен.</span></summary>
+    <div class="activity-panel__body"><div class="tiny">Прошлый период: ${fmtDate(data.prevFrom)} — ${fmtDate(data.prevTo)}</div>
+      <div class="mrow"><span>Тренировок</span><span>${previous.workouts} → ${current.workouts}</span></div>
+      <div class="mrow"><span>Дней с тренировками</span><span>${previous.days} → ${current.days}</span></div>
+      <div class="tiny" style="margin-top:12px">Лучший рабочий подход каждого упражнения: прошлый → текущий период. Повторы сравнивайте с учётом веса.</div>
+      ${data.exercises.map(e => `<div class="mrow"><span class="mrow__name">${escapeHtml(e.name)}</span><span class="num">${fmt(e.before.weight)}×${e.before.reps} → ${fmt(e.now.weight)}×${e.now.reps}</span></div>`).join('') || '<div class="muted" style="margin-top:8px">Пока нет одинаковых упражнений в обоих периодах.</div>'}
+    </div></details></div>`;
 }
 
 /* ---------- графики ---------- */
@@ -10258,7 +10573,7 @@ function photoGallery() {
       .slice(0, 6)
       .map(
         (p, i) => `<button class="photo-card" data-action="view-photo" data-id="${p.id}">
-          <img src="${p.data}" alt="Фото прогресса ${fmtDate(p.date)}" loading="lazy">
+          <img src="${photoSource(p)}" alt="Фото прогресса ${fmtDate(p.date)}" loading="lazy">
           <span class="photo-card__date">${fmtDate(p.date)}</span>
           <span class="photo-card__tag">${PHOTO_TYPES[p.type] || 'Фото'}</span>
         </button>`
@@ -10413,6 +10728,8 @@ function seedDemo() {
 
 
 
+
+
 let installOpen = false;
 
 function renderProfile() {
@@ -10461,6 +10778,10 @@ function renderProfile() {
           <span class="grow"><span class="list__label" style="display:block">Отдых по умолчанию</span>
             <span class="list__sub">${s.restSec} секунд между подходами</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
+        </button>
+        <button class="list__row" data-action="progress-goals">
+          <span class="list__icon">${icon('target', 18)}</span>
+          <span class="grow"><span class="list__label" style="display:block">Цели прогресса</span><span class="list__sub">${stepsTarget()} шагов · ${enduranceTarget()} мин в неделю · нагрузка мышц</span></span>${icon('chevronRight', 18, 'list__chev')}
         </button>
         <button class="list__row" data-action="toggle-auto-timer">
           <span class="list__icon">${icon('play', 18)}</span>
@@ -10549,6 +10870,7 @@ function renderProfile() {
             <span class="list__sub">JSON-файл Атлета</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
+        <button class="list__row" data-action="restore-before-import"><span class="list__icon">${icon('history', 18)}</span><span class="grow"><span class="list__label" style="display:block">Копия перед последним импортом</span><span class="list__sub">Вернуть историю, настройки и фото</span></span>${icon('chevronRight', 18, 'list__chev')}</button>
         <button class="list__row" data-action="export-programs">
           <span class="list__icon">${icon('layers', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Экспорт программ</span>
@@ -10604,12 +10926,12 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 1.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.7.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
       <div class="tiny" style="text-align:center;margin-top:14px;line-height:1.5">
-        Данные хранятся только на вашем устройстве.<br>Никаких подписок и рекламы.
+        История и фото хранятся на устройстве.<br>Шаги передаются через ваш приёмник.<br>Никаких подписок и рекламы.
       </div>
     </div>`;
 
@@ -10759,7 +11081,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v1.0',
+    sub: 'Дневник тренировок v2.7.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -10803,6 +11125,7 @@ function doImportPrograms() {
         toast("В файле нет программ", "danger");
         return;
       }
+      inspectProgramList(list);
       const have = new Set((state.programs || []).map((p) => p.id));
       const fresh = list.filter((p) => p && p.id && p.name && !have.has(p.id));
       state.programs = [...(state.programs || []), ...fresh];
@@ -10818,7 +11141,8 @@ function doImportPrograms() {
 }
 
 /* ---------- операции с данными ---------- */
-function doExport() {
+async function doExport() {
+  await loadPhotos().catch(() => {});
   const json = exportJSON();
   const name = `atlet-backup-${isoDate(new Date())}.json`;
   download(name, json);
@@ -10834,6 +11158,10 @@ function doImport() {
     if (!file) return;
     try {
       const text = await file.text();
+      const data = inspectBackup(text);
+      const ok = await confirmDialog({ title: 'Восстановить эту копию?', text: `В файле: ${data.workouts.length} тренировок, ${data.programs.length} программ, ${data.measurements.length} замеров и ${data.photos.length} фото. Текущие данные будут заменены. Перед заменой сохраним отдельную копию — её можно вернуть в профиле.`, ok: 'Восстановить', danger: false });
+      if (!ok) return;
+      await loadPhotos().catch(() => {});
       await importJSON(text);
       applySettings(state.settings);
       toast('Данные восстановлены');
@@ -10846,6 +11174,41 @@ function doImport() {
   input.click();
 }
 
+async function restoreBeforeImport() {
+  try {
+    const text = await readImportBackup();
+    if (!text) { toast('Копия появится после первого импорта'); return; }
+    const data = inspectBackup(text);
+    const ok = await confirmDialog({ title: 'Вернуть данные до импорта?', text: `Будет восстановлено тренировок: ${data.workouts.length}, замеров: ${data.measurements.length}, фото: ${data.photos.length}. Текущее состояние также сохраним.`, ok: 'Вернуть', danger: false });
+    if (!ok) return;
+    await importJSON(text);
+    applyTheme();
+    refresh();
+    toast('Предыдущие данные восстановлены');
+  } catch (error) { toast(error.message || 'Не удалось восстановить копию', 'danger', 5000); }
+}
+
+function progressGoalsSheet() {
+  const fields = [
+    ['stepsGoal', 'Шагов в день', stepsTarget(), 100, 100000, 100],
+    ['enduranceGoal', 'Минут выносливости в неделю', enduranceTarget(), 10, 3000, 10],
+    ['muscleWeeklyGoal', 'Взвешенных тренировок мышцы за неделю', muscleTarget('week'), 0.25, 50, 0.25],
+    ['muscleMonthlyGoal', 'Взвешенных тренировок мышцы за 30 дней', muscleTarget('month'), 0.25, 50, 0.25],
+  ];
+  const sh = sheet({ title: 'Цели прогресса', body: fields.map(([id, label, value, min, max, step]) => `<label class="field" style="display:block;margin-bottom:14px"><span class="field__label">${label}</span><input class="input" type="number" inputmode="decimal" data-goal="${id}" value="${value}" min="${min}" max="${max}" step="${step}"></label>`).join('') + '<div class="tiny">Цели задают шкалу процентов. В недельном прогрессе вклад тренировки ежедневно уменьшается на 1/7.</div>', foot: '<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-save-goals>Сохранить</button>' });
+  sh.el.querySelector('[data-save-goals]').addEventListener('click', () => {
+    const patch = {};
+    for (const [id, label, , min, max] of fields) {
+      const value = num(sh.el.querySelector(`[data-goal="${id}"]`).value, NaN);
+      if (!Number.isFinite(value) || value < min || value > max) { toast(`${label}: от ${min} до ${max}`, 'danger'); return; }
+      patch[id] = value;
+    }
+    setSettings(patch);
+    if (!save({ immediate: true })) return;
+    sh.close('save'); refresh(); toast('Цели сохранены');
+  });
+}
+
 async function doReset() {
   const ok = await confirmDialog({
     title: 'Удалить все данные?',
@@ -10853,7 +11216,7 @@ async function doReset() {
     ok: 'Удалить всё',
   });
   if (!ok) return;
-  resetAll();
+  await resetAll();
   applySettings(state.settings);
   toast('Данные удалены');
   refresh();
@@ -10892,6 +11255,7 @@ function applyTheme() {
 /* ============================================================
    Библиотека упражнений + карточка упражнения
    ============================================================ */
+
 
 
 
@@ -11032,7 +11396,7 @@ function renderExerciseDetail(params) {
       </div>
 
       ${
-        recs.sessions
+        recs.sessions && !ex.time && !ex.sport
           ? `<div class="metrics" style="margin-top:14px">
               <div class="metric"><div class="metric__v">${fmtNum$3(recs.maxWeight)}<small>кг</small></div><div class="metric__l">Макс. вес</div></div>
               <div class="metric"><div class="metric__v">${fmtNum$3(recs.best1rm)}<small>кг</small></div><div class="metric__l">1ПМ (расчёт)</div></div>
@@ -11078,9 +11442,9 @@ function renderExerciseDetail(params) {
                 (h) => `<div class="hist-row">
                   <div class="hist-row__date">${fmtDate(h.date)}</div>
                   <div class="grow">
-                    <div class="hist-sets">${h.sets.map((s) => `<span class="set-pill">${fmtNum$3(s.weight)}×${fmtNum$3(s.reps)}</span>`).join('')}</div>
+                    <div class="hist-sets">${h.sets.map((s) => `<span class="set-pill">${formatSet(s, ex)}</span>`).join('')}</div>
                   </div>
-                  <div class="hist-row__vol num">${Math.round(h.volume)}</div>
+                  <div class="hist-row__vol num">${ex.time || ex.sport ? fmtNum$3(h.sets.reduce((n, s) => n + setMinutes(s, ex), 0)) + ' мин' : Math.round(h.volume)}</div>
                 </div>`
               )
               .join('')}
@@ -11953,7 +12317,7 @@ function askDurationAndStart(sport) {
       .map(([g, v]) => `${groupLabel(g)} ${Math.round(v * 100)}%`)
       .join(', ')}</span></div>`;
   const sh = sheet({
-    title: escapeHtml(sport.name),
+    title: sport.name,
     sub: 'Сколько длилась активность?',
     body,
     foot: `<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-start>${icon('play', 17)} Записать</button>`,
@@ -12080,6 +12444,8 @@ function addSportToSession(sport) {
 
 
 
+
+
 /* ---------- хранилище навигации ---------- */
 const history = [];
 
@@ -12124,7 +12490,19 @@ subscribe((type) => {
     applySettings(state.settings);
     applyTheme();
   }
+  if (type === 'storage:error' || type === 'storage:saved') renderStorageStatus();
+  if (type === 'storage:backup-error') toast(storageStatus.backupWarning, 'danger', 6000);
+  if (type === 'undo:available') toast('Запись удалена', 'info', 12000, { label: 'Отменить', onClick: () => { if (undoLast()) { refresh(); toast('Восстановлено'); } } });
 });
+
+function renderStorageStatus() {
+  let banner = document.getElementById('storage-warning');
+  if (!storageStatus.error) { banner?.remove(); return; }
+  if (!banner) {
+    banner = document.createElement('div'); banner.id = 'storage-warning'; banner.className = 'storage-warning'; banner.setAttribute('role', 'alert'); document.body.append(banner);
+  }
+  banner.innerHTML = `${escapeHtml(storageStatus.error)} <button class="link" data-action="export-data">Экспорт</button> <button class="link" data-action="retry-save">Повторить</button>`;
+}
 
 /* ---------- рендер ---------- */
 registerView('today', renderToday);
@@ -12204,6 +12582,10 @@ autoSyncSteps({ force: true });
 /* навигация */
 action('go', (el) => navigate(el.dataset.view, {}));
 action('go-back', () => back());
+action('progress-goals', () => progressGoalsSheet());
+action('restore-before-import', () => restoreBeforeImport());
+action('retry-save', () => { if (save({ immediate: true })) toast('Данные сохранены'); });
+action('undo-last', () => { if (undoLast()) refresh(); });
 action('open-session', () => {
   if (activeSession()) navigate('session');
   else toast('Активной тренировки нет', 'info');
@@ -12444,7 +12826,7 @@ action('session-date', () => {
     </div>
     <div class="field" style="margin-top:10px">
       <div class="field__label">Название</div>
-      <input class="input" data-field="n" value="${(w.name || '').replace(/"/g, '&quot;')}" maxlength="40">
+      <input class="input" data-field="n" value="${escapeHtml(w.name || '')}" maxlength="40">
     </div>
     <div class="btn-row" style="margin-top:16px">
       <button class="btn btn--soft" data-close>Отмена</button>
@@ -12465,6 +12847,7 @@ action('session-date', () => {
     }
     if (mins > 0) {
       w.durationMin = mins;
+      alignSportDuration(w, mins);
       if (w.startedAt) w.finishedAt = w.startedAt + mins * 60000;
     }
     if (n) w.name = n;
@@ -12495,22 +12878,20 @@ action('workout-menu', (el) => {
       <span class="grow"><span class="list__label" style="display:block;color:#ff6b6b">Удалить</span></span>
     </button>
   </div>`;
-  const sh = sheet({ title: escapeHtml(w.name || 'Тренировка'), sub: fmtDateFull(w.date), body });
+  const sh = sheet({ title: w.name || 'Тренировка', sub: fmtDateFull(w.date), body });
   sh.el.querySelector('[data-wm="when"]').addEventListener('click', () => {
     sh.close();
     openWorkoutWhenSheet(w, () => refresh());
   });
   sh.el.querySelector('[data-wm="repeat"]').addEventListener('click', () => {
     sh.close();
-    repeatWorkout(w.id);
+    repeatWorkout(w);
   });
   sh.el.querySelector('[data-wm="delete"]').addEventListener('click', async () => {
     sh.close();
-    const ok = await confirmDialog({ title: 'Удалить тренировку?', text: 'Действие нельзя отменить.', danger: true, okText: 'Удалить' });
+    const ok = await confirmDialog({ title: 'Удалить тренировку?', text: 'Последнее удаление можно отменить.', danger: true, ok: 'Удалить' });
     if (!ok) return;
-    state.workouts = state.workouts.filter((x) => x.id !== id);
-    save({ immediate: true });
-    toast('Тренировка удалена');
+    deleteWorkoutWithUndo(id);
     navigate('journal');
   });
 });
@@ -12552,7 +12933,7 @@ function openWorkoutWhenSheet(w, onSaved) {
         if (mins > 0) w.finishedAt = stamp + mins * 60000;
       }
     }
-    if (mins > 0) w.durationMin = mins;
+    if (mins > 0) { w.durationMin = mins; alignSportDuration(w, mins); }
     save({ immediate: true });
     sh.close('save');
     toast('Сохранено');
@@ -12823,12 +13204,20 @@ action('repeat-workout', async (el) => {
 action('delete-workout', async (el) => {
   const ok = await confirmDialog({ title: 'Удалить тренировку?', text: 'Запись исчезнет из истории и аналитики.', ok: 'Удалить' });
   if (!ok) return;
-  state.workouts = (state.workouts || []).filter((x) => x.id !== el.dataset.id);
-  save({ immediate: true });
+  deleteWorkoutWithUndo(el.dataset.id);
   history.length = 0;
   navigate('journal');
-  toast('Удалено');
 });
+
+function deleteWorkoutWithUndo(id) {
+  const previous = state.workouts;
+  const index = previous.findIndex(w => w.id === id);
+  if (index < 0) return;
+  const removed = previous[index];
+  state.workouts = previous.filter(w => w.id !== id);
+  if (!save({ immediate: true })) { state.workouts = previous; return; }
+  offerUndo('Тренировка удалена', () => { if (!state.workouts.some(w => w.id === id)) state.workouts.splice(index, 0, removed); });
+}
 
 /* ---------- helpers ---------- */
 function shareText(w) {
@@ -12836,7 +13225,7 @@ function shareText(w) {
   const rows = [];
   for (const it of w.items || []) {
     const best = (it.sets || []).reduce((b, s) => (num(s.weight) > num(b?.weight) ? s : b), null);
-    rows.push(`• ${exerciseName(it.exerciseId)}: ${(it.sets || []).map((s) => `${num(s.weight)}×${num(s.reps)}`).join(', ')}`);
+    rows.push(`• ${exerciseName(it.exerciseId)}: ${(it.sets || []).map((s) => formatSet(s, exerciseById(it.exerciseId))).join(', ')}`);
   }
   return lines.concat(rows).join('\n');
 }
@@ -12854,6 +13243,22 @@ function programText(p) {
    Старт
    ============================================================ */
 paint();
+renderStorageStatus();
+if (storageStatus.recovered) toast('Основная запись повреждена. Восстановлена резервная копия.', 'info', 6000);
+loadPhotos().then(async () => {
+  if (state.photos.some(p => p.data)) {
+    const originalPhotos = state.photos;
+    const metadata = await storePhotos(originalPhotos);
+    if (state.photos === originalPhotos) {
+      state.photos = metadata;
+      compactPhotoBackup();
+      save({ immediate: true });
+    }
+  }
+  if (ui.view === 'progress' || ui.view === 'profile') refresh();
+}).catch(() => {
+  if (state.photos.length) toast('Не удалось открыть отдельное хранилище фото. Встроенные фото сохранены; сделайте экспорт.', 'danger', 6500);
+});
 
 restTimer.restore();
 
@@ -12875,6 +13280,7 @@ window.addEventListener('popstate', () => {
 
 // защита от случайного закрытия во время тренировки
 window.addEventListener('beforeunload', (e) => {
+  save({ immediate: true });
   if (activeSession()) {
     e.preventDefault();
     e.returnValue = '';
@@ -12883,7 +13289,9 @@ window.addEventListener('beforeunload', (e) => {
 
 // обновление «сегодня» после возврата
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) save({ immediate: true });
   if (!document.hidden) {
+    if (lastCalendarDay !== isoDate(new Date())) { lastCalendarDay = isoDate(new Date()); if (['today', 'progress'].includes(ui.view)) paint(); }
     if (activeSession() && ui.view === 'session') paint();
     autoSyncSteps({ force: true });
   }
@@ -12892,8 +13300,13 @@ window.addEventListener('online', () => autoSyncSteps({ force: true }));
 
 // Получаем новые отправки с iPhone, пока приложение открыто.
 setInterval(() => {
-  if (!document.hidden) autoSyncSteps();
+  if (!document.hidden) {
+    if (lastCalendarDay !== isoDate(new Date())) { lastCalendarDay = isoDate(new Date()); if (['today', 'progress'].includes(ui.view)) refresh(); }
+    autoSyncSteps();
+  }
 }, 60 * 1000);
+let lastCalendarDay = isoDate(new Date());
+window.addEventListener('pagehide', () => save({ immediate: true }));
 
 
 </script>

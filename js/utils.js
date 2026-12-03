@@ -184,6 +184,7 @@ export function debounce(fn, ms = 250) {
     clearTimeout(t);
     fn(...args);
   };
+  wrapped.cancel = () => clearTimeout(t);
   return wrapped;
 }
 

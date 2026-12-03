@@ -1,7 +1,9 @@
 /* ============================================================
    Атлет — точка входа
    ============================================================ */
-import { state, load, save, setSettings, subscribe } from './store.js';
+import { state, load, save, setSettings, subscribe, storageStatus, offerUndo, undoLast, compactPhotoBackup } from './store.js';
+import { loadPhotos, storePhotos } from './photos.js';
+import { alignSportDuration, formatSet } from './activity.js';
 import { icon } from './icons.js';
 import { uid, isoDate, num, haptic, escapeHtml, fmtDate, fmtDateFull, download } from './utils.js';
 import {
@@ -30,6 +32,7 @@ import renderProgress from './views/progress.js';
 import renderProfile, {
   editProfileSheet, weeklyGoalSheet, restDefaultSheet, installHelpSheet, aboutSheet,
   doExport, doImport, doReset, doExportPrograms, doImportPrograms, themeSheet, applyTheme,
+  progressGoalsSheet, restoreBeforeImport,
 } from './views/profile.js';
 import renderExercises, { renderExerciseDetail } from './views/exercises.js';
 import { openExercisePicker, createCustomExercise } from './views/picker.js';
@@ -85,7 +88,19 @@ subscribe((type) => {
     applySettings(state.settings);
     applyTheme();
   }
+  if (type === 'storage:error' || type === 'storage:saved') renderStorageStatus();
+  if (type === 'storage:backup-error') toast(storageStatus.backupWarning, 'danger', 6000);
+  if (type === 'undo:available') toast('Запись удалена', 'info', 12000, { label: 'Отменить', onClick: () => { if (undoLast()) { refresh(); toast('Восстановлено'); } } });
 });
+
+function renderStorageStatus() {
+  let banner = document.getElementById('storage-warning');
+  if (!storageStatus.error) { banner?.remove(); return; }
+  if (!banner) {
+    banner = document.createElement('div'); banner.id = 'storage-warning'; banner.className = 'storage-warning'; banner.setAttribute('role', 'alert'); document.body.append(banner);
+  }
+  banner.innerHTML = `${escapeHtml(storageStatus.error)} <button class="link" data-action="export-data">Экспорт</button> <button class="link" data-action="retry-save">Повторить</button>`;
+}
 
 /* ---------- рендер ---------- */
 registerView('today', renderToday);
@@ -165,6 +180,10 @@ autoSyncSteps({ force: true });
 /* навигация */
 action('go', (el) => navigate(el.dataset.view, {}));
 action('go-back', () => back());
+action('progress-goals', () => progressGoalsSheet());
+action('restore-before-import', () => restoreBeforeImport());
+action('retry-save', () => { if (save({ immediate: true })) toast('Данные сохранены'); });
+action('undo-last', () => { if (undoLast()) refresh(); });
 action('open-session', () => {
   if (activeSession()) navigate('session');
   else toast('Активной тренировки нет', 'info');
@@ -405,7 +424,7 @@ action('session-date', () => {
     </div>
     <div class="field" style="margin-top:10px">
       <div class="field__label">Название</div>
-      <input class="input" data-field="n" value="${(w.name || '').replace(/"/g, '&quot;')}" maxlength="40">
+      <input class="input" data-field="n" value="${escapeHtml(w.name || '')}" maxlength="40">
     </div>
     <div class="btn-row" style="margin-top:16px">
       <button class="btn btn--soft" data-close>Отмена</button>
@@ -426,6 +445,7 @@ action('session-date', () => {
     }
     if (mins > 0) {
       w.durationMin = mins;
+      alignSportDuration(w, mins);
       if (w.startedAt) w.finishedAt = w.startedAt + mins * 60000;
     }
     if (n) w.name = n;
@@ -456,22 +476,20 @@ action('workout-menu', (el) => {
       <span class="grow"><span class="list__label" style="display:block;color:#ff6b6b">Удалить</span></span>
     </button>
   </div>`;
-  const sh = sheet({ title: escapeHtml(w.name || 'Тренировка'), sub: fmtDateFull(w.date), body });
+  const sh = sheet({ title: w.name || 'Тренировка', sub: fmtDateFull(w.date), body });
   sh.el.querySelector('[data-wm="when"]').addEventListener('click', () => {
     sh.close();
     openWorkoutWhenSheet(w, () => refresh());
   });
   sh.el.querySelector('[data-wm="repeat"]').addEventListener('click', () => {
     sh.close();
-    repeatWorkout(w.id);
+    repeatWorkout(w);
   });
   sh.el.querySelector('[data-wm="delete"]').addEventListener('click', async () => {
     sh.close();
-    const ok = await confirmDialog({ title: 'Удалить тренировку?', text: 'Действие нельзя отменить.', danger: true, okText: 'Удалить' });
+    const ok = await confirmDialog({ title: 'Удалить тренировку?', text: 'Последнее удаление можно отменить.', danger: true, ok: 'Удалить' });
     if (!ok) return;
-    state.workouts = state.workouts.filter((x) => x.id !== id);
-    save({ immediate: true });
-    toast('Тренировка удалена');
+    deleteWorkoutWithUndo(id);
     navigate('journal');
   });
 });
@@ -513,7 +531,7 @@ export function openWorkoutWhenSheet(w, onSaved) {
         if (mins > 0) w.finishedAt = stamp + mins * 60000;
       }
     }
-    if (mins > 0) w.durationMin = mins;
+    if (mins > 0) { w.durationMin = mins; alignSportDuration(w, mins); }
     save({ immediate: true });
     sh.close('save');
     toast('Сохранено');
@@ -784,12 +802,20 @@ action('repeat-workout', async (el) => {
 action('delete-workout', async (el) => {
   const ok = await confirmDialog({ title: 'Удалить тренировку?', text: 'Запись исчезнет из истории и аналитики.', ok: 'Удалить' });
   if (!ok) return;
-  state.workouts = (state.workouts || []).filter((x) => x.id !== el.dataset.id);
-  save({ immediate: true });
+  deleteWorkoutWithUndo(el.dataset.id);
   history.length = 0;
   navigate('journal');
-  toast('Удалено');
 });
+
+function deleteWorkoutWithUndo(id) {
+  const previous = state.workouts;
+  const index = previous.findIndex(w => w.id === id);
+  if (index < 0) return;
+  const removed = previous[index];
+  state.workouts = previous.filter(w => w.id !== id);
+  if (!save({ immediate: true })) { state.workouts = previous; return; }
+  offerUndo('Тренировка удалена', () => { if (!state.workouts.some(w => w.id === id)) state.workouts.splice(index, 0, removed); });
+}
 
 /* ---------- helpers ---------- */
 function shareText(w) {
@@ -797,7 +823,7 @@ function shareText(w) {
   const rows = [];
   for (const it of w.items || []) {
     const best = (it.sets || []).reduce((b, s) => (num(s.weight) > num(b?.weight) ? s : b), null);
-    rows.push(`• ${exerciseName(it.exerciseId)}: ${(it.sets || []).map((s) => `${num(s.weight)}×${num(s.reps)}`).join(', ')}`);
+    rows.push(`• ${exerciseName(it.exerciseId)}: ${(it.sets || []).map((s) => formatSet(s, exerciseById(it.exerciseId))).join(', ')}`);
   }
   return lines.concat(rows).join('\n');
 }
@@ -815,6 +841,22 @@ function programText(p) {
    Старт
    ============================================================ */
 paint();
+renderStorageStatus();
+if (storageStatus.recovered) toast('Основная запись повреждена. Восстановлена резервная копия.', 'info', 6000);
+loadPhotos().then(async () => {
+  if (state.photos.some(p => p.data)) {
+    const originalPhotos = state.photos;
+    const metadata = await storePhotos(originalPhotos);
+    if (state.photos === originalPhotos) {
+      state.photos = metadata;
+      compactPhotoBackup();
+      save({ immediate: true });
+    }
+  }
+  if (ui.view === 'progress' || ui.view === 'profile') refresh();
+}).catch(() => {
+  if (state.photos.length) toast('Не удалось открыть отдельное хранилище фото. Встроенные фото сохранены; сделайте экспорт.', 'danger', 6500);
+});
 
 restTimer.restore();
 
@@ -841,6 +883,7 @@ window.addEventListener('popstate', () => {
 
 // защита от случайного закрытия во время тренировки
 window.addEventListener('beforeunload', (e) => {
+  save({ immediate: true });
   if (activeSession()) {
     e.preventDefault();
     e.returnValue = '';
@@ -849,7 +892,9 @@ window.addEventListener('beforeunload', (e) => {
 
 // обновление «сегодня» после возврата
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) save({ immediate: true });
   if (!document.hidden) {
+    if (lastCalendarDay !== isoDate(new Date())) { lastCalendarDay = isoDate(new Date()); if (['today', 'progress'].includes(ui.view)) paint(); }
     if (activeSession() && ui.view === 'session') paint();
     autoSyncSteps({ force: true });
   }
@@ -858,5 +903,10 @@ window.addEventListener('online', () => autoSyncSteps({ force: true }));
 
 // Получаем новые отправки с iPhone, пока приложение открыто.
 setInterval(() => {
-  if (!document.hidden) autoSyncSteps();
+  if (!document.hidden) {
+    if (lastCalendarDay !== isoDate(new Date())) { lastCalendarDay = isoDate(new Date()); if (['today', 'progress'].includes(ui.view)) refresh(); }
+    autoSyncSteps();
+  }
 }, 60 * 1000);
+let lastCalendarDay = isoDate(new Date());
+window.addEventListener('pagehide', () => save({ immediate: true }));

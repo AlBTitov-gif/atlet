@@ -2,6 +2,7 @@
    Библиотека упражнений + карточка упражнения
    ============================================================ */
 import { state } from '../store.js';
+import { formatSet, setMinutes } from '../activity.js';
 import { icon } from '../icons.js';
 import { escapeHtml, fmtDate, fmtDuration, haptic } from '../utils.js';
 import {
@@ -143,7 +144,7 @@ export function renderExerciseDetail(params) {
       </div>
 
       ${
-        recs.sessions
+        recs.sessions && !ex.time && !ex.sport
           ? `<div class="metrics" style="margin-top:14px">
               <div class="metric"><div class="metric__v">${fmtNum(recs.maxWeight)}<small>кг</small></div><div class="metric__l">Макс. вес</div></div>
               <div class="metric"><div class="metric__v">${fmtNum(recs.best1rm)}<small>кг</small></div><div class="metric__l">1ПМ (расчёт)</div></div>
@@ -189,9 +190,9 @@ export function renderExerciseDetail(params) {
                 (h) => `<div class="hist-row">
                   <div class="hist-row__date">${fmtDate(h.date)}</div>
                   <div class="grow">
-                    <div class="hist-sets">${h.sets.map((s) => `<span class="set-pill">${fmtNum(s.weight)}×${fmtNum(s.reps)}</span>`).join('')}</div>
+                    <div class="hist-sets">${h.sets.map((s) => `<span class="set-pill">${formatSet(s, ex)}</span>`).join('')}</div>
                   </div>
-                  <div class="hist-row__vol num">${Math.round(h.volume)}</div>
+                  <div class="hist-row__vol num">${ex.time || ex.sport ? fmtNum(h.sets.reduce((n, s) => n + setMinutes(s, ex), 0)) + ' мин' : Math.round(h.volume)}</div>
                 </div>`
               )
               .join('')}

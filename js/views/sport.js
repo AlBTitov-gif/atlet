@@ -69,7 +69,7 @@ export function askDurationAndStart(sport) {
       .map(([g, v]) => `${groupLabel(g)} ${Math.round(v * 100)}%`)
       .join(', ')}</span></div>`;
   const sh = sheet({
-    title: escapeHtml(sport.name),
+    title: sport.name,
     sub: 'Сколько длилась активность?',
     body,
     foot: `<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-start>${icon('play', 17)} Записать</button>`,

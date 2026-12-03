@@ -1,7 +1,8 @@
 /* ============================================================
    Активная тренировка: старт, подходы, отдых, завершение
    ============================================================ */
-import { state, save } from './store.js';
+import { state, save, offerUndo } from './store.js';
+import { durationUnit, alignSportDuration } from './activity.js';
 import { uid, isoDate, num, e1rm, haptic } from './utils.js';
 import { exerciseById, exerciseGroup, workoutVolume, workoutSets } from './analytics.js';
 import { restTimer, settings, applySettings } from './timer.js';
@@ -24,9 +25,9 @@ function newSet(weight = 0, reps = 10) {
 function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '') {
   const ex = exerciseById(exerciseId);
   const r = parseReps(reps);
-  const isTime = !!ex?.time && ex.group === 'core';
+  const isTime = !!ex?.time;
   const setList = Array.from({ length: Math.max(1, sets) }, () =>
-    isTime ? { id: uid('s'), weight: 0, reps: r.lo, done: false, duration: r.lo } : newSet(0, r.lo)
+    isTime ? { id: uid('s'), weight: 0, reps: 0, done: false, duration: r.lo, durationUnit: durationUnit(ex) } : newSet(0, r.lo)
   );
   return {
     id: uid('it'),
@@ -62,21 +63,7 @@ export function startSession({ name, programId = null, dayIndex = null, programD
 }
 
 export function dayToItems(day) {
-  return (day?.items || []).map((it) => ({
-    id: uid('it'),
-    exerciseId: it.exerciseId,
-    note: it.note || '',
-    rest: it.rest ?? null,
-    targetSets: it.sets || 3,
-    targetReps: String(it.reps || '8-12'),
-    sets: Array.from({ length: Math.max(1, it.sets || 3) }, () => {
-      const ex = exerciseById(it.exerciseId);
-      const r = parseReps(it.reps || '8-12');
-      return ex?.time && ex.group === 'core'
-        ? { id: uid('s'), weight: 0, reps: r.lo, done: false, duration: r.lo }
-        : { id: uid('s'), weight: 0, reps: r.lo, done: false };
-    }),
-  }));
+  return (day?.items || []).map(it => makeItem(it.exerciseId, it.sets || 3, it.reps || '8-12', it.rest, it.note));
 }
 
 export function startFromProgramDay(program, day, extra = {}) {
@@ -111,8 +98,8 @@ export function addExercise(exerciseId, opts = {}) {
   if (!ex) return null;
   const item = makeItem(
     exerciseId,
-    opts.sets || 3,
-    opts.reps || (ex.group === 'core' ? '30-45' : ex.group === 'cardio' ? '20' : '8-12'),
+    opts.sets || (ex.group === 'cardio' || ex.sport ? 1 : 3),
+    opts.reps || (ex.time ? durationUnit(ex) === 'sec' ? '30-45' : '20' : '8-12'),
     opts.rest,
     opts.note
   );
@@ -169,6 +156,7 @@ export function addSet(itemId, copyFrom = null) {
     weight: last ? num(last.weight) : 0,
     reps: last ? num(last.reps) : 10,
     duration: last?.duration || 0,
+    durationUnit: last?.durationUnit || durationUnit(exerciseById(it.exerciseId)),
     distance: last?.distance || 0,
     done: false,
   });
@@ -180,8 +168,17 @@ export function removeSet(itemId, setId) {
   if (!s) return;
   const it = s.workout.items.find((x) => x.id === itemId);
   if (!it || it.sets.length <= 1) return;
+  const index = it.sets.findIndex(x => x.id === setId);
+  const removed = it.sets[index];
+  if (!removed) return;
   it.sets = it.sets.filter((x) => x.id !== setId);
   save();
+  const workoutId = s.workout.id;
+  offerUndo('Подход удалён', () => {
+    const item = activeSession()?.workout.id === workoutId && activeSession().workout.items.find(x => x.id === itemId);
+    if (!item) throw new Error('Тренировка уже завершена или упражнение удалено');
+    if (!item.sets.some(x => x.id === removed.id)) item.sets.splice(index, 0, removed);
+  });
 }
 
 export function updateSet(itemId, setId, patch) {
@@ -190,6 +187,8 @@ export function updateSet(itemId, setId, patch) {
   const it = s.workout.items.find((x) => x.id === itemId);
   const set = it?.sets.find((x) => x.id === setId);
   if (!set) return;
+  for (const key of ['weight', 'reps', 'duration', 'distance']) if (key in patch) patch[key] = Math.max(0, num(patch[key]));
+  if ('duration' in patch) patch.durationUnit = durationUnit(exerciseById(it.exerciseId));
   Object.assign(set, patch);
   save();
 }
@@ -204,6 +203,8 @@ export function completeSet(itemId, setId, { startRest = true } = {}) {
   if (!it) return null;
   const set = it.sets.find((x) => x.id === setId);
   if (!set) return null;
+  const ex = exerciseById(it.exerciseId);
+  if (ex?.time ? !(num(set.duration) > 0) : !(num(set.reps) > 0)) throw new Error(ex?.time ? 'Укажите длительность подхода' : 'Укажите число повторений');
 
   const isPr = checkPr(it.exerciseId, set);
   set.done = true;
@@ -278,6 +279,7 @@ export function finishSession() {
   const w = s.workout;
   const now = Date.now();
   const manualMin = num(w.durationMin);
+  if (manualMin > 0) alignSportDuration(w, manualMin);
   // если дата/время заданы вручную — считаем от них, иначе от «сейчас»
   if (w.startedAt && w.date && w.date !== isoDate(new Date())) {
     w.finishedAt = manualMin > 0 ? w.startedAt + manualMin * 60000 : w.startedAt + 60 * 60000;
@@ -290,6 +292,7 @@ export function finishSession() {
   w.items = w.items.filter((it) => it.sets.some((set) => set.done));
   for (const it of w.items) it.sets = it.sets.filter((set) => set.done);
   const hasAny = w.items.length > 0;
+  const previousWorkouts = state.workouts;
   if (hasAny) {
     state.workouts = [w, ...(state.workouts || []).filter((x) => x.id !== w.id)];
     if (w.programId) {
@@ -298,7 +301,11 @@ export function finishSession() {
     }
   }
   state.session = null;
-  save({ immediate: true });
+  if (!save({ immediate: true })) {
+    state.session = s;
+    state.workouts = previousWorkouts;
+    throw new Error('Тренировка не сохранена. Сделайте экспорт и повторите сохранение.');
+  }
   restTimer.skip();
   return hasAny ? w : null;
 }
@@ -322,6 +329,9 @@ export function repeatWorkout(workout, { sameDate = false } = {}) {
       id: uid('s'),
       weight: num(st.weight),
       reps: num(st.reps),
+      duration: num(st.duration),
+      durationUnit: st.durationUnit || durationUnit(exerciseById(it.exerciseId)),
+      distance: num(st.distance),
       done: false,
     })),
   }));
@@ -342,7 +352,7 @@ export function fillFromLast(itemId) {
   if (!it) return;
   // ищем последнюю тренировку с этим упражнением
   let sets = null;
-  for (const w of state.workouts || []) {
+  for (const w of [...(state.workouts || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.startedAt - a.startedAt)) {
     const found = (w.items || []).find((i) => i.exerciseId === it.exerciseId);
     if (found && found.sets?.length) {
       sets = found.sets;
@@ -354,6 +364,9 @@ export function fillFromLast(itemId) {
     id: uid('s'),
     weight: num(st.weight),
     reps: num(st.reps),
+    duration: num(st.duration),
+    durationUnit: st.durationUnit || durationUnit(exerciseById(it.exerciseId)),
+    distance: num(st.distance),
     done: false,
   }));
   it.targetSets = sets.length;

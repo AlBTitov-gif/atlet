@@ -336,7 +336,7 @@ const BASE = RAW.map(([id, name, group, eq, level, compound, cues, alts = [], ex
   compound,
   cues,
   alts: alts.filter(Boolean),
-  time: !!(extra.time || group === 'core' || eq === 'cardio'),
+  time: !!(extra.time || eq === 'cardio'),
   dist: !!extra.dist,
   custom: false,
 }));

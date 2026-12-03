@@ -7,6 +7,7 @@ import { MUSCLES, exerciseMuscles } from './muscles.js';
 import { stepsMinutes, STEPS_PER_MINUTE } from './steps.js';
 import { num, sum, e1rm, isoDate, startOfWeek, addDays, parseDate, daysBetween, groupBy } from './utils.js';
 import { state } from './store.js';
+import { setMinutes, activityMinutes } from './activity.js';
 
 function sportAsExercise(s) {
   return {
@@ -180,7 +181,7 @@ export function personalRecords(exerciseId) {
   let maxVolume = 0;
   let best1rm = 0;
   for (const entry of h) {
-    if (entry.best.weight > maxWeight) maxWeight = entry.best.weight;
+    maxWeight = Math.max(maxWeight, ...entry.sets.map(s => num(s.weight)));
     const reps = Math.max(...entry.sets.map((s) => num(s.reps)));
     if (reps > maxReps) maxReps = reps;
     const e = Math.max(...entry.sets.map((s) => e1rm(num(s.weight), num(s.reps))));
@@ -192,12 +193,9 @@ export function personalRecords(exerciseId) {
 
 /** Личные рекорды всей базы — топ упражнений по 1ПМ */
 export function topRecords(limit = 12) {
-  const seen = new Set();
   const recs = [];
   for (const w of finishedWorkouts()) {
     for (const it of w.items || []) {
-      if (seen.has(it.exerciseId)) continue;
-      seen.add(it.exerciseId);
       const sets = (it.sets || []).filter((s) => s.done && num(s.reps) > 0);
       if (!sets.length) continue;
       const bestSet = sets.reduce(
@@ -274,7 +272,7 @@ export function muscleLoad(fromIso, toIso = isoDate(new Date())) {
 
       if (ex?.sport || isSportExercise(it.exerciseId)) {
         const sp = sportOf(ex) || { load: { legs: 0.5, core: 0.5, cardio: 0.5 } };
-        const minutes = sum(done, (s) => num(s.duration));
+        const minutes = activityMinutes(w, it, ex);
         const eq = sportScore(minutes || 30);
         for (const [mg, weight] of Object.entries(sp.load)) {
           if (mg === 'cardio') {
@@ -320,7 +318,7 @@ export function sportBreakdown(fromIso, toIso = isoDate(new Date())) {
       if (!ex?.sport) continue;
       const done = (it.sets || []).filter((s) => s.done);
       if (!done.length) continue;
-      const minutes = sum(done, (s) => num(s.duration)) || workoutDuration(w) / 60;
+      const minutes = activityMinutes(w, it, ex);
       const cur = map.get(it.exerciseId) || { id: it.exerciseId, name: ex.name, minutes: 0, sessions: 0 };
       cur.minutes += minutes;
       cur.sessions += 1;
@@ -361,13 +359,13 @@ function bestE1rmMap() {
 export function setScore(ex, set, best) {
   const reps = num(set.reps);
   const weight = num(set.weight);
-  const seconds = num(set.duration);
+  const minutes = setMinutes(set, ex);
   if (ex && ex.time && weight <= 0) {
-    // упражнение на время: duration в минутах, 1 минута ≈ 0.5 подхода
-    return clamp(seconds / 2, 0.2, 1.6);
+    return minutes > 0 ? clamp(minutes / 2, 0.2, 1.6) : 0;
   }
+  if (ex?.eq === 'bodyweight' && weight <= 0 && reps > 0) return clamp(reps / 10, 0.2, 1.6);
   const e = e1rm(weight, reps);
-  if (e <= 0) return seconds > 0 ? clamp(seconds / 2, 0.2, 1.6) : 0;
+  if (e <= 0) return minutes > 0 ? clamp(minutes / 2, 0.2, 1.6) : 0;
   const max = best && best[ex.id] ? best[ex.id] : e;
   const rel = clamp(e / max, 0, 1.15);
   const repsFactor = clamp(1 + 0.03 * (reps - 8), 0.5, 1.6);
@@ -377,10 +375,12 @@ export function setScore(ex, set, best) {
 /** Минуты спорта за период с учётом интенсивности вида */
 export function enduranceStats(fromIso, toIso = isoDate(new Date())) {
   const days = Math.max(1, Math.round((new Date(toIso) - new Date(fromIso)) / 86400000) + 1);
-  const target = Math.round((days / 7) * 150); // 150 минут в неделю
+  const target = Math.round((days / 7) * enduranceTarget());
   let minutes = 0;
+  let actualMinutes = 0;
   let sessions = 0;
   const byName = {};
+  const actualByName = {};
   for (const w of finishedWorkouts()) {
     const d = w.date || isoDate(w.startedAt);
     if (d < fromIso || d > toIso) continue;
@@ -391,13 +391,15 @@ export function enduranceStats(fromIso, toIso = isoDate(new Date())) {
       if (!done.length) continue;
       const isSp = ex.sport || ex.group === 'cardio';
       if (!isSp) continue;
-      const mins = done.reduce((a, s) => a + (num(s.duration) || 0), 0);
+      const mins = activityMinutes(w, it, ex);
       if (mins <= 0) continue;
       const k = ex.sport ? sportIntensity(ex.id) : 0.8;
       minutes += mins * k;
+      actualMinutes += mins;
       sessions += 1;
       const key = ex.sport ? sportNameSafe(ex) : ex.name;
       byName[key] = (byName[key] || 0) + mins * k;
+      actualByName[key] = (actualByName[key] || 0) + mins;
     }
   }
   const walkRaw = stepsMinutes(fromIso, toIso);
@@ -407,6 +409,7 @@ export function enduranceStats(fromIso, toIso = isoDate(new Date())) {
   minutes += walkMin;
   return {
     minutes: Math.round(minutes),
+    actualMinutes: Math.round(actualMinutes),
     trainMinutes: Math.round(trainMin),
     walkMinutes: Math.round(walkMin),
     walkRawMinutes: walkRaw,
@@ -414,7 +417,7 @@ export function enduranceStats(fromIso, toIso = isoDate(new Date())) {
     target,
     pct: target > 0 ? Math.min(200, (minutes / target) * 100) : 0,
     byName: Object.entries(byName)
-      .map(([name, m]) => ({ name, minutes: Math.round(m) }))
+      .map(([name, m]) => ({ name, minutes: Math.round(m), actualMinutes: Math.round(name === 'Шаги' ? walkRaw : actualByName[name] || 0) }))
       .sort((a, b) => b.minutes - a.minutes),
   };
 }
@@ -425,7 +428,7 @@ function sportNameSafe(ex) {
 }
 
 /** Статистика по мышцам с учётом интенсивности */
-export function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
+export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 0 } = {}) {
   const best = bestE1rmMap();
   const out = {};
   for (const m of MUSCLES) {
@@ -448,7 +451,7 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
       if (!done.length) continue;
       const mm = exerciseMuscles(ex);
       const sport = ex.sport;
-      const minutes = done.reduce((a, s) => a + (num(s.duration) || 0), 0);
+      const minutes = activityMinutes(w, it, ex);
       const sportAmount = sport && minutes > 0 ? (minutes * sportIntensity(ex.id)) / 10 : 0;
       let amount = 0;
       if (!sport) {
@@ -474,7 +477,11 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
     for (const [m, sc] of Object.entries(perMuscle)) {
       out[m].sessions += 1;
       // 3 «эффективных подхода» ≈ одна полноценная тренировка мышцы
-      out[m].sessionsEff += clamp(sc / 3, 0.25, 1.6);
+      const ageDays = Math.round((new Date(toIso) - new Date(d)) / 86400000);
+      const freshness = decayDays > 0 ? clamp(1 - ageDays / decayDays, 0, 1) : 1;
+      // В недельной шкале одна тренировка даёт не более одной полной
+      // тренировки мышцы: сверхнагрузка не создаёт запас, скрывающий спад.
+      out[m].sessionsEff += clamp(sc / 3, 0.25, decayDays > 0 ? 1 : 1.6) * freshness;
       if (d > out[m].lastDate) out[m].lastDate = d;
     }
   }
@@ -482,7 +489,7 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
     const r = out[m];
     const top = Object.values(r.ex).sort((a, b) => b.score - a.score).slice(0, 3);
     return {
-      muscle: m, sessions: r.sessions, sessionsEff: Math.round(r.sessionsEff * 10) / 10,
+      muscle: m, sessions: r.sessions, sessionsEff: Math.round(r.sessionsEff * 10000) / 10000,
       sets: r.sets, volume: r.volume, score: Math.round(r.score * 10) / 10,
       lastDate: r.lastDate, top,
     };
@@ -490,13 +497,56 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date())) {
 }
 
 /** Цель: 4 тренировки мышцы в месяц, взвешенные по интенсивности */
-export function muscleTarget() {
-  return 4;
+export function muscleTarget(period = 'month') {
+  return Math.max(0.25, Math.min(50, num(state.settings[period === 'week' ? 'muscleWeeklyGoal' : 'muscleMonthlyGoal'], period === 'week' ? 1 : 4)));
+}
+
+export function stepsTarget() {
+  return Math.max(100, Math.min(100000, num(state.settings.stepsGoal, 8000)));
+}
+
+export function enduranceTarget() {
+  return Math.max(10, Math.min(3000, num(state.settings.enduranceGoal, 150)));
+}
+
+export function historyStart() {
+  const dates = finishedWorkouts().map(w => w.date || isoDate(w.startedAt));
+  dates.push(...Object.keys(state.steps || {}));
+  const today = isoDate(new Date());
+  return dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today).sort()[0] || today;
+}
+
+export function comparePeriods(fromIso, toIso = isoDate(new Date())) {
+  const length = Math.max(1, daysBetween(parseDate(fromIso), parseDate(toIso)) + 1);
+  const prevTo = isoDate(addDays(parseDate(fromIso), -1));
+  const prevFrom = isoDate(addDays(parseDate(fromIso), -length));
+  const collect = (from, to) => {
+    const map = new Map();
+    const workouts = finishedWorkouts().filter(w => { const d = w.date || isoDate(w.startedAt); return d >= from && d <= to; });
+    const days = new Set();
+    for (const w of workouts) {
+      days.add(w.date || isoDate(w.startedAt));
+      for (const it of w.items || []) {
+        const ex = exerciseById(it.exerciseId);
+        if (ex?.time || ex?.sport) continue;
+        for (const set of it.sets || []) {
+          if (!set.done) continue;
+          const old = map.get(it.exerciseId) || { weight: 0, reps: 0 };
+          const weight = num(set.weight), reps = num(set.reps);
+          if (weight > old.weight || weight === old.weight && reps > old.reps) map.set(it.exerciseId, { weight, reps });
+        }
+      }
+    }
+    return { workouts: workouts.length, days: days.size, exercises: map };
+  };
+  const current = collect(fromIso, toIso), previous = collect(prevFrom, prevTo);
+  const exercises = [...current.exercises].filter(([id]) => previous.exercises.has(id)).map(([id, now]) => ({ id, name: exerciseName(id), now, before: previous.exercises.get(id) })).sort((a, b) => Math.abs(b.now.weight - b.before.weight) - Math.abs(a.now.weight - a.before.weight)).slice(0, 5);
+  return { current, previous, prevFrom, prevTo, exercises };
 }
 
 /** Единая шкала выполнения цели для фигуры, списка и подробностей мышцы. */
 export function muscleProgress(sessionsEff, period = 'month') {
-  const target = period === 'week' ? 1 : muscleTarget();
+  const target = muscleTarget(period);
   const rawPct = Math.max(0, num(sessionsEff) / target * 100);
   return { target, rawPct, pct: Math.min(100, rawPct) };
 }

@@ -2,6 +2,7 @@
    Экран активной тренировки + таймер отдыха
    ============================================================ */
 import { state, save } from '../store.js';
+import { durationUnit, formatSet } from '../activity.js';
 import { icon } from '../icons.js';
 import { fmtDuration, fmtVolume, num, fmtDateFull, plural, haptic, fmtWeight, fmtDate, isoDate } from '../utils.js';
 import {
@@ -21,6 +22,7 @@ import { showWorkoutSummary } from './summary.js';
 let clockTimer = null;
 let restUnsub = null;
 let restSheetOpen = false;
+let setInputsBound = false;
 
 export default function renderSession() {
   const s = activeSession();
@@ -83,10 +85,10 @@ function itemCard(it, idx, count) {
   const done = doneCount === it.sets.length;
   const collapsed = !!it.collapsed;
   const target = it.targetReps || '8-12';
-  const timeBased = !!ex?.time && ex.group === 'core';
-  const sportMode = ex?.group === 'sport';
+  const sportMode = ex?.sport || ex?.time && ex.group === 'cardio';
+  const timeBased = !!ex?.time && !sportMode;
   const wUnit = sportMode ? 'мин' : 'кг';
-  const rUnit = sportMode ? 'мин' : timeBased ? 'сек' : 'повт';
+  const rUnit = sportMode ? 'км' : timeBased ? durationUnit(ex) === 'sec' ? 'сек' : 'мин' : 'повт';
 
   const lastMap = new Map();
   if (last) last.sets.forEach((st, i) => lastMap.set(i, st));
@@ -96,12 +98,12 @@ function itemCard(it, idx, count) {
       const prev = lastMap.get(i);
       const prevTxt = sportMode
         ? prev ? `${fmtNum(prev.duration || 60)} мин` : '—'
-        : prev ? `${fmtNum(prev.weight)}×${fmtNum(prev.reps)}` : '—';
+        : prev ? timeBased ? `${fmtNum(prev.duration)} ${rUnit}` : `${fmtNum(prev.weight)}×${fmtNum(prev.reps)}` : '—';
       const sugg = sportMode ? { weight: 0, reps: 60 } : suggestionFor(it.exerciseId, target, it.sets.length);
       const weightHint = sugg.weight || (prev && num(prev.weight));
       const placeholder = done ? '' : sportMode ? 'placeholder="60"' : weightHint ? `placeholder="${fmtNum(weightHint)}"` : 'placeholder="—"';
       const wValue = sportMode ? (set.duration ? fmtNum(set.duration) : '') : (set.weight ? fmtNum(set.weight) : '');
-      const rValue = sportMode ? (set.distance ? fmtNum(set.distance) : '') : (set.reps ? fmtNum(set.reps) : '');
+      const rValue = sportMode ? (set.distance ? fmtNum(set.distance) : '') : timeBased ? (set.duration ? fmtNum(set.duration) : '') : (set.reps ? fmtNum(set.reps) : '');
       return `<div class="setrow ${set.done ? 'is-done' : ''}" data-item="${it.id}" data-set="${set.id}">
         <div class="setrow__n">${i + 1}</div>
         <div class="setrow__prev" data-prev="${set.id}" title="Прошлый раз">${prevTxt}</div>
@@ -113,9 +115,9 @@ function itemCard(it, idx, count) {
         </div>
         <div class="setrow__field">
           <input class="setin" type="number" inputmode="numeric" step="${sportMode ? 0.1 : 1}" min="0"
-            data-field-${sportMode ? 'distance' : 'reps'} data-item="${it.id}" data-set="${set.id}"
+            data-field-${sportMode ? 'distance' : timeBased ? 'duration' : 'reps'} data-item="${it.id}" data-set="${set.id}"
             value="${rValue}"
-            aria-label="${sportMode ? 'Дистанция, км' : timeBased ? 'Секунды' : 'Повторения'}" ${set.done ? 'readonly' : ''}>
+            aria-label="${sportMode ? 'Дистанция, км' : timeBased ? rUnit === 'сек' ? 'Секунды' : 'Минуты' : 'Повторения'}" ${set.done ? 'readonly' : ''}>
         </div>
         <button class="setrow__check ${set.done ? 'is-on' : ''}" data-action="toggle-set"
           data-item="${it.id}" data-set="${set.id}" aria-label="${set.done ? 'Отменить подход' : 'Выполнить подход'}">
@@ -132,7 +134,7 @@ function itemCard(it, idx, count) {
       <div class="ex-idx" style="background:${g.color}22;color:${g.color}">${done ? icon('check', 16) : idx + 1}</div>
       <div class="grow">
         <div class="ex-name">${escape(ex?.name || 'Упражнение')}</div>
-        <div class="ex-sub">${g.label} · цель ${it.sets.length}×${target}${ex?.time && ex.group === 'core' ? ' сек' : ''}</div>
+        <div class="ex-sub">${g.label} · цель ${it.sets.length}×${target}${ex?.time ? sportMode ? ' мин' : ' ' + rUnit : ''}</div>
       </div>
       <div class="ex-head__right">
         ${done ? (volume > 0 ? `<span class="badge badge--accent">${fmtVolume(volume)}</span>` : `<span class="badge badge--accent">${icon('check', 12)}</span>`) : `<span class="badge">${doneCount}/${it.sets.length}</span>`}
@@ -147,7 +149,7 @@ function itemCard(it, idx, count) {
         last
           ? `<div class="ex-prev">${icon('history', 13)} <span>Прошлый раз ${fmtDate(last.date)}: ${sportMode
               ? last.sets.map((x) => `${fmtNum(x.duration || 60)} мин`).join(', ')
-              : last.sets.map((x) => `${fmtNum(x.weight)}×${fmtNum(x.reps)}`).join(', ')}</span></div>`
+              : last.sets.map((x) => formatSet(x, ex)).join(', ')}</span></div>`
           : `<div class="ex-prev">${icon('info', 13)} <span>Новое упражнение — запишите свой первый подход</span></div>`
       }
       <div class="setrow setrow--head">
@@ -171,6 +173,8 @@ function itemCard(it, idx, count) {
 
 /* ---------- ввод значений подхода ---------- */
 function bindSetInputs() {
+  if (setInputsBound) return;
+  setInputsBound = true;
   const handler = (e) => {
     const el = e.target;
     if (!el.classList || !el.classList.contains('setin')) return;
@@ -406,7 +410,7 @@ export async function itemMenu(itemId) {
   if (!it) return;
   const ex = exerciseById(it.exerciseId);
   const sh = sheet({
-    title: escape(ex?.name || 'Упражнение'),
+    title: ex?.name || 'Упражнение',
     body: `<div class="list" style="margin-bottom:4px">
       <button class="list__row" data-action="item-move" data-item="${itemId}" data-dir="-1"><span class="list__icon">${icon('chevronUp', 18)}</span><span class="list__label">Выше</span></button>
       <button class="list__row" data-action="item-move" data-item="${itemId}" data-dir="1"><span class="list__icon">${icon('chevronDown', 18)}</span><span class="list__label">Ниже</span></button>

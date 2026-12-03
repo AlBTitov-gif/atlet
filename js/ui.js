@@ -3,6 +3,7 @@
    ============================================================ */
 import { $, h, escapeHtml, haptic } from './utils.js';
 import { icon } from './icons.js';
+import { storageStatus } from './store.js';
 
 /* ---------- приложение / роутер ---------- */
 export const ui = {
@@ -99,7 +100,7 @@ export function topbar({ title = '', sub = '', back = null, actions = '', cls = 
     <div class="top__bar">
       ${back ? `<button class="top__back" data-action="${back}" aria-label="Назад">${icon('chevronLeft', 22)}</button>` : ''}
       <div class="grow">
-        <h1 class="top__title">${title}${sub ? `<small>${sub}</small>` : ''}</h1>
+        <h1 class="top__title">${escapeHtml(title)}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</h1>
       </div>
       ${actions ? `<div class="top__actions">${actions}</div>` : ''}
     </div>
@@ -132,10 +133,13 @@ export function initActions() {
     e.preventDefault();
     e.stopPropagation();
     try {
-      fn(el, e);
+      Promise.resolve(fn(el, e)).catch(err => {
+        console.error('action', name, err);
+        toast(err.message || 'Не удалось выполнить действие', 'danger', 4500);
+      });
     } catch (err) {
       console.error('action', name, err);
-      toast('Что-то пошло не так. Попробуйте ещё раз', 'danger');
+      toast(err.message || 'Не удалось выполнить действие', 'danger', 4500);
     }
   });
 }
@@ -159,13 +163,21 @@ export function formValues(root, scope = '') {
 }
 
 /* ---------- тосты ---------- */
-export function toast(text, kind = 'ok', ms = 2400) {
+export function toast(text, kind = 'ok', ms = 2400, control = null) {
+  if (storageStatus.error && kind !== 'danger') { text = storageStatus.error; kind = 'danger'; ms = 6000; }
   const host = document.getElementById('toasts');
   const el = h('div', {
     class: `toast ${kind === 'danger' ? 'toast--danger' : ''}`,
     html: `${icon(kind === 'danger' ? 'alert' : kind === 'info' ? 'info' : 'check', 17)}<span>${escapeHtml(text)}</span>`,
   });
   host.append(el);
+  if (control) {
+    const button = h('button', { class: 'link', text: control.label });
+    button.addEventListener('click', () => {
+      try { control.onClick(); el.remove(); } catch (error) { toast(error.message, 'danger', 4500); }
+    });
+    el.append(button);
+  }
   setTimeout(() => {
     el.classList.add('is-out');
     setTimeout(() => el.remove(), 240);
@@ -191,8 +203,8 @@ export function sheet({ title = '', sub = '', body = '', foot = '', onClose = nu
         title
           ? `<div class="sheet__head">
               <div class="grow">
-                <div class="sheet__title">${title}</div>
-                ${sub ? `<div class="sheet__sub">${sub}</div>` : ''}
+                <div class="sheet__title">${escapeHtml(title)}</div>
+                ${sub ? `<div class="sheet__sub">${escapeHtml(sub)}</div>` : ''}
               </div>
               <button class="sheet__close" data-close aria-label="Закрыть">${icon('x', 18)}</button>
             </div>`
@@ -236,8 +248,8 @@ export function confirmDialog({ title, text, ok = 'Удалить', cancel = 'О
     const s = sheet({
       center: true,
       body: `<div class="dialog">
-        <h3>${title}</h3>
-        ${text ? `<p>${text}</p>` : ''}
+        <h3>${escapeHtml(title)}</h3>
+        ${text ? `<p>${escapeHtml(text)}</p>` : ''}
         <div class="btn-row">
           <button class="btn btn--soft" data-answer="0">${cancel}</button>
           <button class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-answer="1">${ok}</button>
@@ -263,7 +275,7 @@ export function promptDialog({ title, label = '', value = '', placeholder = '', 
     const s = sheet({
       center: true,
       body: `<div class="dialog">
-        <h3>${title}</h3>
+        <h3>${escapeHtml(title)}</h3>
         <div style="margin-top:16px">
           ${label ? `<div class="field__label" style="margin-bottom:6px">${label}</div>` : ''}
           ${

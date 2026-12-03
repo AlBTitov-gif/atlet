@@ -853,3 +853,6 @@ html.has-sheet .toasts {
   mask-image: linear-gradient(90deg, #000 92%, transparent);
   -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent);
 }
+/* Ошибка записи остаётся видимой до успешного сохранения. */
+.storage-warning { position:fixed; z-index:2000; left:12px; right:12px; top:calc(env(safe-area-inset-top, 0px) + 8px); padding:12px 14px; border:1px solid #ff6b6b; border-radius:14px; background:var(--surface, #202228); color:var(--text, #fff); box-shadow:0 8px 24px #0006; font-size:13px; line-height:1.5; }
+.storage-warning .link { margin-left:10px; color:#ff9b9b; }

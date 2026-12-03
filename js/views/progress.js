@@ -21,6 +21,8 @@ import { topbar, emptyState, refresh, sheet, confirmDialog, toast, promptDialog 
 import { openMeasureSheet, openPhotoSheet, PHOTO_TYPES } from './measure.js';
 import { stepsSummary, todaySteps } from '../steps.js';
 import { stepsSyncStatus, autoSyncSteps } from '../stepsync.js';
+import { stepsTarget, enduranceTarget, historyStart, comparePeriods } from '../analytics.js';
+import { photoSource } from '../photos.js';
 
 let period = 'month';
 let musclePeriod = 'month';
@@ -35,13 +37,15 @@ const PERIODS = [
   { id: 'week', label: '7 дней', days: 7 },
   { id: 'month', label: '30 дней', days: 30 },
   { id: 'quarter', label: '90 дней', days: 90 },
-  { id: 'all', label: 'Всё', days: 3650 },
+  { id: 'all', label: 'Всё', days: 0 },
 ];
 
 export default function renderProgress() {
   const total = totalStats();
-  const periodDays = PERIODS.find((p) => p.id === period)?.days || 30;
-  const from = isoDate(addDays(new Date(), -periodDays + 1));
+  const from = period === 'all' ? historyStart() : isoDate(addDays(new Date(), -(PERIODS.find(p => p.id === period)?.days || 30) + 1));
+  const periodDays = Math.max(1, Math.round((new Date(isoDate(new Date())) - new Date(from)) / 86400000) + 1);
+  const stepGoal = stepsTarget();
+  const comparison = period === 'all' ? null : comparePeriods(from);
   const ws = finishedWorkouts().filter((w) => (w.date || isoDate(w.startedAt)) >= from);
   const vol = ws.reduce((a, w) => a + (w.items || []).reduce((b, it) => b + it.sets.reduce((c, s) => c + (num(s.weight) || 0) * (num(s.reps) || 0), 0), 0), 0);
   const sets = ws.reduce((a, w) => a + (w.items || []).reduce((b, it) => b + it.sets.length, 0), 0);
@@ -64,11 +68,11 @@ export default function renderProgress() {
   const isWeek = musclePeriod === 'week';
   const mPeriodDays = isWeek ? 7 : 30;
   const mFrom = isoDate(addDays(new Date(), -mPeriodDays + 1));
-  const mTarget = muscleTarget();
+  const mTarget = muscleTarget(musclePeriod);
   const mShare = Object.fromEntries(
     muscleLoadDetail(mFrom, isoDate(new Date())).map((m) => [m.muscle, m.pct])
   );
-  const mStats = muscleSessionStats(mFrom, isoDate(new Date())).map((s) => {
+  const mStats = muscleSessionStats(mFrom, isoDate(new Date()), { decayDays: isWeek ? 7 : 0 }).map((s) => {
     const share = mShare[s.muscle] || 0;
     return {
       ...s,
@@ -112,12 +116,12 @@ export default function renderProgress() {
             ? `<div class="endu__list">${endurance.byName
                 .slice(0, 5)
                 .map(
-                  (x) => `<div class="mrow"><span class="mrow__name">${escapeHtml(x.name)}</span><span class="mrow__val num">${x.minutes} мин</span></div>`
+                  (x) => `<div class="mrow"><span class="mrow__name">${escapeHtml(x.name)}</span><span class="mrow__val num">${x.actualMinutes} мин → ${x.minutes} мин</span></div>`
                 )
                 .join("")}</div>`
             : ""
         }
-          <div class="hint-box" style="margin-top:10px">Норма — 150 минут в неделю. Растёт от спорта и кардио: 2–3 занятия по 30–60 минут в спокойном темпе или 1–2 интервальные тренировки в неделю.</div>
+          <div class="hint-box" style="margin-top:10px">Цель — ${enduranceTarget()} мин в неделю. В списке: фактическое время → вклад в выносливость с коэффициентом активности. Шаги переводятся в минуты приблизительно.</div>
         </div>
       </details>
 
@@ -125,19 +129,19 @@ export default function renderProgress() {
         <summary>
           <span class="activity-panel__label">Шаги</span>
           <span class="activity-panel__value num">${todayStepsCount.toLocaleString('ru-RU')}</span>
-          <span class="activity-panel__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</span>
+          <span class="activity-panel__pct num">${Math.round((todayStepsCount / stepGoal) * 100)}%</span>
         </summary>
         <div class="activity-panel__body">
-        <div class="tiny" style="margin-bottom:8px">Цель — 8000 шагов в день</div>
+        <div class="tiny" style="margin-bottom:8px">Цель — ${stepGoal.toLocaleString('ru-RU')} шагов в день</div>
         <div class="endu">
           <div class="endu__val">${todayStepsCount.toLocaleString('ru-RU')}<small> сегодня</small></div>
-          <div class="endu__pct num">${Math.round((todayStepsCount / 8000) * 100)}%</div>
+          <div class="endu__pct num">${Math.round((todayStepsCount / stepGoal) * 100)}%</div>
         </div>
-        <div class="endu__bar"><i style="width:${Math.min(100, (todayStepsCount / 8000) * 100)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
+        <div class="endu__bar"><i style="width:${Math.min(100, (todayStepsCount / stepGoal) * 100)}%;background:linear-gradient(90deg,#5b9dff,#34d399)"></i></div>
         <div class="steps-chart">
           ${steps.series
             .map((x) => {
-              const h = Math.max(3, Math.round((x.steps / Math.max(8000, steps.best || 1)) * 44));
+              const h = Math.max(3, Math.round((x.steps / Math.max(stepGoal, steps.best || 1)) * 44));
               const d = new Date(x.date);
               return `<div class="steps-col" title="${x.date}: ${x.steps}">
                 <i style="height:${h}px"></i>
@@ -173,7 +177,7 @@ export default function renderProgress() {
               const shown = s.pct >= 100 ? '100' : s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
               const width = s.pct;
               const color = heatColor(s.pct);
-              const info = `${s.sessionsEff}/${isWeek ? 1 : mTarget}`;
+              const info = `${fmt(s.sessionsEff, 2)}/${mTarget}`;
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
                 <span class="bm-dot" style="background:${color}"></span>
                 <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
@@ -184,13 +188,14 @@ export default function renderProgress() {
             })
             .join("")}
         </div>
-        <div class="hint-box" style="margin-top:10px">${isWeek ? "Норма недели — 1 полноценная тренировка мышцы = 100%. Интенсивность подхода учитывается." : "Норма месяца — 4 тренировки мышцы = 100%. Вес каждой зависит от интенсивности: рабочий вес и повторы относительно вашего максимума."}</div>
+        <div class="hint-box" style="margin-top:10px">Цель ${isWeek ? 'недели' : 'месяца'} — ${mTarget} ${plural(mTarget, 'взвешенная тренировка', 'взвешенные тренировки', 'взвешенных тренировок')} мышцы = 100%. ${isWeek ? 'Одна тренировка даёт до 1. Её вклад уменьшается на 1/7 в день и исчезает через 7 дней.' : 'Вклад зависит от выполненных подходов и интенсивности.'} Это оценка нагрузки; историю тренировок уменьшение не меняет.</div>
         <div class="f360__hint" style="margin-top:6px">Нажмите на мышцу — подробности</div>
       </div>
       ${load.workouts === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
     </div>
 
 
+    ${comparison ? comparisonHtml(comparison) : ''}
     <div class="section-title"><h2>Объём по неделям</h2><span class="muted">кг</span></div>
     <div class="pad">
       <div class="card card--pad">
@@ -353,14 +358,14 @@ export default function renderProgress() {
 export function openMuscleSheet(muscle) {
   const isWeek = musclePeriod === "week";
   const days = isWeek ? 7 : 30;
-  const target = isWeek ? 1 : muscleTarget();
+  const target = muscleTarget(musclePeriod);
   const to = isoDate(new Date());
   const from = isoDate(addDays(new Date(), -days + 1));
   const prevTo = isoDate(addDays(new Date(), -days));
   const prevFrom = isoDate(addDays(new Date(), -days * 2 + 1));
 
-  const cur = muscleSessionStats(from, to).find((x) => x.muscle === muscle);
-  const prev = muscleSessionStats(prevFrom, prevTo).find((x) => x.muscle === muscle);
+  const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
+  const prev = muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
   const { pct, rawPct } = muscleProgress(eff, musclePeriod);
   const goalDone = pct >= 10 ? String(Math.round(pct)) : pct.toFixed(1);
@@ -424,6 +429,19 @@ export function openMuscleSheet(muscle) {
 
 function periodLabel(p) {
   return { week: '7 дней', month: '30 дней', quarter: '90 дней', all: 'всё время' }[p] || '';
+}
+
+function comparisonHtml(data) {
+  const { current, previous } = data;
+  const delta = current.workouts - previous.workouts;
+  return `<div class="pad" style="margin-top:14px"><details class="card activity-panel">
+    <summary><span class="activity-panel__label">Сравнение периодов</span><span class="activity-panel__value num">${delta > 0 ? '+' : ''}${delta} трен.</span></summary>
+    <div class="activity-panel__body"><div class="tiny">Прошлый период: ${fmtDate(data.prevFrom)} — ${fmtDate(data.prevTo)}</div>
+      <div class="mrow"><span>Тренировок</span><span>${previous.workouts} → ${current.workouts}</span></div>
+      <div class="mrow"><span>Дней с тренировками</span><span>${previous.days} → ${current.days}</span></div>
+      <div class="tiny" style="margin-top:12px">Лучший рабочий подход каждого упражнения: прошлый → текущий период. Повторы сравнивайте с учётом веса.</div>
+      ${data.exercises.map(e => `<div class="mrow"><span class="mrow__name">${escapeHtml(e.name)}</span><span class="num">${fmt(e.before.weight)}×${e.before.reps} → ${fmt(e.now.weight)}×${e.now.reps}</span></div>`).join('') || '<div class="muted" style="margin-top:8px">Пока нет одинаковых упражнений в обоих периодах.</div>'}
+    </div></details></div>`;
 }
 
 /* ---------- графики ---------- */
@@ -528,7 +546,7 @@ function photoGallery() {
       .slice(0, 6)
       .map(
         (p, i) => `<button class="photo-card" data-action="view-photo" data-id="${p.id}">
-          <img src="${p.data}" alt="Фото прогресса ${fmtDate(p.date)}" loading="lazy">
+          <img src="${photoSource(p)}" alt="Фото прогресса ${fmtDate(p.date)}" loading="lazy">
           <span class="photo-card__date">${fmtDate(p.date)}</span>
           <span class="photo-card__tag">${PHOTO_TYPES[p.type] || 'Фото'}</span>
         </button>`
