@@ -2,6 +2,39 @@
    Прогресс, профиль
    ============================================================ */
 
+/* ---------- компактные строки активности ---------- */
+.activity-panels {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.activity-panel > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 12px;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 10px 14px;
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.activity-panel > summary::-webkit-details-marker { display: none; }
+.activity-panel > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--text-3);
+  border-bottom: 2px solid var(--text-3);
+  transform: rotate(45deg) translateY(-2px);
+}
+.activity-panel[open] > summary::after { transform: rotate(225deg) translate(-2px, -1px); }
+.activity-panel > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: var(--r-lg); }
+.activity-panel__label { font-size: 14px; font-weight: 650; }
+.activity-panel__value { font-size: 15px; font-weight: 750; white-space: nowrap; }
+.activity-panel__pct { font-size: 12px; font-weight: 650; color: var(--accent); white-space: nowrap; }
+.activity-panel__body { padding: 14px; border-top: 1px solid var(--line); }
+
 /* ---------- графики ---------- */
 .bars {
   display: flex;
