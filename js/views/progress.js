@@ -15,11 +15,12 @@ import { GROUPS, GROUP_ORDER, MUSCLE_GROUPS } from '../exercises.js';
 import { bodyMapSvg } from '../body-map.js';
 import { anatomySvg, LABEL_META } from '../anatomy.js';
 import { anatomy360Html, mountAnatomy360, heatColor } from '../anatomy360.js';
-import { muscleLoad, muscleLoadDetail, muscleSessionStats, muscleTarget, sportBreakdown, enduranceStats } from '../analytics.js';
+import { muscleLoad, muscleLoadDetail, muscleSessionStats, muscleTarget, muscleProgress, sportBreakdown, enduranceStats } from '../analytics.js';
 import { MUSCLE_LABEL } from '../muscles.js';
 import { topbar, emptyState, refresh, sheet, confirmDialog, toast, promptDialog } from '../ui.js';
 import { openMeasureSheet, openPhotoSheet, PHOTO_TYPES } from './measure.js';
 import { openStepsSheet, stepsSummary, todaySteps } from '../steps.js';
+import { stepsSyncStatus } from '../stepsync.js';
 
 let period = 'month';
 let musclePeriod = 'month';
@@ -58,8 +59,7 @@ export default function renderProgress() {
   const musclePct = Object.fromEntries(muscleLoads.map((m) => [m.muscle, m.pct]));
 
   // ---- прогресс по мышцам ----
-  // неделя: доля нагрузки за 7 дней (как раньше, в сумме 100%)
-  // месяц: выполнение цели — 4 тренировки на мышцу = 100%
+  // Одна шкала цели: неделя — 1 взвешенная тренировка, месяц — 4.
   const isWeek = musclePeriod === 'week';
   const mPeriodDays = isWeek ? 7 : 30;
   const mFrom = isoDate(addDays(new Date(), -mPeriodDays + 1));
@@ -72,18 +72,16 @@ export default function renderProgress() {
     return {
       ...s,
       share,
-      target: mTarget,
-      pct: (s.sessionsEff / (isWeek ? 1 : mTarget)) * 100, // норма недели = 1, месяца = 4
+      ...muscleProgress(s.sessionsEff, musclePeriod),
     };
   });
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
-  const mMax = Math.max(1, ...mStats.map((s) => s.pct));
-  const mRel = (v) => (isWeek ? Math.pow(v / mMax, 1.3) * 100 : Math.min(100, v));
   const sportPct = load.groups.filter((g) => g.group === 'sport' || g.group === 'cardio').reduce((a, g) => a + g.pct, 0);
   const sports = sportBreakdown(from, isoDate(new Date()));
   const endurance = enduranceStats(from, isoDate(new Date()));
   const steps = stepsSummary(7);
   const todayStepsCount = todaySteps();
+  const syncStatus = stepsSyncStatus();
 
   const body = `
     <div class="pad" style="margin-top:6px">
@@ -138,7 +136,12 @@ export default function renderProgress() {
             .join("")}
         </div>
         <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за неделю</div>
-        <button class="btn btn--soft btn--block" style="margin-top:12px" data-action="open-steps">Добавить шаги</button>
+        <div class="endu__sub" style="margin-top:10px">${escapeHtml(syncStatus)}</div>
+        <div class="btn-row" style="margin-top:12px;flex-wrap:wrap">
+          <button class="btn btn--soft" data-action="sync-steps-now">Обновить шаги</button>
+          <button class="btn btn--soft" data-action="steps-sync">Подключить «Фитнес»</button>
+        </div>
+        <button class="btn btn--soft btn--block" style="margin-top:8px" data-action="open-steps">Ввести вручную</button>
       </div>
     </div>
 
@@ -149,7 +152,7 @@ export default function renderProgress() {
       </div>
       <div class="card card--pad bodymap-card">
         <div class="anatomy-wrap">
-          ${anatomy360Html(mMap, 'share')}
+          ${anatomy360Html(mMap, 'goal')}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
@@ -161,8 +164,8 @@ export default function renderProgress() {
             .sort((a, b) => b.pct - a.pct || b.sessionsEff - a.sessionsEff)
             .map((s) => {
               const shown = s.pct >= 100 ? '100' : s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
-              const width = Math.max(2, mRel(s.pct));
-              const color = heatColor(mRel(s.pct));
+              const width = s.pct;
+              const color = heatColor(s.pct);
               const info = `${s.sessionsEff}/${isWeek ? 1 : mTarget}`;
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
                 <span class="bm-dot" style="background:${color}"></span>
@@ -336,7 +339,7 @@ export default function renderProgress() {
 export function openMuscleSheet(muscle) {
   const isWeek = musclePeriod === "week";
   const days = isWeek ? 7 : 30;
-  const target = muscleTarget();
+  const target = isWeek ? 1 : muscleTarget();
   const to = isoDate(new Date());
   const from = isoDate(addDays(new Date(), -days + 1));
   const prevTo = isoDate(addDays(new Date(), -days));
@@ -344,30 +347,19 @@ export function openMuscleSheet(muscle) {
 
   const cur = muscleSessionStats(from, to).find((x) => x.muscle === muscle);
   const prev = muscleSessionStats(prevFrom, prevTo).find((x) => x.muscle === muscle);
-  const share = muscleLoadDetail(from, to).find((x) => x.muscle === muscle)?.pct || 0;
-  const weekly = isWeek ? share : share / 4;
   const eff = cur.sessionsEff || 0;
-  const goalDone = Math.min(100, Math.round((eff / target) * 100));
+  const { pct, rawPct } = muscleProgress(eff, musclePeriod);
+  const goalDone = pct >= 10 ? String(Math.round(pct)) : pct.toFixed(1);
   const avgIntensity = cur.sets > 0 ? cur.score / cur.sets : 0;
 
   const delta = cur.sessions - prev.sessions;
-  const color = heatColor(Math.min(100, weekly * 2.2));
-  const status = isWeek
-    ? share >= 18
-      ? "Акцент недели"
-      : share >= 8
-        ? "Заметная доля"
-        : share > 0
-          ? "Небольшая доля"
-          : "Не тренировалась"
-    : eff >= target
+  const color = heatColor(pct);
+  const status = eff >= target
       ? "Цель выполнена"
       : eff > 0
         ? "Цель не добрана"
         : "Не тренировалась";
-  const subtitle = isWeek
-    ? `Доля в нагрузке за неделю`
-    : `${eff.toFixed(1)} из ${target} тренировок (с учётом интенсивности)`;
+  const subtitle = `${eff.toFixed(1)} из ${target} тренировок (с учётом интенсивности)`;
 
   const topRows = cur.top.length
     ? cur.top
@@ -385,8 +377,8 @@ export function openMuscleSheet(muscle) {
     sub: isWeek ? "Прогресс за неделю" : "Прогресс за месяц",
     body: `
       <div class="mprog">
-        <div class="mprog__ring" style="--p:${Math.min(100, share)}%;--c:${color}">
-          <b>${share.toFixed(0)}%</b><span>${isWeek ? "за неделю" : "за месяц"}</span>
+        <div class="mprog__ring" style="--p:${pct}%;--c:${color}">
+          <b>${goalDone}%</b><span>${isWeek ? "за неделю" : "за месяц"}</span>
         </div>
         <div class="mprog__info">
           <div class="mprog__status" style="color:${color}">${status}</div>
@@ -403,8 +395,8 @@ export function openMuscleSheet(muscle) {
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
-      ${isWeek ? "" : `<div class="section-title" style="margin-top:16px"><h2>Норма месяца</h2></div>
-      <div class="hint-box">${eff.toFixed(1)} из ${target} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}`}
+      <div class="section-title" style="margin-top:16px"><h2>${isWeek ? 'Норма недели' : 'Норма месяца'}</h2></div>
+      <div class="hint-box">${eff.toFixed(1)} из ${target} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
 
       <div class="section-title" style="margin-top:16px"><h2>Последний раз</h2></div>
       <div class="hint-box">${cur.lastDate ? fmtDateFull(new Date(cur.lastDate), true) : "Пока не было"}</div>
