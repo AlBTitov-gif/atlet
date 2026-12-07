@@ -5167,12 +5167,12 @@ function todaySteps() {
   return stepsFor(isoDate(new Date()));
 }
 
-function setSteps(dateIso, count) {
+function setSteps(dateIso, count, { persist = true } = {}) {
   const m = stepsMap();
   const c = Math.max(0, Math.round(num(count)));
   if (c > 0) m[dateIso] = c;
   else delete m[dateIso];
-  save({ immediate: true });
+  if (persist) save({ immediate: true });
 }
 
 function addSteps(dateIso, delta) {
@@ -7360,7 +7360,9 @@ async function receiveSteps(silent) {
     if (!silent) toast('Сначала включите автошаги и укажите адрес', 'danger');
     return 0;
   }
-  const from = isoDate(addDays(new Date(), -30));
+  // Приёмник хранит и историю импорта из «Здоровья». Она нужна для
+  // периодов 90 дней / Всё, в том числе при открытии на новом устройстве.
+  const from = '1970-01-01';
   const to = isoDate(new Date());
   const receiver = c.url;
   const token = c.token;
@@ -7387,7 +7389,9 @@ async function receiveSteps(silent) {
       const count = Math.round(r.steps);
       // Это итог за день, а не прибавка. Повторный синк не удваивает шаги.
       if (stepsFor(r.date) !== count) {
-        setSteps(r.date, count);
+        // История может содержать тысячи дней: сохраняем пакет один раз
+        // ниже, а не перезаписываем localStorage для каждого дня.
+        setSteps(r.date, count, { persist: false });
         added++;
       }
     }
@@ -10963,7 +10967,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.7.1 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.7.2 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -11118,7 +11122,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.7.1',
+    sub: 'Дневник тренировок v2.7.2',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>

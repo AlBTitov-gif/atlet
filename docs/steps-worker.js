@@ -1,54 +1,95 @@
 /**
- * Приёмник шагов для приложения «Атлет» (классический формат Worker).
- * POST /steps?token=..&date=YYYY-MM-DD&steps=8500  — записать шаги за день
- * GET  /steps?token=..&from=YYYY-MM-DD            — отдать все дни начиная с даты
+ * Cloudflare Worker, KV binding: STEPS. Existing daily keys are preserved.
+ * POST ?token=..&date=YYYY-MM-DD&steps=8500: daily total.
+ * POST ?token=..&import=history, JSON {steps:{'YYYY-MM-DD':8500}}: history.
+ * GET ?token=..&from=YYYY-MM-DD: merged history and newer daily uploads.
  */
-
-addEventListener('fetch', (event) => {
-  event.respondWith(handle(event.request));
-});
-
+addEventListener('fetch', event => event.respondWith(handle(event.request)));
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'content-type',
+  'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+  'Cache-Control': 'no-store',
+};
 async function handle(request) {
+  if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
   const url = new URL(request.url);
-  const cors = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'content-type',
-    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-  };
-  if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
-
-  const token = (url.searchParams.get('token') || '').replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!token) return json({ error: 'token required' }, 400, cors);
-
-  if (request.method === 'POST') {
-    const date = normDate(url.searchParams.get('date'));
-    const steps = parseInt(url.searchParams.get('steps') || '0', 10);
-    if (!date || !(steps >= 0)) return json({ error: 'date and steps required' }, 400, cors);
-    await STEPS.put(token + ':' + date, String(steps));
-    return json({ ok: true, date: date, steps: steps }, 200, cors);
-  }
-
-  const from = normDate(url.searchParams.get('from')) || '1970-01-01';
-  const prefix = token + ':';
-  const list = await STEPS.list({ prefix: prefix, limit: 1000 });
-  const out = {};
-  for (const k of list.keys) {
-    const date = k.name.slice(prefix.length);
-    if (date >= from) {
-      const v = await STEPS.get(k.name);
-      out[date] = parseInt(v || '0', 10);
+  const token = url.searchParams.get('token') || '';
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(token)) return json({ error: 'token required' }, 400);
+  const archiveKey = token + ':history';
+  try {
+    if (request.method === 'POST') {
+      if (url.searchParams.get('import') === 'history') {
+        const text = await request.text();
+        if (text.length > 2_000_000) return json({ error: 'history too large' }, 413);
+        let data;
+        try { data = JSON.parse(text); } catch { return json({ error: 'invalid JSON' }, 400); }
+        const entries = data?.steps;
+        if (!entries || typeof entries !== 'object' || Array.isArray(entries) || !Object.keys(entries).length) {
+          return json({ error: 'steps by date required' }, 400);
+        }
+        // Validate the complete batch before any writes. Missing is not zero.
+        for (const [date, count] of Object.entries(entries)) {
+          if (!validDate(date) || date > todayMsk() || !validCount(count)) return json({ error: 'invalid history row', date }, 400);
+        }
+        const archive = await readArchive(archiveKey);
+        const updatedAt = Date.now();
+        for (const [date, steps] of Object.entries(entries)) archive[date] = { steps, updatedAt };
+        // One KV write, avoiding the daily write quota for a multi-year import.
+        await STEPS.put(archiveKey, JSON.stringify(archive));
+        return json({ ok: true, days: Object.keys(entries).length });
+      }
+      const date = url.searchParams.get('date');
+      const value = url.searchParams.get('steps');
+      if (!validDate(date) || date > todayMsk() || value === null || !/^\d+$/.test(value) || !validCount(Number(value))) {
+        return json({ error: 'date and steps required' }, 400);
+      }
+      const steps = Number(value);
+      await STEPS.put(token + ':' + date, String(steps), { metadata: { updatedAt: Date.now() } });
+      return json({ ok: true, date, steps });
     }
+    if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);
+    const from = url.searchParams.get('from') || '1970-01-01';
+    if (!validDate(from)) return json({ error: 'invalid from date' }, 400);
+    const archive = await readArchive(archiveKey);
+    const out = {};
+    for (const [date, row] of Object.entries(archive)) {
+      if (validDate(date) && date >= from && validCount(row.steps)) out[date] = row.steps;
+    }
+    const prefix = token + ':';
+    let cursor;
+    do {
+      const page = await STEPS.list({ prefix, limit: 1000, ...(cursor ? { cursor } : {}) });
+      const keys = page.keys.filter(k => {
+        const date = k.name.slice(prefix.length);
+        return validDate(date) && date >= from &&
+          (!archive[date] || (k.metadata?.updatedAt || 0) > archive[date].updatedAt);
+      });
+      for (let i = 0; i < keys.length; i += 32) {
+        await Promise.all(keys.slice(i, i + 32).map(async k => {
+          const value = await STEPS.get(k.name);
+          if (value !== null && /^\d+$/.test(value) && validCount(Number(value))) out[k.name.slice(prefix.length)] = Number(value);
+        }));
+      }
+      cursor = page.list_complete ? undefined : page.cursor;
+      if (!page.list_complete && !cursor) throw new Error('Incomplete KV page');
+    } while (cursor);
+    return json(out);
+  } catch {
+    return json({ error: 'storage unavailable' }, 503);
   }
-  return json(out, 200, cors);
 }
-
-function normDate(v) {
-  if (!v) return '';
-  const m = String(v).match(/(\d{4})-(\d{2})-(\d{2})/);
-  return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
+async function readArchive(key) {
+  const value = await STEPS.get(key);
+  return value ? JSON.parse(value) : {};
 }
-
-function json(obj, status, headers) {
-  const h = Object.assign({ 'content-type': 'application/json; charset=utf-8' }, headers);
-  return new Response(JSON.stringify(obj), { status: status, headers: h });
+function validDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(value + 'T00:00:00.000Z');
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+function validCount(value) { return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100000; }
+function todayMsk() { return new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10); }
+function json(value, status = 200) {
+  return new Response(JSON.stringify(value), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
 }

@@ -21,12 +21,12 @@ export function todaySteps() {
   return stepsFor(isoDate(new Date()));
 }
 
-export function setSteps(dateIso, count) {
+export function setSteps(dateIso, count, { persist = true } = {}) {
   const m = stepsMap();
   const c = Math.max(0, Math.round(num(count)));
   if (c > 0) m[dateIso] = c;
   else delete m[dateIso];
-  save({ immediate: true });
+  if (persist) save({ immediate: true });
 }
 
 export function addSteps(dateIso, delta) {
