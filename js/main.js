@@ -42,7 +42,7 @@ import {
 } from './views/measure.js';
 import { seedDemo } from './seed.js';
 import { openImporter, fixNoNameWorkouts } from './views/import.js';
-import { openSportPicker, recordSport } from './views/sport.js';
+import { openSportPicker, recordSport, askDurationAndStart } from './views/sport.js';
 
 /* ---------- хранилище навигации ---------- */
 const history = [];
@@ -657,9 +657,9 @@ action('open-sport', () => {
   openSportPicker({
     onPick: (sport) => {
       if (activeSession()) {
-        import('./views/sport.js').then(({ askDurationAndStart }) => askDurationAndStart(sport));
+        askDurationAndStart(sport);
       } else {
-        import('./views/sport.js').then(({ askDurationAndStart }) => askDurationAndStart(sport));
+        askDurationAndStart(sport);
       }
     },
   });
