@@ -4792,546 +4792,10 @@ function zoneValue(zone, angle, pct) {
   return 0;
 }
 
-/* ===== js\ui.js ===== */
-/* ============================================================
-   UI-инфраструктура: роутер, навигация, шторки, тосты, действия
-   ============================================================ */
-
-
-
-
-/* ---------- приложение / роутер ---------- */
-const ui = {
-  view: 'today',
-  tab: 'today',
-  params: {},
-  scrollY: 0,
-  sessionMode: false,
-};
-
-const routes = new Map();
-let renderCurrent = () => {};
-
-function registerView(name, fn) {
-  routes.set(name, fn);
-}
-
-function setRenderer(fn) {
-  renderCurrent = fn;
-}
-
-function go(view, params = {}, opts = {}) {
-  if (!routes.has(view)) {
-    console.warn('Нет представления', view);
-    return;
-  }
-  if (ui.view === 'session' && view !== 'session' && !opts.fromSession) {
-    // не мешаем активной тренировке
-  }
-  ui.view = view;
-  ui.params = params || {};
-  ui.sessionMode = view === 'session';
-  if (['today', 'programs', 'journal', 'progress', 'profile', 'exercises'].includes(view)) {
-    if (view !== 'exercises') ui.tab = view;
-  }
-  document.getElementById('app').classList.toggle('is-session', ui.sessionMode);
-  window.scrollTo({ top: 0, behavior: 'instant' });
-  renderCurrent();
-  updateTabbar();
-}
-
-function refresh() {
-  renderCurrent();
-  updateTabbar();
-}
-
-/* ---------- tabbar ---------- */
-const TABS = [
-  { id: 'today', label: 'Сегодня', icon: 'home' },
-  { id: 'programs', label: 'Программы', icon: 'layers' },
-  { id: 'journal', label: 'Журнал', icon: 'calendar' },
-  { id: 'progress', label: 'Прогресс', icon: 'chart' },
-  { id: 'profile', label: 'Профиль', icon: 'user' },
-];
-
-function mountTabbar(onNavigate) {
-  const host = document.getElementById('app');
-  const bar = h('nav', { class: 'tabbar', role: 'tablist' });
-  for (const t of TABS) {
-    const btn = h('button', {
-      class: 'tabbar__item',
-      'data-tab': t.id,
-      role: 'tab',
-      'aria-label': t.label,
-      html: `${icon(t.icon, 24)}<span>${t.label}</span>`,
-      onclick: () => {
-        haptic();
-        if (ui.view === 'session') {
-          if (typeof onNavigate === 'function' && onNavigate('session')) return;
-          return;
-        }
-        go(t.id);
-      },
-    });
-    bar.append(btn);
-  }
-  document.body.append(bar);
-  updateTabbar();
-  return bar;
-}
-
-function updateTabbar() {
-  const bar = $('.tabbar');
-  if (!bar) return;
-  bar.classList.toggle('hidden', ui.sessionMode);
-  for (const btn of bar.querySelectorAll('.tabbar__item')) {
-    btn.classList.toggle('is-active', btn.dataset.tab === ui.tab);
-  }
-}
-
-/* ---------- chrome: верхняя панель ---------- */
-function topbar({ title = '', sub = '', back = null, actions = '', cls = '' }) {
-  return `<header class="top ${cls}">
-    <div class="top__bar">
-      ${back ? `<button class="top__back" data-action="${back}" aria-label="Назад">${icon('chevronLeft', 22)}</button>` : ''}
-      <div class="grow">
-        <h1 class="top__title">${escapeHtml(title)}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</h1>
-      </div>
-      ${actions ? `<div class="top__actions">${actions}</div>` : ''}
-    </div>
-  </header>`;
-}
-
-function emptyState({ iconName = 'sparkles', title, text, action = '' }) {
-  return `<div class="empty">
-    <div class="empty__icon">${icon(iconName, 26)}</div>
-    <h3>${title}</h3>
-    <p>${text}</p>
-    ${action}
-  </div>`;
-}
-
-/* ---------- действий-делегирование ---------- */
-const actions = new Map();
-
-function action(name, fn) {
-  actions.set(name, fn);
-}
-
-function initActions() {
-  document.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-action]');
-    if (!el) return;
-    const name = el.dataset.action;
-    const fn = actions.get(name);
-    if (!fn) return;
-    e.preventDefault();
-    e.stopPropagation();
-    try {
-      Promise.resolve(fn(el, e)).catch(err => {
-        console.error('action', name, err);
-        toast(err.message || 'Не удалось выполнить действие', 'danger', 4500);
-      });
-    } catch (err) {
-      console.error('action', name, err);
-      toast(err.message || 'Не удалось выполнить действие', 'danger', 4500);
-    }
-  });
-}
-
-function getAction(name) {
-  return actions.get(name);
-}
-
-/* ---------- формы ---------- */
-function formValues(root, scope = '') {
-  const out = {};
-  const q = scope ? `${scope} [data-field]` : '[data-field]';
-  for (const el of root.querySelectorAll(q)) {
-    const k = el.dataset.field;
-    if (el.type === 'checkbox') out[k] = el.checked;
-    else if (el.type === 'radio') {
-      if (el.checked) out[k] = el.value;
-    } else out[k] = el.value;
-  }
-  return out;
-}
-
-/* ---------- тосты ---------- */
-function toast(text, kind = 'ok', ms = 2400, control = null) {
-  if (storageStatus.error && kind !== 'danger') { text = storageStatus.error; kind = 'danger'; ms = 6000; }
-  const host = document.getElementById('toasts');
-  const el = h('div', {
-    class: `toast ${kind === 'danger' ? 'toast--danger' : ''}`,
-    html: `${icon(kind === 'danger' ? 'alert' : kind === 'info' ? 'info' : 'check', 17)}<span>${escapeHtml(text)}</span>`,
-  });
-  host.append(el);
-  if (control) {
-    const button = h('button', { class: 'link', text: control.label });
-    button.addEventListener('click', () => {
-      try { control.onClick(); el.remove(); } catch (error) { toast(error.message, 'danger', 4500); }
-    });
-    el.append(button);
-  }
-  setTimeout(() => {
-    el.classList.add('is-out');
-    setTimeout(() => el.remove(), 240);
-  }, ms);
-  while (host.children.length > 3) host.firstElementChild.remove();
-}
-
-/* ---------- оверлеи / шторки ---------- */
-const overlayStack = [];
-
-function overlayRoot() {
-  return document.getElementById('overlays');
-}
-
-function sheet({ title = '', sub = '', body = '', foot = '', onClose = null, center = false, closeOnMask = true, id = '' }) {
-  const root = overlayRoot();
-  const wrap = h('div', { class: `sheet ${center ? 'sheet--center' : ''}`, id: id || undefined });
-  wrap.innerHTML = `
-    <div class="sheet__mask"></div>
-    <div class="sheet__panel" role="dialog" aria-modal="true">
-      ${center ? '' : '<div class="sheet__handle"></div>'}
-      ${
-        title
-          ? `<div class="sheet__head">
-              <div class="grow">
-                <div class="sheet__title">${escapeHtml(title)}</div>
-                ${sub ? `<div class="sheet__sub">${escapeHtml(sub)}</div>` : ''}
-              </div>
-              <button class="sheet__close" data-close aria-label="Закрыть">${icon('x', 18)}</button>
-            </div>`
-          : ''
-      }
-      <div class="sheet__body">${body}</div>
-      ${foot ? `<div class="sheet__foot">${foot}</div>` : ''}
-    </div>`;
-  let closed = false;
-  const close = (reason = 'close') => {
-    if (closed) return;
-    closed = true;
-    const i = overlayStack.indexOf(entry);
-    if (i >= 0) overlayStack.splice(i, 1);
-    wrap.remove();
-    if (!overlayStack.length) document.documentElement.classList.remove('has-sheet');
-    onClose?.(reason);
-  };
-  wrap.querySelector('.sheet__mask').addEventListener('click', () => {
-    if (closeOnMask) close('mask');
-  });
-  for (const el of wrap.querySelectorAll('[data-close]')) el.addEventListener('click', () => close('button'));
-  root.append(wrap);
-  const entry = { el: wrap, close };
-  overlayStack.push(entry);
-  document.documentElement.classList.add('has-sheet');
-  return entry;
-}
-
-function closeSheets() {
-  for (const s of [...overlayStack]) s.close('all');
-}
-
-function topSheet() {
-  return overlayStack[overlayStack.length - 1] || null;
-}
-
-function confirmDialog({ title, text, ok = 'Удалить', cancel = 'Отмена', danger = true }) {
-  return new Promise((resolve) => {
-    let answered = false;
-    const s = sheet({
-      center: true,
-      body: `<div class="dialog">
-        <h3>${escapeHtml(title)}</h3>
-        ${text ? `<p>${escapeHtml(text)}</p>` : ''}
-        <div class="btn-row">
-          <button class="btn btn--soft" data-answer="0">${cancel}</button>
-          <button class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-answer="1">${ok}</button>
-        </div>
-      </div>`,
-      onClose: () => {
-        if (!answered) resolve(false);
-      },
-    });
-    for (const btn of s.el.querySelectorAll('[data-answer]')) {
-      btn.addEventListener('click', () => {
-        answered = true;
-        resolve(btn.dataset.answer === '1');
-        s.close('answer');
-      });
-    }
-  });
-}
-
-function promptDialog({ title, label = '', value = '', placeholder = '', ok = 'Сохранить', multiline = false, inputType = 'text' }) {
-  return new Promise((resolve) => {
-    let answered = false;
-    const s = sheet({
-      center: true,
-      body: `<div class="dialog">
-        <h3>${escapeHtml(title)}</h3>
-        <div style="margin-top:16px">
-          ${label ? `<div class="field__label" style="margin-bottom:6px">${label}</div>` : ''}
-          ${
-            multiline
-              ? `<textarea class="textarea" data-pv placeholder="${placeholder}">${escapeHtml(value)}</textarea>`
-              : `<input class="input" data-pv type="${inputType}" value="${escapeHtml(value)}" placeholder="${placeholder}" />`
-          }
-        </div>
-        <div class="btn-row">
-          <button class="btn btn--soft" data-cancel>Отмена</button>
-          <button class="btn btn--primary" data-ok>${ok}</button>
-        </div>
-      </div>`,
-      onClose: () => {
-        if (!answered) resolve(null);
-      },
-    });
-    const input = s.el.querySelector('[data-pv]');
-    setTimeout(() => input?.focus(), 120);
-    const submit = () => {
-      answered = true;
-      resolve(input.value.trim());
-      s.close('answer');
-    };
-    s.el.querySelector('[data-ok]').addEventListener('click', submit);
-    s.el.querySelector('[data-cancel]').addEventListener('click', () => {
-      answered = true;
-      resolve(null);
-      s.close('cancel');
-    });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !multiline) submit();
-    });
-  });
-}
-
-/* ---------- сегменты-переключатели ---------- */
-function segmented(items, value, actionName, attr = 'value') {
-  return `<div class="segmented">${items
-    .map(
-      (it) =>
-        `<button data-action="${actionName}" data-${attr}="${escapeHtml(it.id)}" class="${it.id === value ? 'is-on' : ''}">${escapeHtml(it.label)}</button>`
-    )
-    .join('')}</div>`;
-}
-
-/* ---------- аватар-инициалы ---------- */
-function initials(name) {
-  const t = (name || '').trim();
-  if (!t) return 'А';
-  return t
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase();
-}
-
-/* ---------- нижний «липкий» блок ---------- */
-function stickyFoot(inner) {
-  return `<div class="sticky-foot">${inner}</div>`;
-}
-
-/* ---------- форматирование дельт ---------- */
-function deltaHtml(cur, prev, unit = '') {
-  if (!prev) return '';
-  const d = cur - prev;
-  if (Math.abs(d) < 0.01) return `<span class="muted">${icon('equal', 12)}</span>`;
-  const up = d > 0;
-  return `<span class="delta ${up ? 'delta--up' : 'delta--down'}">${icon(up ? 'arrowUpRight' : 'arrowDownRight', 12)}${Math.abs(d) < 10 ? d.toFixed(1).replace('.0', '') : Math.round(Math.abs(d))}${unit}</span>`;
-}
-
-/* ===== js\steps.js ===== */
-/* ============================================================
-   Шаги: ручной ввод, импорт из сторонних приложений и учёт
-   ходьбы в выносливости.
-   ============================================================ */
-
-
-
-
-const STEPS_PER_MINUTE = 100; // ≈100 шагов в минуту спокойной ходьбы
-
-function stepsMap() {
-  if (!state.steps || typeof state.steps !== 'object') state.steps = {};
-  return state.steps;
-}
-
-function stepsFor(dateIso) {
-  return num(stepsMap()[dateIso]) || 0;
-}
-
-function todaySteps() {
-  return stepsFor(isoDate(new Date()));
-}
-
-function setSteps(dateIso, count, { persist = true } = {}) {
-  const m = stepsMap();
-  const c = Math.max(0, Math.round(num(count)));
-  if (c > 0) m[dateIso] = c;
-  else delete m[dateIso];
-  if (persist) save({ immediate: true });
-}
-
-function addSteps(dateIso, delta) {
-  setSteps(dateIso, stepsFor(dateIso) + num(delta));
-}
-
-/** Ряд шагов за N дней: [{date, steps}] от старых к новым */
-function stepsSeries(days = 7) {
-  const out = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const d = isoDate(addDays(new Date(), -i));
-    out.push({ date: d, steps: stepsFor(d) });
-  }
-  return out;
-}
-
-function stepsSummary(days = 7) {
-  const s = stepsSeries(days);
-  const total = s.reduce((a, x) => a + x.steps, 0);
-  const active = s.filter((x) => x.steps > 0).length;
-  return {
-    series: s,
-    total,
-    days: s.length,
-    avg: active ? Math.round(total / s.length) : 0,
-    best: Math.max(0, ...s.map((x) => x.steps)),
-    minutes: Math.round(total / STEPS_PER_MINUTE),
-  };
-}
-
-function stepsInRange(from, to = isoDate(new Date())) {
-  const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
-  const entries = Object.entries(stepsMap()).filter(([date]) => date >= from && date <= to);
-  const total = entries.reduce((n, [, value]) => n + Math.max(0, num(value)), 0);
-  return { total, days, avg: Math.round(total / days), minutes: Math.round(total / STEPS_PER_MINUTE) };
-}
-
-/** Минуты «кардио» из шагов за период */
-function stepsMinutes(fromIso, toIso = isoDate(new Date())) {
-  const m = stepsMap();
-  let total = 0;
-  for (const [d, v] of Object.entries(m)) {
-    if (d >= fromIso && d <= toIso) total += num(v) || 0;
-  }
-  return Math.round(total / STEPS_PER_MINUTE);
-}
-
-/** Лист: добавить/изменить шаги за день */
-function openStepsSheet(dateIso = isoDate(new Date()), onSaved) {
-  const cur = stepsFor(dateIso);
-  const body = `<div class="dialog" style="padding:0">
-    <p style="margin-top:0">Сколько шагов прошли. Можно ввести вручную или импортировать из Здоровья / Google Fit.</p>
-    <div class="field" style="margin-top:14px">
-      <div class="field__label">Дата</div>
-      <input class="input" type="date" data-sd value="${dateIso}" max="${isoDate(new Date())}">
-    </div>
-    <div class="field" style="margin-top:10px">
-      <div class="field__label">Шаги</div>
-      <input class="input" type="number" inputmode="numeric" min="0" max="100000" data-sc value="${cur || ''}" placeholder="например, 8500">
-    </div>
-    <div class="chip-row" style="margin-top:12px">
-      ${[4000, 6000, 8000, 10000, 12000]
-        .map((v) => `<button class="chip" data-quick-steps="${v}">${v.toLocaleString('ru-RU')}</button>`)
-        .join('')}
-    </div>
-    <div class="btn-row" style="margin-top:16px">
-      <button class="btn btn--soft" data-close>Отмена</button>
-      <button class="btn btn--primary" data-save-steps>Сохранить</button>
-    </div>
-  </div>`;
-  const sh = sheet({ title: 'Шаги за день', body });
-  const dEl = sh.el.querySelector('[data-sd]');
-  const cEl = sh.el.querySelector('[data-sc]');
-  dEl.addEventListener('change', () => {
-    cEl.value = stepsFor(dEl.value) || '';
-  });
-  for (const b of sh.el.querySelectorAll('[data-quick-steps]')) {
-    b.addEventListener('click', () => {
-      cEl.value = b.dataset.quickSteps;
-      for (const x of sh.el.querySelectorAll('[data-quick-steps]')) x.classList.toggle('is-on', x === b);
-    });
-  }
-  sh.el.querySelector('[data-save-steps]').addEventListener('click', () => {
-    const d = dEl.value || isoDate(new Date());
-    setSteps(d, cEl.value);
-    sh.close('save');
-    toast('Шаги сохранены');
-    if (onSaved) onSaved();
-    else refresh();
-  });
-  return sh;
-}
-
-/**
- * Импорт из ссылки: ?steps=8500&date=2026-11-30
- * Так можно передавать шаги из приложения «Здоровье» через команду (Shortcuts).
- */
-function consumeStepsFromUrl() {
-  try {
-    const p = new URLSearchParams(location.search);
-    const raw = p.get('steps');
-    if (!raw) return false;
-    const date = p.get('date') || p.get('d') || isoDate(new Date());
-    const count = num(raw);
-    if (!(count > 0)) return false;
-    setSteps(date, count);
-    p.delete('steps');
-    p.delete('date');
-    p.delete('d');
-    const q = p.toString();
-    history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
-    return count;
-  } catch (e) {
-    console.error(e);
-    return false;
-  }
-}
-
-/** Импорт шагов из CSV/JSON: [{date, steps}] или "2026-11-30,8500" */
-function parseStepsText(text) {
-  const out = [];
-  const t = String(text || '').trim();
-  if (!t) return out;
-  if (t.startsWith('[') || t.startsWith('{')) {
-    try {
-      const data = JSON.parse(t);
-      const arr = Array.isArray(data) ? data : data.steps || data.data || [];
-      for (const row of arr) {
-        const d = row.date || row.day || row.d;
-        const c = row.steps || row.count || row.value || row.s;
-        if (d && c) out.push({ date: String(d).slice(0, 10), steps: num(c) });
-      }
-      return out;
-    } catch {
-      return out;
-    }
-  }
-  for (const line of t.split(/\r?\n/)) {
-    const m = line.match(/(\d{4}-\d{2}-\d{2})[;,\s]+(\d+)/);
-    if (m) out.push({ date: m[1], steps: num(m[2]) });
-  }
-  return out;
-}
-
-function importSteps(rows) {
-  let n = 0;
-  for (const r of rows) {
-    if (!r.date || !(r.steps > 0)) continue;
-    setSteps(r.date, r.steps);
-    n++;
-  }
-  return n;
-}
-
 /* ===== js\analytics.js ===== */
 /* ============================================================
    Аналитика: объём, история упражнений, рекорды, стрики
    ============================================================ */
-
 
 
 
@@ -5734,22 +5198,17 @@ function enduranceStats(fromIso, toIso = isoDate(new Date())) {
       actualByName[key] = (actualByName[key] || 0) + mins;
     }
   }
-  const walkRaw = stepsMinutes(fromIso, toIso);
-  const walkMin = walkRaw * 0.5;
-  if (walkMin > 0) byName['Шаги'] = (byName['Шаги'] || 0) + walkMin;
-  const trainMin = minutes;
-  minutes += walkMin;
+  const rawPct = target > 0 ? (minutes / target) * 100 : 0;
   return {
     minutes: Math.round(minutes),
     actualMinutes: Math.round(actualMinutes),
-    trainMinutes: Math.round(trainMin),
-    walkMinutes: Math.round(walkMin),
-    walkRawMinutes: walkRaw,
+    trainMinutes: Math.round(minutes),
     sessions,
     target,
-    pct: target > 0 ? Math.min(200, (minutes / target) * 100) : 0,
+    rawPct,
+    pct: Math.min(100, rawPct),
     byName: Object.entries(byName)
-      .map(([name, m]) => ({ name, minutes: Math.round(m), actualMinutes: Math.round(name === 'Шаги' ? walkRaw : actualByName[name] || 0) }))
+      .map(([name, m]) => ({ name, minutes: Math.round(m), actualMinutes: Math.round(actualByName[name] || 0) }))
       .sort((a, b) => b.minutes - a.minutes),
   };
 }
@@ -6914,6 +6373,357 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+/* ===== js\ui.js ===== */
+/* ============================================================
+   UI-инфраструктура: роутер, навигация, шторки, тосты, действия
+   ============================================================ */
+
+
+
+
+/* ---------- приложение / роутер ---------- */
+const ui = {
+  view: 'today',
+  tab: 'today',
+  params: {},
+  scrollY: 0,
+  sessionMode: false,
+};
+
+const routes = new Map();
+let renderCurrent = () => {};
+
+function registerView(name, fn) {
+  routes.set(name, fn);
+}
+
+function setRenderer(fn) {
+  renderCurrent = fn;
+}
+
+function go(view, params = {}, opts = {}) {
+  if (!routes.has(view)) {
+    console.warn('Нет представления', view);
+    return;
+  }
+  if (ui.view === 'session' && view !== 'session' && !opts.fromSession) {
+    // не мешаем активной тренировке
+  }
+  ui.view = view;
+  ui.params = params || {};
+  ui.sessionMode = view === 'session';
+  if (['today', 'programs', 'journal', 'progress', 'profile', 'exercises'].includes(view)) {
+    if (view !== 'exercises') ui.tab = view;
+  }
+  document.getElementById('app').classList.toggle('is-session', ui.sessionMode);
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  renderCurrent();
+  updateTabbar();
+}
+
+function refresh() {
+  renderCurrent();
+  updateTabbar();
+}
+
+/* ---------- tabbar ---------- */
+const TABS = [
+  { id: 'today', label: 'Сегодня', icon: 'home' },
+  { id: 'programs', label: 'Программы', icon: 'layers' },
+  { id: 'journal', label: 'Журнал', icon: 'calendar' },
+  { id: 'progress', label: 'Прогресс', icon: 'chart' },
+  { id: 'profile', label: 'Профиль', icon: 'user' },
+];
+
+function mountTabbar(onNavigate) {
+  const host = document.getElementById('app');
+  const bar = h('nav', { class: 'tabbar', role: 'tablist' });
+  for (const t of TABS) {
+    const btn = h('button', {
+      class: 'tabbar__item',
+      'data-tab': t.id,
+      role: 'tab',
+      'aria-label': t.label,
+      html: `${icon(t.icon, 24)}<span>${t.label}</span>`,
+      onclick: () => {
+        haptic();
+        if (ui.view === 'session') {
+          if (typeof onNavigate === 'function' && onNavigate('session')) return;
+          return;
+        }
+        go(t.id);
+      },
+    });
+    bar.append(btn);
+  }
+  document.body.append(bar);
+  updateTabbar();
+  return bar;
+}
+
+function updateTabbar() {
+  const bar = $('.tabbar');
+  if (!bar) return;
+  bar.classList.toggle('hidden', ui.sessionMode);
+  for (const btn of bar.querySelectorAll('.tabbar__item')) {
+    btn.classList.toggle('is-active', btn.dataset.tab === ui.tab);
+  }
+}
+
+/* ---------- chrome: верхняя панель ---------- */
+function topbar({ title = '', sub = '', back = null, actions = '', cls = '' }) {
+  return `<header class="top ${cls}">
+    <div class="top__bar">
+      ${back ? `<button class="top__back" data-action="${back}" aria-label="Назад">${icon('chevronLeft', 22)}</button>` : ''}
+      <div class="grow">
+        <h1 class="top__title">${escapeHtml(title)}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</h1>
+      </div>
+      ${actions ? `<div class="top__actions">${actions}</div>` : ''}
+    </div>
+  </header>`;
+}
+
+function emptyState({ iconName = 'sparkles', title, text, action = '' }) {
+  return `<div class="empty">
+    <div class="empty__icon">${icon(iconName, 26)}</div>
+    <h3>${title}</h3>
+    <p>${text}</p>
+    ${action}
+  </div>`;
+}
+
+/* ---------- действий-делегирование ---------- */
+const actions = new Map();
+
+function action(name, fn) {
+  actions.set(name, fn);
+}
+
+function initActions() {
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const name = el.dataset.action;
+    const fn = actions.get(name);
+    if (!fn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      Promise.resolve(fn(el, e)).catch(err => {
+        console.error('action', name, err);
+        toast(err.message || 'Не удалось выполнить действие', 'danger', 4500);
+      });
+    } catch (err) {
+      console.error('action', name, err);
+      toast(err.message || 'Не удалось выполнить действие', 'danger', 4500);
+    }
+  });
+}
+
+function getAction(name) {
+  return actions.get(name);
+}
+
+/* ---------- формы ---------- */
+function formValues(root, scope = '') {
+  const out = {};
+  const q = scope ? `${scope} [data-field]` : '[data-field]';
+  for (const el of root.querySelectorAll(q)) {
+    const k = el.dataset.field;
+    if (el.type === 'checkbox') out[k] = el.checked;
+    else if (el.type === 'radio') {
+      if (el.checked) out[k] = el.value;
+    } else out[k] = el.value;
+  }
+  return out;
+}
+
+/* ---------- тосты ---------- */
+function toast(text, kind = 'ok', ms = 2400, control = null) {
+  if (storageStatus.error && kind !== 'danger') { text = storageStatus.error; kind = 'danger'; ms = 6000; }
+  const host = document.getElementById('toasts');
+  const el = h('div', {
+    class: `toast ${kind === 'danger' ? 'toast--danger' : ''}`,
+    html: `${icon(kind === 'danger' ? 'alert' : kind === 'info' ? 'info' : 'check', 17)}<span>${escapeHtml(text)}</span>`,
+  });
+  host.append(el);
+  if (control) {
+    const button = h('button', { class: 'link', text: control.label });
+    button.addEventListener('click', () => {
+      try { control.onClick(); el.remove(); } catch (error) { toast(error.message, 'danger', 4500); }
+    });
+    el.append(button);
+  }
+  setTimeout(() => {
+    el.classList.add('is-out');
+    setTimeout(() => el.remove(), 240);
+  }, ms);
+  while (host.children.length > 3) host.firstElementChild.remove();
+}
+
+/* ---------- оверлеи / шторки ---------- */
+const overlayStack = [];
+
+function overlayRoot() {
+  return document.getElementById('overlays');
+}
+
+function sheet({ title = '', sub = '', body = '', foot = '', onClose = null, center = false, closeOnMask = true, id = '' }) {
+  const root = overlayRoot();
+  const wrap = h('div', { class: `sheet ${center ? 'sheet--center' : ''}`, id: id || undefined });
+  wrap.innerHTML = `
+    <div class="sheet__mask"></div>
+    <div class="sheet__panel" role="dialog" aria-modal="true">
+      ${center ? '' : '<div class="sheet__handle"></div>'}
+      ${
+        title
+          ? `<div class="sheet__head">
+              <div class="grow">
+                <div class="sheet__title">${escapeHtml(title)}</div>
+                ${sub ? `<div class="sheet__sub">${escapeHtml(sub)}</div>` : ''}
+              </div>
+              <button class="sheet__close" data-close aria-label="Закрыть">${icon('x', 18)}</button>
+            </div>`
+          : ''
+      }
+      <div class="sheet__body">${body}</div>
+      ${foot ? `<div class="sheet__foot">${foot}</div>` : ''}
+    </div>`;
+  let closed = false;
+  const close = (reason = 'close') => {
+    if (closed) return;
+    closed = true;
+    const i = overlayStack.indexOf(entry);
+    if (i >= 0) overlayStack.splice(i, 1);
+    wrap.remove();
+    if (!overlayStack.length) document.documentElement.classList.remove('has-sheet');
+    onClose?.(reason);
+  };
+  wrap.querySelector('.sheet__mask').addEventListener('click', () => {
+    if (closeOnMask) close('mask');
+  });
+  for (const el of wrap.querySelectorAll('[data-close]')) el.addEventListener('click', () => close('button'));
+  root.append(wrap);
+  const entry = { el: wrap, close };
+  overlayStack.push(entry);
+  document.documentElement.classList.add('has-sheet');
+  return entry;
+}
+
+function closeSheets() {
+  for (const s of [...overlayStack]) s.close('all');
+}
+
+function topSheet() {
+  return overlayStack[overlayStack.length - 1] || null;
+}
+
+function confirmDialog({ title, text, ok = 'Удалить', cancel = 'Отмена', danger = true }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const s = sheet({
+      center: true,
+      body: `<div class="dialog">
+        <h3>${escapeHtml(title)}</h3>
+        ${text ? `<p>${escapeHtml(text)}</p>` : ''}
+        <div class="btn-row">
+          <button class="btn btn--soft" data-answer="0">${cancel}</button>
+          <button class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-answer="1">${ok}</button>
+        </div>
+      </div>`,
+      onClose: () => {
+        if (!answered) resolve(false);
+      },
+    });
+    for (const btn of s.el.querySelectorAll('[data-answer]')) {
+      btn.addEventListener('click', () => {
+        answered = true;
+        resolve(btn.dataset.answer === '1');
+        s.close('answer');
+      });
+    }
+  });
+}
+
+function promptDialog({ title, label = '', value = '', placeholder = '', ok = 'Сохранить', multiline = false, inputType = 'text' }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const s = sheet({
+      center: true,
+      body: `<div class="dialog">
+        <h3>${escapeHtml(title)}</h3>
+        <div style="margin-top:16px">
+          ${label ? `<div class="field__label" style="margin-bottom:6px">${label}</div>` : ''}
+          ${
+            multiline
+              ? `<textarea class="textarea" data-pv placeholder="${placeholder}">${escapeHtml(value)}</textarea>`
+              : `<input class="input" data-pv type="${inputType}" value="${escapeHtml(value)}" placeholder="${placeholder}" />`
+          }
+        </div>
+        <div class="btn-row">
+          <button class="btn btn--soft" data-cancel>Отмена</button>
+          <button class="btn btn--primary" data-ok>${ok}</button>
+        </div>
+      </div>`,
+      onClose: () => {
+        if (!answered) resolve(null);
+      },
+    });
+    const input = s.el.querySelector('[data-pv]');
+    setTimeout(() => input?.focus(), 120);
+    const submit = () => {
+      answered = true;
+      resolve(input.value.trim());
+      s.close('answer');
+    };
+    s.el.querySelector('[data-ok]').addEventListener('click', submit);
+    s.el.querySelector('[data-cancel]').addEventListener('click', () => {
+      answered = true;
+      resolve(null);
+      s.close('cancel');
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !multiline) submit();
+    });
+  });
+}
+
+/* ---------- сегменты-переключатели ---------- */
+function segmented(items, value, actionName, attr = 'value') {
+  return `<div class="segmented">${items
+    .map(
+      (it) =>
+        `<button data-action="${actionName}" data-${attr}="${escapeHtml(it.id)}" class="${it.id === value ? 'is-on' : ''}">${escapeHtml(it.label)}</button>`
+    )
+    .join('')}</div>`;
+}
+
+/* ---------- аватар-инициалы ---------- */
+function initials(name) {
+  const t = (name || '').trim();
+  if (!t) return 'А';
+  return t
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
+}
+
+/* ---------- нижний «липкий» блок ---------- */
+function stickyFoot(inner) {
+  return `<div class="sticky-foot">${inner}</div>`;
+}
+
+/* ---------- форматирование дельт ---------- */
+function deltaHtml(cur, prev, unit = '') {
+  if (!prev) return '';
+  const d = cur - prev;
+  if (Math.abs(d) < 0.01) return `<span class="muted">${icon('equal', 12)}</span>`;
+  const up = d > 0;
+  return `<span class="delta ${up ? 'delta--up' : 'delta--down'}">${icon(up ? 'arrowUpRight' : 'arrowDownRight', 12)}${Math.abs(d) < 10 ? d.toFixed(1).replace('.0', '') : Math.round(Math.abs(d))}${unit}</span>`;
+}
+
 /* ===== js\session.js ===== */
 /* ============================================================
    Активная тренировка: старт, подходы, отдых, завершение
@@ -7294,6 +7104,182 @@ function fillFromLast(itemId) {
 /* ---------- сессия: применение настроек таймера ---------- */
 function syncTimerSettings() {
   applySettings(state.settings);
+}
+
+/* ===== js\steps.js ===== */
+/* ============================================================
+   Шаги: дневные итоги, импорт и выполнение дневной цели.
+   ============================================================ */
+
+
+
+
+function stepsMap() {
+  if (!state.steps || typeof state.steps !== 'object') state.steps = {};
+  return state.steps;
+}
+
+function stepsFor(dateIso) {
+  return num(stepsMap()[dateIso]) || 0;
+}
+
+function todaySteps() {
+  return stepsFor(isoDate(new Date()));
+}
+
+function setSteps(dateIso, count, { persist = true } = {}) {
+  const m = stepsMap();
+  const c = Math.max(0, Math.round(num(count)));
+  if (c > 0) m[dateIso] = c;
+  else delete m[dateIso];
+  if (persist) save({ immediate: true });
+}
+
+function addSteps(dateIso, delta) {
+  setSteps(dateIso, stepsFor(dateIso) + num(delta));
+}
+
+/** Ряд шагов за N дней: [{date, steps}] от старых к новым */
+function stepsSeries(days = 7) {
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = isoDate(addDays(new Date(), -i));
+    out.push({ date: d, steps: stepsFor(d) });
+  }
+  return out;
+}
+
+function stepsSummary(days = 7) {
+  const s = stepsSeries(days);
+  const total = s.reduce((a, x) => a + x.steps, 0);
+  const active = s.filter((x) => x.steps > 0).length;
+  return {
+    series: s,
+    total,
+    days: s.length,
+    avg: active ? Math.round(total / s.length) : 0,
+    best: Math.max(0, ...s.map((x) => x.steps)),
+  };
+}
+
+function stepsInRange(from, to = isoDate(new Date()), dailyGoal = state.settings.stepsGoal) {
+  const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
+  const goal = Math.max(100, Math.min(100000, num(dailyGoal, 8000)));
+  const entries = Object.entries(stepsMap()).filter(([date]) => date >= from && date <= to);
+  const total = entries.reduce((n, [, value]) => n + Math.max(0, num(value)), 0);
+  // Каждый день даёт не более одной дневной цели. Не нужно строить
+  // ряд всех дат: отсутствующие дни уже входят в знаменатель days.
+  const credited = entries.reduce((n, [, value]) => n + Math.min(goal, Math.max(0, num(value))), 0);
+  const goalDays = entries.filter(([, value]) => num(value) >= goal).length;
+  return { total, days, avg: Math.round(total / days), goalDays,
+    pct: Math.min(100, credited / (goal * days) * 100) };
+}
+
+/** Лист: добавить/изменить шаги за день */
+function openStepsSheet(dateIso = isoDate(new Date()), onSaved) {
+  const cur = stepsFor(dateIso);
+  const body = `<div class="dialog" style="padding:0">
+    <p style="margin-top:0">Сколько шагов прошли. Можно ввести вручную или импортировать из Здоровья / Google Fit.</p>
+    <div class="field" style="margin-top:14px">
+      <div class="field__label">Дата</div>
+      <input class="input" type="date" data-sd value="${dateIso}" max="${isoDate(new Date())}">
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field__label">Шаги</div>
+      <input class="input" type="number" inputmode="numeric" min="0" max="100000" data-sc value="${cur || ''}" placeholder="например, 8500">
+    </div>
+    <div class="chip-row" style="margin-top:12px">
+      ${[4000, 6000, 8000, 10000, 12000]
+        .map((v) => `<button class="chip" data-quick-steps="${v}">${v.toLocaleString('ru-RU')}</button>`)
+        .join('')}
+    </div>
+    <div class="btn-row" style="margin-top:16px">
+      <button class="btn btn--soft" data-close>Отмена</button>
+      <button class="btn btn--primary" data-save-steps>Сохранить</button>
+    </div>
+  </div>`;
+  const sh = sheet({ title: 'Шаги за день', body });
+  const dEl = sh.el.querySelector('[data-sd]');
+  const cEl = sh.el.querySelector('[data-sc]');
+  dEl.addEventListener('change', () => {
+    cEl.value = stepsFor(dEl.value) || '';
+  });
+  for (const b of sh.el.querySelectorAll('[data-quick-steps]')) {
+    b.addEventListener('click', () => {
+      cEl.value = b.dataset.quickSteps;
+      for (const x of sh.el.querySelectorAll('[data-quick-steps]')) x.classList.toggle('is-on', x === b);
+    });
+  }
+  sh.el.querySelector('[data-save-steps]').addEventListener('click', () => {
+    const d = dEl.value || isoDate(new Date());
+    setSteps(d, cEl.value);
+    sh.close('save');
+    toast('Шаги сохранены');
+    if (onSaved) onSaved();
+    else refresh();
+  });
+  return sh;
+}
+
+/**
+ * Импорт из ссылки: ?steps=8500&date=2026-11-30
+ * Так можно передавать шаги из приложения «Здоровье» через команду (Shortcuts).
+ */
+function consumeStepsFromUrl() {
+  try {
+    const p = new URLSearchParams(location.search);
+    const raw = p.get('steps');
+    if (!raw) return false;
+    const date = p.get('date') || p.get('d') || isoDate(new Date());
+    const count = num(raw);
+    if (!(count > 0)) return false;
+    setSteps(date, count);
+    p.delete('steps');
+    p.delete('date');
+    p.delete('d');
+    const q = p.toString();
+    history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
+    return count;
+  } catch (e) {
+    console.error(e);
+    return false;
+  }
+}
+
+/** Импорт шагов из CSV/JSON: [{date, steps}] или "2026-11-30,8500" */
+function parseStepsText(text) {
+  const out = [];
+  const t = String(text || '').trim();
+  if (!t) return out;
+  if (t.startsWith('[') || t.startsWith('{')) {
+    try {
+      const data = JSON.parse(t);
+      const arr = Array.isArray(data) ? data : data.steps || data.data || [];
+      for (const row of arr) {
+        const d = row.date || row.day || row.d;
+        const c = row.steps || row.count || row.value || row.s;
+        if (d && c) out.push({ date: String(d).slice(0, 10), steps: num(c) });
+      }
+      return out;
+    } catch {
+      return out;
+    }
+  }
+  for (const line of t.split(/\r?\n/)) {
+    const m = line.match(/(\d{4}-\d{2}-\d{2})[;,\s]+(\d+)/);
+    if (m) out.push({ date: m[1], steps: num(m[2]) });
+  }
+  return out;
+}
+
+function importSteps(rows) {
+  let n = 0;
+  for (const r of rows) {
+    if (!r.date || !(r.steps > 0)) continue;
+    setSteps(r.date, r.steps);
+    n++;
+  }
+  return n;
 }
 
 /* ===== js\stepsync.js ===== */
@@ -10159,9 +10145,9 @@ function renderProgress() {
   });
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
   const sports = sportBreakdown(from, isoDate(new Date()));
-  const endurance = enduranceStats(from, isoDate(new Date()));
-  const steps = stepsInRange(from, to);
-  const stepPct = steps.total / (stepGoal * periodDays) * 100;
+  const endurance = enduranceStats(from, to);
+  const steps = stepsInRange(from, to, stepGoal);
+  const stepPct = steps.pct;
   const stepBins = bins.map(bin => ({ ...bin, steps: stepsInRange(bin.from, bin.to).total }));
   const bestStepsBin = Math.max(stepGoal, ...stepBins.map(b => b.steps));
   const syncStatus = stepsSyncStatus();
@@ -10177,7 +10163,7 @@ function renderProgress() {
     <div class="pad activity-panels">
       <details class="card activity-panel" data-progress-panel="endurance" ${progressPanels.has('endurance') ? 'open' : ''}>
         <summary>
-          <span class="activity-panel__label">Выносливость</span>
+          <span class="activity-panel__label">Спорт и кардио</span>
           <span class="activity-panel__value num">${endurance.minutes} мин</span>
           <span class="activity-panel__pct num">${Math.round(endurance.pct)}%</span>
         </summary>
@@ -10188,7 +10174,8 @@ function renderProgress() {
         </div>
         <div class="endu__bar"><i style="width:${Math.min(100, endurance.pct)}%"></i></div>
         <div class="endu__sub">
-          цель ${endurance.target} мин за ${periodLabel(period).toLowerCase()} · тренировки ${endurance.trainMinutes} мин + шаги ${endurance.walkMinutes} мин
+          тренировки ${endurance.trainMinutes} из ${endurance.target} зачётных мин за ${periodLabel(period).toLowerCase()}
+          ${endurance.rawPct > 100 ? ` · сверх цели ${Math.max(0, endurance.minutes - endurance.target)} мин` : ''}
         </div>
         ${
           endurance.byName.length
@@ -10200,7 +10187,7 @@ function renderProgress() {
                 .join("")}</div>`
             : ""
         }
-          <div class="hint-box" style="margin-top:10px">Цель — ${enduranceTarget()} мин в неделю. В списке: фактическое время → вклад в выносливость с коэффициентом активности. Шаги переводятся в минуты приблизительно.</div>
+          <div class="hint-box" style="margin-top:10px">Цель тренировок — ${enduranceTarget()} мин в неделю. В списке: фактическое время → зачётные минуты с коэффициентом активности. Шаги учитываются отдельно по дневной цели.</div>
         </div>
       </details>
 
@@ -10229,7 +10216,8 @@ function renderProgress() {
             })
             .join("")}
         </div>
-        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за период</div>
+        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · цель выполнена в ${steps.goalDays} из ${periodDays} дней</div>
+        <div class="hint-box" style="margin-top:10px">Процент — среднее выполнения цели по дням. Каждый день даёт максимум 100%; превышение дневной цели не переносится на другие дни.</div>
         <div class="endu__sub" data-steps-sync-status style="margin-top:10px">${escapeHtml(syncStatus)}</div>
         </div>
       </details>
@@ -10967,7 +10955,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.7.2 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.7.3 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -11122,7 +11110,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.7.2',
+    sub: 'Дневник тренировок v2.7.3',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -11232,7 +11220,7 @@ async function restoreBeforeImport() {
 function progressGoalsSheet() {
   const fields = [
     ['stepsGoal', 'Шагов в день', stepsTarget(), 100, 100000, 100],
-    ['enduranceGoal', 'Минут выносливости в неделю', enduranceTarget(), 10, 3000, 10],
+    ['enduranceGoal', 'Зачётных минут спорта и кардио в неделю', enduranceTarget(), 10, 3000, 10],
     ['muscleWeeklyGoal', 'Взвешенных тренировок мышцы за неделю', muscleTarget('week'), 0.25, 50, 0.25],
     ['muscleMonthlyGoal', 'Взвешенных тренировок мышцы за 30 дней', muscleTarget('month'), 0.25, 50, 0.25],
   ];

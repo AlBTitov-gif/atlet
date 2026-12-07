@@ -106,7 +106,7 @@ assert.equal(await syncSteps(), 2);
 assert.equal(state.steps[today], 8500);
 assert.ok(refreshes > 0);
 assert.equal(lastScrollTop, 520);
-assert.equal(enduranceStats(today, today).walkMinutes, 43);
+assert.equal(enduranceStats(today, today).minutes, 0, 'steps do not become training minutes');
 assert.equal(await syncSteps(), 0);
 assert.equal(state.steps[today], 8500);
 assert.ok(stepsSyncStatus().includes(today));
