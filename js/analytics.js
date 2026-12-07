@@ -4,7 +4,6 @@
 import { baseExercises, GROUPS } from './exercises.js';
 import { SPORTS, isSport, sportOf, sportScore, sportIntensity, MINUTES_PER_SET } from './sports.js';
 import { MUSCLES, exerciseMuscles } from './muscles.js';
-import { stepsMinutes, STEPS_PER_MINUTE } from './steps.js';
 import { num, sum, e1rm, isoDate, startOfWeek, addDays, parseDate, daysBetween, groupBy } from './utils.js';
 import { state } from './store.js';
 import { setMinutes, activityMinutes } from './activity.js';
@@ -404,22 +403,17 @@ export function enduranceStats(fromIso, toIso = isoDate(new Date())) {
       actualByName[key] = (actualByName[key] || 0) + mins;
     }
   }
-  const walkRaw = stepsMinutes(fromIso, toIso);
-  const walkMin = walkRaw * 0.5;
-  if (walkMin > 0) byName['Шаги'] = (byName['Шаги'] || 0) + walkMin;
-  const trainMin = minutes;
-  minutes += walkMin;
+  const rawPct = target > 0 ? (minutes / target) * 100 : 0;
   return {
     minutes: Math.round(minutes),
     actualMinutes: Math.round(actualMinutes),
-    trainMinutes: Math.round(trainMin),
-    walkMinutes: Math.round(walkMin),
-    walkRawMinutes: walkRaw,
+    trainMinutes: Math.round(minutes),
     sessions,
     target,
-    pct: target > 0 ? Math.min(200, (minutes / target) * 100) : 0,
+    rawPct,
+    pct: Math.min(100, rawPct),
     byName: Object.entries(byName)
-      .map(([name, m]) => ({ name, minutes: Math.round(m), actualMinutes: Math.round(name === 'Шаги' ? walkRaw : actualByName[name] || 0) }))
+      .map(([name, m]) => ({ name, minutes: Math.round(m), actualMinutes: Math.round(actualByName[name] || 0) }))
       .sort((a, b) => b.minutes - a.minutes),
   };
 }

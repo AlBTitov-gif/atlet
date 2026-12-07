@@ -54,9 +54,9 @@ export default function renderProgress() {
   });
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
   const sports = sportBreakdown(from, isoDate(new Date()));
-  const endurance = enduranceStats(from, isoDate(new Date()));
-  const steps = stepsInRange(from, to);
-  const stepPct = steps.total / (stepGoal * periodDays) * 100;
+  const endurance = enduranceStats(from, to);
+  const steps = stepsInRange(from, to, stepGoal);
+  const stepPct = steps.pct;
   const stepBins = bins.map(bin => ({ ...bin, steps: stepsInRange(bin.from, bin.to).total }));
   const bestStepsBin = Math.max(stepGoal, ...stepBins.map(b => b.steps));
   const syncStatus = stepsSyncStatus();
@@ -72,7 +72,7 @@ export default function renderProgress() {
     <div class="pad activity-panels">
       <details class="card activity-panel" data-progress-panel="endurance" ${progressPanels.has('endurance') ? 'open' : ''}>
         <summary>
-          <span class="activity-panel__label">Выносливость</span>
+          <span class="activity-panel__label">Спорт и кардио</span>
           <span class="activity-panel__value num">${endurance.minutes} мин</span>
           <span class="activity-panel__pct num">${Math.round(endurance.pct)}%</span>
         </summary>
@@ -83,7 +83,8 @@ export default function renderProgress() {
         </div>
         <div class="endu__bar"><i style="width:${Math.min(100, endurance.pct)}%"></i></div>
         <div class="endu__sub">
-          цель ${endurance.target} мин за ${periodLabel(period).toLowerCase()} · тренировки ${endurance.trainMinutes} мин + шаги ${endurance.walkMinutes} мин
+          тренировки ${endurance.trainMinutes} из ${endurance.target} зачётных мин за ${periodLabel(period).toLowerCase()}
+          ${endurance.rawPct > 100 ? ` · сверх цели ${Math.max(0, endurance.minutes - endurance.target)} мин` : ''}
         </div>
         ${
           endurance.byName.length
@@ -95,7 +96,7 @@ export default function renderProgress() {
                 .join("")}</div>`
             : ""
         }
-          <div class="hint-box" style="margin-top:10px">Цель — ${enduranceTarget()} мин в неделю. В списке: фактическое время → вклад в выносливость с коэффициентом активности. Шаги переводятся в минуты приблизительно.</div>
+          <div class="hint-box" style="margin-top:10px">Цель тренировок — ${enduranceTarget()} мин в неделю. В списке: фактическое время → зачётные минуты с коэффициентом активности. Шаги учитываются отдельно по дневной цели.</div>
         </div>
       </details>
 
@@ -124,7 +125,8 @@ export default function renderProgress() {
             })
             .join("")}
         </div>
-        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · ${steps.minutes} мин ходьбы за период</div>
+        <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · цель выполнена в ${steps.goalDays} из ${periodDays} дней</div>
+        <div class="hint-box" style="margin-top:10px">Процент — среднее выполнения цели по дням. Каждый день даёт максимум 100%; превышение дневной цели не переносится на другие дни.</div>
         <div class="endu__sub" data-steps-sync-status style="margin-top:10px">${escapeHtml(syncStatus)}</div>
         </div>
       </details>

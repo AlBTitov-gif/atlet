@@ -1,12 +1,9 @@
 /* ============================================================
-   Шаги: ручной ввод, импорт из сторонних приложений и учёт
-   ходьбы в выносливости.
+   Шаги: дневные итоги, импорт и выполнение дневной цели.
    ============================================================ */
 import { state, save } from './store.js';
 import { isoDate, addDays, num } from './utils.js';
 import { sheet, toast, refresh } from './ui.js';
-
-export const STEPS_PER_MINUTE = 100; // ≈100 шагов в минуту спокойной ходьбы
 
 export function stepsMap() {
   if (!state.steps || typeof state.steps !== 'object') state.steps = {};
@@ -53,25 +50,20 @@ export function stepsSummary(days = 7) {
     days: s.length,
     avg: active ? Math.round(total / s.length) : 0,
     best: Math.max(0, ...s.map((x) => x.steps)),
-    minutes: Math.round(total / STEPS_PER_MINUTE),
   };
 }
 
-export function stepsInRange(from, to = isoDate(new Date())) {
+export function stepsInRange(from, to = isoDate(new Date()), dailyGoal = state.settings.stepsGoal) {
   const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
+  const goal = Math.max(100, Math.min(100000, num(dailyGoal, 8000)));
   const entries = Object.entries(stepsMap()).filter(([date]) => date >= from && date <= to);
   const total = entries.reduce((n, [, value]) => n + Math.max(0, num(value)), 0);
-  return { total, days, avg: Math.round(total / days), minutes: Math.round(total / STEPS_PER_MINUTE) };
-}
-
-/** Минуты «кардио» из шагов за период */
-export function stepsMinutes(fromIso, toIso = isoDate(new Date())) {
-  const m = stepsMap();
-  let total = 0;
-  for (const [d, v] of Object.entries(m)) {
-    if (d >= fromIso && d <= toIso) total += num(v) || 0;
-  }
-  return Math.round(total / STEPS_PER_MINUTE);
+  // Каждый день даёт не более одной дневной цели. Не нужно строить
+  // ряд всех дат: отсутствующие дни уже входят в знаменатель days.
+  const credited = entries.reduce((n, [, value]) => n + Math.min(goal, Math.max(0, num(value))), 0);
+  const goalDays = entries.filter(([, value]) => num(value) >= goal).length;
+  return { total, days, avg: Math.round(total / days), goalDays,
+    pct: Math.min(100, credited / (goal * days) * 100) };
 }
 
 /** Лист: добавить/изменить шаги за день */

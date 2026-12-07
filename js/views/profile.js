@@ -211,7 +211,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.7.2 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.7.3 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -366,7 +366,7 @@ export function installHelpSheet() {
 export function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.7.2',
+    sub: 'Дневник тренировок v2.7.3',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -476,7 +476,7 @@ export async function restoreBeforeImport() {
 export function progressGoalsSheet() {
   const fields = [
     ['stepsGoal', 'Шагов в день', stepsTarget(), 100, 100000, 100],
-    ['enduranceGoal', 'Минут выносливости в неделю', enduranceTarget(), 10, 3000, 10],
+    ['enduranceGoal', 'Зачётных минут спорта и кардио в неделю', enduranceTarget(), 10, 3000, 10],
     ['muscleWeeklyGoal', 'Взвешенных тренировок мышцы за неделю', muscleTarget('week'), 0.25, 50, 0.25],
     ['muscleMonthlyGoal', 'Взвешенных тренировок мышцы за 30 дней', muscleTarget('month'), 0.25, 50, 0.25],
   ];
