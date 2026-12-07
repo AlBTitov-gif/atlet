@@ -58,12 +58,11 @@ export function stepsInRange(from, to = isoDate(new Date()), dailyGoal = state.s
   const goal = Math.max(100, Math.min(100000, num(dailyGoal, 8000)));
   const entries = Object.entries(stepsMap()).filter(([date]) => date >= from && date <= to);
   const total = entries.reduce((n, [, value]) => n + Math.max(0, num(value)), 0);
-  // Каждый день даёт не более одной дневной цели. Не нужно строить
-  // ряд всех дат: отсутствующие дни уже входят в знаменатель days.
-  const credited = entries.reduce((n, [, value]) => n + Math.min(goal, Math.max(0, num(value))), 0);
+  // Среднее дневных процентов без потолка: 12000 / 8000 = 150%.
+  // Отсутствующие дни входят в знаменатель days с результатом 0%.
   const goalDays = entries.filter(([, value]) => num(value) >= goal).length;
   return { total, days, avg: Math.round(total / days), goalDays,
-    pct: Math.min(100, credited / (goal * days) * 100) };
+    pct: total / (goal * days) * 100 };
 }
 
 /** Лист: добавить/изменить шаги за день */

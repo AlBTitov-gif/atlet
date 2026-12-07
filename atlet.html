@@ -7167,12 +7167,11 @@ function stepsInRange(from, to = isoDate(new Date()), dailyGoal = state.settings
   const goal = Math.max(100, Math.min(100000, num(dailyGoal, 8000)));
   const entries = Object.entries(stepsMap()).filter(([date]) => date >= from && date <= to);
   const total = entries.reduce((n, [, value]) => n + Math.max(0, num(value)), 0);
-  // Каждый день даёт не более одной дневной цели. Не нужно строить
-  // ряд всех дат: отсутствующие дни уже входят в знаменатель days.
-  const credited = entries.reduce((n, [, value]) => n + Math.min(goal, Math.max(0, num(value))), 0);
+  // Среднее дневных процентов без потолка: 12000 / 8000 = 150%.
+  // Отсутствующие дни входят в знаменатель days с результатом 0%.
   const goalDays = entries.filter(([, value]) => num(value) >= goal).length;
   return { total, days, avg: Math.round(total / days), goalDays,
-    pct: Math.min(100, credited / (goal * days) * 100) };
+    pct: total / (goal * days) * 100 };
 }
 
 /** Лист: добавить/изменить шаги за день */
@@ -10217,7 +10216,7 @@ function renderProgress() {
             .join("")}
         </div>
         <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · цель выполнена в ${steps.goalDays} из ${periodDays} дней</div>
-        <div class="hint-box" style="margin-top:10px">Процент — среднее выполнения цели по дням. Каждый день даёт максимум 100%; превышение дневной цели не переносится на другие дни.</div>
+        <div class="hint-box" style="margin-top:10px">Процент — среднее выполнения цели по дням, без ограничения сверху. Например, при цели 8 000 шагов: 12 000 = 150%. Дни без шагов учитываются как 0%.</div>
         <div class="endu__sub" data-steps-sync-status style="margin-top:10px">${escapeHtml(syncStatus)}</div>
         </div>
       </details>
@@ -10955,7 +10954,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.7.3 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.7.4 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -11110,7 +11109,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.7.3',
+    sub: 'Дневник тренировок v2.7.4',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
