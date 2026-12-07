@@ -126,7 +126,7 @@ export default function renderProgress() {
             .join("")}
         </div>
         <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · цель выполнена в ${steps.goalDays} из ${periodDays} дней</div>
-        <div class="hint-box" style="margin-top:10px">Процент — среднее выполнения цели по дням. Каждый день даёт максимум 100%; превышение дневной цели не переносится на другие дни.</div>
+        <div class="hint-box" style="margin-top:10px">Процент — среднее выполнения цели по дням, без ограничения сверху. Например, при цели 8 000 шагов: 12 000 = 150%. Дни без шагов учитываются как 0%.</div>
         <div class="endu__sub" data-steps-sync-status style="margin-top:10px">${escapeHtml(syncStatus)}</div>
         </div>
       </details>
