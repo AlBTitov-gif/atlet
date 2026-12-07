@@ -4,14 +4,16 @@
  * POST ?token=..&import=history, JSON {steps:{'YYYY-MM-DD':8500}}: history.
  * GET ?token=..&from=YYYY-MM-DD: merged history and newer daily uploads.
  */
-addEventListener('fetch', event => event.respondWith(handle(event.request)));
+export default {
+  fetch(request, env) { return handle(request, env.STEPS); },
+};
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'content-type',
   'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
   'Cache-Control': 'no-store',
 };
-async function handle(request) {
+async function handle(request, STEPS) {
   if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
   const url = new URL(request.url);
   const token = url.searchParams.get('token') || '';
@@ -32,7 +34,7 @@ async function handle(request) {
         for (const [date, count] of Object.entries(entries)) {
           if (!validDate(date) || date > todayMsk() || !validCount(count)) return json({ error: 'invalid history row', date }, 400);
         }
-        const archive = await readArchive(archiveKey);
+        const archive = await readArchive(archiveKey, STEPS);
         const updatedAt = Date.now();
         for (const [date, steps] of Object.entries(entries)) archive[date] = { steps, updatedAt };
         // One KV write, avoiding the daily write quota for a multi-year import.
@@ -51,7 +53,7 @@ async function handle(request) {
     if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405);
     const from = url.searchParams.get('from') || '1970-01-01';
     if (!validDate(from)) return json({ error: 'invalid from date' }, 400);
-    const archive = await readArchive(archiveKey);
+    const archive = await readArchive(archiveKey, STEPS);
     const out = {};
     for (const [date, row] of Object.entries(archive)) {
       if (validDate(date) && date >= from && validCount(row.steps)) out[date] = row.steps;
@@ -63,7 +65,7 @@ async function handle(request) {
       const keys = page.keys.filter(k => {
         const date = k.name.slice(prefix.length);
         return validDate(date) && date >= from &&
-          (!archive[date] || (k.metadata?.updatedAt || 0) > archive[date].updatedAt);
+          (!archive[date] || (k.metadata?.updatedAt || 0) >= archive[date].updatedAt);
       });
       for (let i = 0; i < keys.length; i += 32) {
         await Promise.all(keys.slice(i, i + 32).map(async k => {
@@ -79,7 +81,7 @@ async function handle(request) {
     return json({ error: 'storage unavailable' }, 503);
   }
 }
-async function readArchive(key) {
+async function readArchive(key, STEPS) {
   const value = await STEPS.get(key);
   return value ? JSON.parse(value) : {};
 }
