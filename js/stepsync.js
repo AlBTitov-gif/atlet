@@ -5,7 +5,7 @@
    ваш личный адрес-приёмник, а приложение забирает их оттуда.
    ============================================================ */
 import { state, save } from './store.js';
-import { isoDate, addDays, escapeHtml } from './utils.js';
+import { isoDate, escapeHtml } from './utils.js';
 import { sheet, toast, refresh, ui } from './ui.js';
 import { setSteps, stepsFor } from './steps.js';
 
@@ -61,7 +61,9 @@ async function receiveSteps(silent) {
     if (!silent) toast('Сначала включите автошаги и укажите адрес', 'danger');
     return 0;
   }
-  const from = isoDate(addDays(new Date(), -30));
+  // Приёмник хранит и историю импорта из «Здоровья». Она нужна для
+  // периодов 90 дней / Всё, в том числе при открытии на новом устройстве.
+  const from = '1970-01-01';
   const to = isoDate(new Date());
   const receiver = c.url;
   const token = c.token;
@@ -88,7 +90,9 @@ async function receiveSteps(silent) {
       const count = Math.round(r.steps);
       // Это итог за день, а не прибавка. Повторный синк не удваивает шаги.
       if (stepsFor(r.date) !== count) {
-        setSteps(r.date, count);
+        // История может содержать тысячи дней: сохраняем пакет один раз
+        // ниже, а не перезаписываем localStorage для каждого дня.
+        setSteps(r.date, count, { persist: false });
         added++;
       }
     }

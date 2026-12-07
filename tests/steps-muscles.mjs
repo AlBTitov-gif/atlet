@@ -99,6 +99,7 @@ let requests = 0;
 globalThis.fetch = async (url) => {
   requests++;
   assert.equal(new URL(url).searchParams.get('token'), 'preserve-existing-key');
+  assert.equal(new URL(url).searchParams.get('from'), '1970-01-01');
   return response({ [today]: 8500, [yesterday]: 6000 });
 };
 assert.equal(await syncSteps(), 2);
@@ -134,9 +135,10 @@ globalThis.fetch = async () => response([
   { date: '2099-01-01', steps: 100 }, { date: '2020-01-01', steps: 100 },
   { date: yesterday, steps: -1 }, { date: yesterday, steps: 100001 }, null,
 ]);
-assert.equal(await syncSteps(), 1);
+assert.equal(await syncSteps(), 2);
 assert.equal(state.steps[today], 9200);
 assert.equal(state.steps[yesterday], 6000);
+assert.equal(state.steps['2020-01-01'], 100);
 globalThis.fetch = async () => response({}, 503);
 await syncSteps();
 assert.equal(state.steps[today], 9200);
@@ -165,3 +167,19 @@ await stale;
 assert.equal(state.steps[today], 9300);
 assert.ok(JSON.parse(memory.get('atlet.state.v1')).steps[today] === 9300);
 console.log('PASS: concurrent requests coalesce, stale responses are ignored, totals persist in isolated storage');
+
+// История за несколько лет сохраняется одним пакетом, без удвоения.
+const history = Object.fromEntries(Array.from({ length: 1418 }, (_, i) =>
+  [isoDate(addDays(new Date(2020, 0, 1), i)), 1000 + i]));
+let stateWrites = 0;
+const storeItem = localStorage.setItem;
+localStorage.setItem = (key, value) => {
+  if (key === 'atlet.state.v1') stateWrites++;
+  storeItem(key, value);
+};
+globalThis.fetch = async () => response(history);
+assert.equal(await syncSteps(), 1418);
+assert.equal(stateWrites, 1);
+for (const [date, count] of Object.entries(history)) assert.equal(state.steps[date], count);
+assert.equal(await syncSteps(), 0);
+console.log('PASS: multi-year history imports all 1418 days with one state write; repeated sync is idempotent');
