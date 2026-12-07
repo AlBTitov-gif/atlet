@@ -1,19 +1,18 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import vm from 'node:vm';
-let now=Date.now();
-class Clock extends Date { static now(){return ++now;} }
+const originalNow=Date.now;
+let now=originalNow();
+Date.now=()=>++now;
 const values=new Map(),metadata=new Map();let reads=0,writes=0,pages=0;
 const STEPS={
   async get(k){reads++;return values.get(k)??null;},
   async put(k,v,opts){writes++;values.set(k,v);if(opts?.metadata)metadata.set(k,opts.metadata);},
   async list({prefix,cursor}){pages++;const keys=[...values.keys()].filter(k=>k.startsWith(prefix)).sort();const i=Number(cursor||0),part=keys.slice(i,i+2);return {keys:part.map(name=>({name,metadata:metadata.get(name)})),list_complete:i+2>=keys.length,cursor:i+2<keys.length?String(i+2):undefined};},
 };
-let dispatch;const ctx=vm.createContext({STEPS,Date:Clock,URL,Request,Response,addEventListener:(_,cb)=>{dispatch=cb;}});
-vm.runInContext(fs.readFileSync('docs/steps-worker.js','utf8'),ctx);
+const source=fs.readFileSync('docs/steps-worker.js','utf8');
+const {default: worker}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 async function req(q='',body,method=body===undefined?'GET':'POST'){
- let promise;dispatch({request:new Request('https://example.test/steps?token=test'+q,{method,body:body===undefined?undefined:JSON.stringify(body)}),respondWith:r=>promise=r});
- const r=await promise;return {status:r.status,data:await r.json()};
+ const r=await worker.fetch(new Request('https://example.test/steps?token=test'+q,{method,body:body===undefined?undefined:JSON.stringify(body)}),{STEPS});return {status:r.status,data:await r.json()};
 }
 values.set('test:2026-12-03','5813');values.set('test:2026-12-07','182');
 const history=Object.fromEntries(Array.from({length:1418},(_,i)=>[new Date(Date.UTC(2023,0,20+i)).toISOString().slice(0,10),100+i]));
@@ -27,3 +26,4 @@ await req('&import=history',{steps:{'2026-12-04':5000}});assert.equal((await req
 const before=writes;assert.equal((await req('&import=history',{steps:{'2026-12-03':123,'2026-02-30':1}})).status,400);assert.equal(writes,before);assert.equal((await req('&date=2026-12-07',null)).status,400);assert.equal((await req('&date=2026-12-07&steps=-1',null)).status,400);assert.equal((await req('&from=2026-02-30')).status,400);
 const subset=(await req('&from=2026-12-01')).data;assert.ok(Object.keys(subset).every(d=>d>='2026-12-01'));
 console.log('PASS: 1418-day history, single KV write, pagination, old/new totals, zero, atomic validation and date filtering');
+Date.now=originalNow;
