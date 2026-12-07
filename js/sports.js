@@ -15,6 +15,9 @@ export const SPORTS = [
   { id: 'sport-swimming', name: 'Плавание', load: { back: 0.8, shoulders: 0.9, core: 0.6, arms: 0.6, cardio: 0.9 }, dist: true, time: true },
   { id: 'sport-running', name: 'Бег на улице', load: { legs: 1.0, glutes: 0.6, core: 0.4, cardio: 1.0 }, dist: true, time: true },
   { id: 'sport-cycling', name: 'Велосипед', load: { legs: 0.9, glutes: 0.6, cardio: 0.9 }, dist: true, time: true },
+  // Условные веса карты нагрузки; не измерение фактической интенсивности.
+  // Контекст групп мышц: https://www.bhs.org.uk/go-riding-and-learn/stable-mates/rider-fitness/
+  { id: 'sport-equestrian', name: 'Конный спорт', load: { core: 0.9, back: 0.6, glutes: 0.5, legs: 0.6, cardio: 0.6 }, dist: true, time: true },
   { id: 'sport-skiing', name: 'Лыжи / сноуборд', load: { legs: 0.8, glutes: 0.5, core: 0.6, cardio: 0.8 }, dist: false, time: true },
   { id: 'sport-martial', name: 'Единоборства', load: { shoulders: 0.7, arms: 0.6, core: 0.8, legs: 0.6, cardio: 0.9 }, dist: false, time: true },
   { id: 'sport-gym-dance', name: 'Танцы / аэробика', load: { legs: 0.7, core: 0.6, glutes: 0.4, cardio: 0.9 }, dist: false, time: true },
@@ -35,6 +38,7 @@ export const SPORT_INTENSITY = {
   'sport-swimming': 0.85,
   'sport-running': 0.85,
   'sport-cycling': 0.8,
+  'sport-equestrian': 0.6,
   'sport-skiing': 0.75,
   'sport-martial': 0.9,
   'sport-gym-dance': 0.7,
