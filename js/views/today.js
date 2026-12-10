@@ -170,8 +170,7 @@ export default function renderToday() {
     html:
       topbar({
         title: 'Сегодня',
-        actions: `<button class="btn btn--icon btn--soft" data-action="open-timer" aria-label="Таймер отдыха">${icon('timer', 20)}</button>
-                  <button class="btn btn--icon btn--soft" data-action="go" data-view="profile" aria-label="Профиль">${icon('user', 20)}</button>`,
+        actions: `<button class="btn btn--icon btn--soft" data-action="go" data-view="profile" aria-label="Профиль">${icon('user', 20)}</button>`,
       }) + `<div class="view">${body}</div>`,
     mount() {},
   };
