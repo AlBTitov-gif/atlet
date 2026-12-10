@@ -1524,9 +1524,15 @@ html.has-sheet .toasts {
 .ex-prev svg {
   flex: none;
 }
+.ex-plan {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+  padding: 0 2px 8px;
+}
 .setrow {
   display: grid;
-  grid-template-columns: 26px 54px 1fr 1fr 38px;
+  grid-template-columns: 26px 64px 1fr 1fr 38px;
   gap: 6px;
   align-items: center;
   padding: 4px 0;
@@ -4962,13 +4968,16 @@ function exerciseHistory(exerciseId) {
         date: w.date || isoDate(w.startedAt),
         workoutId: w.id,
         workoutName: w.name,
+        startedAt: num(w.startedAt),
+        finishedAt: num(w.finishedAt),
+        plannedSets: num(it.plannedSets) || Math.max(num(it.targetSets), (it.sets || []).length),
         sets,
         best,
         volume: sum(sets, (s) => num(s.weight) * num(s.reps)),
       });
     }
   }
-  return out.sort((a, b) => (a.date < b.date ? 1 : -1));
+  return out.sort((a, b) => b.date.localeCompare(a.date) || b.startedAt - a.startedAt || b.finishedAt - a.finishedAt);
 }
 
 function lastPerformance(exerciseId) {
@@ -5467,41 +5476,56 @@ function lastWorkoutForProgram(programId) {
 }
 
 /** Практические рекомендации по прогрессии для упражнения */
-function suggestionFor(exerciseId, targetReps = '8-12', targetSets = 3) {
-  const last = lastPerformance(exerciseId);
+function suggestionFor(exerciseId, targetReps = '8-12', targetSets = 3, last = lastPerformance(exerciseId)) {
+  const ex = exerciseById(exerciseId);
   const range = parseReps(targetReps);
-  if (!last) {
-    return { text: 'Первый раз: подберите вес, с которым техника остаётся чистой', weight: 0, reps: range.lo };
-  }
-  const bestSet = last.best;
-  const w = bestSet.weight;
-  const r = bestSet.reps;
-  if (w <= 0) return { text: `В прошлый раз: ${r} повторов`, weight: 0, reps: range.hi };
-  if (r >= range.hi) {
-    const inc = w >= 40 ? 5 : w >= 15 ? 2.5 : 1;
-    return {
-      text: `Прошлый раз: ${fmtW(w)} × ${r}. Готовы к ${fmtW(w + inc)}?`,
-      weight: w + inc,
-      reps: range.lo,
-      increase: inc,
+  const previous = last?.sets || [];
+  const count = Math.max(1, Math.round(num(targetSets, 3)));
+  const sets = Array.from({ length: count }, (_, i) => {
+    const actual = previous[i] || previous.at(-1);
+    const value = {
+      weight: num(actual?.weight), reps: actual ? num(actual.reps) : ex?.time ? 0 : range.lo,
+      duration: actual ? num(actual.duration) : ex?.time ? range.lo : 0,
+      durationUnit: actual?.durationUnit || durationUnit(ex),
+      distance: num(actual?.distance),
     };
-  }
-  if (r < range.lo) {
-    return {
-      text: `Прошлый раз: ${fmtW(w)} × ${r}. Оставьте тот же вес и доберите повторения`,
-      weight: w,
-      reps: range.lo,
+    const saved = actual?.goal;
+    const goal = ex?.time ? { ...value } : {
+      weight: Math.max(value.weight, num(saved?.weight)),
+      reps: saved && num(saved.weight) > value.weight ? num(saved.reps) : Math.max(value.reps, saved ? num(saved.reps) : range.lo),
+      progressReps: Math.max(1, num(saved?.progressReps) || Math.max(range.lo, Math.min(range.hi, value.reps))),
     };
+    return { ...value, goal };
+  });
+  let text = last ? 'Повторите прошлый результат; цель можно скорректировать по самочувствию.' : 'Первая запись: выберите рабочий вес и повторения.';
+  let increase = 0;
+  const full = previous.length >= Math.max(count, num(last?.plannedSets)) && previous.every(st => {
+    const goal = st.goal;
+    return num(st.reps) >= (goal ? num(goal.reps) : range.lo) && num(st.weight) >= num(goal?.weight);
+  });
+  if (last && !ex?.time && !full) text = 'Предыдущая цель выполнена не полностью: сначала повторите её без новой прибавки веса.';
+  if (last && !ex?.time && full && ['barbell', 'dumbbell'].includes(ex?.eq) && previous.every(st => num(st.weight) > 0) && (ex.eq !== 'dumbbell' || sets.at(-1).weight >= 10)) {
+    const row = sets.at(-1), actual = previous[count - 1];
+    const baseReps = Math.max(row.goal.progressReps, Math.min(range.hi, num(actual.reps)));
+    if (num(actual.reps) < baseReps) {
+      row.goal.reps = Math.min(baseReps, num(actual.reps) + 1);
+      text = `Последний подход: доберите ${row.goal.reps} повт. на ${row.goal.weight} кг перед следующей прибавкой.`;
+    } else {
+      const weight = ex.eq === 'dumbbell'
+        ? Math.round((Math.floor((row.weight + 0.00001) / 2.5) + 1) * 2.5 * 100) / 100
+        : Math.round((row.weight + 2.5) * 100) / 100;
+      // На большие ступени гантелей не переносим прежние повторения целиком.
+      // Это предложение одного пробного подхода; остальные повторяют прошлую запись.
+      increase = weight - row.weight;
+      row.goal = { weight, reps: Math.max(1, baseReps - 2), progressReps: baseReps };
+      text = `Все прошлые подходы выполнены. Пробная цель только последнего: ${weight} кг × ${row.goal.reps}; затем добрать до ${baseReps} повт. Остальные — как в прошлый раз.`;
+    }
+  } else if (last && !ex?.time && full && sets.at(-1).reps < range.hi) {
+    const row = sets.at(-1);
+    row.goal.reps = Math.min(range.hi, row.reps + 1);
+    text = `Последний подход: ${row.goal.reps} повт. с прежним весом. Шаг увеличения веса для этого инвентаря не задан.`;
   }
-  return {
-    text: `Прошлый раз: ${fmtW(w)} × ${r}. Цель — ${range.lo}–${range.hi} повторений`,
-    weight: w,
-    reps: Math.min(range.hi, r + 1),
-  };
-}
-
-function fmtW(w) {
-  return Number.isInteger(w) ? `${w} кг` : `${w} кг`;
+  return { source: last, sets, text, increase, weight: sets.at(-1).goal.weight, reps: sets.at(-1).goal.reps };
 }
 
 function parseReps(reps) {
@@ -5990,7 +6014,7 @@ const TKEY = 'atlet.timer.v1';
 class RestTimer {
   constructor() {
     this.total = 90;
-    this.remaining = 90;
+    this.remaining = 0;
     this.running = false;
     this.startedAt = 0;
     this.endsAt = 0;
@@ -6724,7 +6748,6 @@ function deltaHtml(cur, prev, unit = '') {
 
 
 
-
 function activeSession() {
   const s = state.session;
   return s && s.workout && Array.isArray(s.workout.items) ? s : null;
@@ -6735,17 +6758,9 @@ function isActive() {
 }
 
 /* ---------- создание ---------- */
-function newSet(weight = 0, reps = 10) {
-  return { id: uid('s'), weight: num(weight), reps: num(reps), done: false };
-}
-
-function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '') {
-  const ex = exerciseById(exerciseId);
-  const r = parseReps(reps);
-  const isTime = !!ex?.time;
-  const setList = Array.from({ length: Math.max(1, sets) }, () =>
-    isTime ? { id: uid('s'), weight: 0, reps: 0, done: false, duration: r.lo, durationUnit: durationUnit(ex) } : newSet(0, r.lo)
-  );
+function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '', source = lastPerformance(exerciseId)) {
+  const plan = suggestionFor(exerciseId, reps, sets, source);
+  const setList = plan.sets.map(st => ({ ...st, id: uid('s'), done: false }));
   return {
     id: uid('it'),
     exerciseId,
@@ -6753,6 +6768,7 @@ function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '') {
     rest: rest ?? null,
     targetSets: Math.max(1, sets),
     targetReps: String(reps || '8-12'),
+    plan: { sourceWorkoutId: source?.workoutId || null, sourceDate: source?.date || '', text: plan.text },
     sets: setList,
   };
 }
@@ -6854,10 +6870,8 @@ function replaceExercise(itemId, newExerciseId) {
   if (!s) return;
   const it = s.workout.items.find((x) => x.id === itemId);
   if (!it) return;
-  const oldDone = it.sets.filter((x) => x.done).length;
-  it.exerciseId = newExerciseId;
-  it.sets = it.sets.map((x) => ({ ...x, done: false }));
-  it.targetSets = Math.max(it.targetSets, oldDone || 3);
+  const replacement = makeItem(newExerciseId, it.sets.length, it.targetReps, it.rest, it.note);
+  Object.assign(it, replacement, { id: it.id });
   save();
 }
 
@@ -6875,6 +6889,7 @@ function addSet(itemId, copyFrom = null) {
     duration: last?.duration || 0,
     durationUnit: last?.durationUnit || durationUnit(exerciseById(it.exerciseId)),
     distance: last?.distance || 0,
+    goal: last?.goal ? { ...last.goal } : null,
     done: false,
   });
   save();
@@ -6933,11 +6948,10 @@ function completeSet(itemId, setId, { startRest = true } = {}) {
   let restStarted = false;
   if (startRest && settings.autoTimer) {
     const rest = it.rest || settings.restSec || 90;
-    restTimer.start(rest, {
+    restStarted = restTimer.start(rest, {
       label: exerciseById(it.exerciseId)?.name || '',
       title: `${it.sets.filter((x) => x.done).length} подход готов`,
-    });
-    restStarted = true;
+    }) !== false;
   }
   if (it.sets.every((x) => x.done)) {
     // переходим к следующему упражнению
@@ -7007,7 +7021,10 @@ function finishSession() {
   if (!w.date) w.date = isoDate(new Date(w.finishedAt));
   // оставляем только выполненные подходы + пустые упражнения убираем
   w.items = w.items.filter((it) => it.sets.some((set) => set.done));
-  for (const it of w.items) it.sets = it.sets.filter((set) => set.done);
+  for (const it of w.items) {
+    it.plannedSets = it.sets.length;
+    it.sets = it.sets.filter((set) => set.done);
+  }
   const hasAny = w.items.length > 0;
   const previousWorkouts = state.workouts;
   if (hasAny) {
@@ -7035,23 +7052,11 @@ function discardSession() {
 
 /* ---------- сессия из прошлой тренировки ---------- */
 function repeatWorkout(workout, { sameDate = false } = {}) {
-  const items = (workout.items || []).map((it) => ({
-    id: uid('it'),
-    exerciseId: it.exerciseId,
-    note: it.note || '',
-    rest: it.rest ?? null,
-    targetSets: it.sets?.length || 3,
-    targetReps: String(it.targetReps || it.sets?.[0]?.reps || '8-12'),
-    sets: (it.sets || []).map((st) => ({
-      id: uid('s'),
-      weight: num(st.weight),
-      reps: num(st.reps),
-      duration: num(st.duration),
-      durationUnit: st.durationUnit || durationUnit(exerciseById(it.exerciseId)),
-      distance: num(st.distance),
-      done: false,
-    })),
-  }));
+  const items = (workout.items || []).map(it => makeItem(
+    it.exerciseId, it.plannedSets || it.sets?.length || 3,
+    String(it.targetReps || it.sets?.[0]?.reps || '8-12'), it.rest, it.note,
+    lastPerformance(it.exerciseId) || { workoutId: workout.id, date: workout.date, plannedSets: it.plannedSets || it.sets?.length || 3, sets: (it.sets || []).filter(st => st.done) }
+  ));
   return startSession({
     name: workout.name,
     programId: workout.programId || null,
@@ -7067,26 +7072,15 @@ function fillFromLast(itemId) {
   if (!s) return;
   const it = s.workout.items.find((x) => x.id === itemId);
   if (!it) return;
-  // ищем последнюю тренировку с этим упражнением
-  let sets = null;
-  for (const w of [...(state.workouts || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.startedAt - a.startedAt)) {
-    const found = (w.items || []).find((i) => i.exerciseId === it.exerciseId);
-    if (found && found.sets?.length) {
-      sets = found.sets;
-      break;
-    }
-  }
-  if (!sets) return false;
-  it.sets = sets.map((st) => ({
-    id: uid('s'),
-    weight: num(st.weight),
-    reps: num(st.reps),
-    duration: num(st.duration),
-    durationUnit: st.durationUnit || durationUnit(exerciseById(it.exerciseId)),
-    distance: num(st.distance),
-    done: false,
-  }));
-  it.targetSets = sets.length;
+  const source = lastPerformance(it.exerciseId);
+  if (!source) return false;
+  const fresh = makeItem(it.exerciseId, Math.max(source.sets.length, num(source.plannedSets)), it.targetReps, it.rest, it.note, source);
+  // Уже выполненные подходы текущей тренировки сохраняются.
+  const completedExtra = it.sets.slice(fresh.sets.length).filter(st => st.done);
+  it.sets = fresh.sets.map((st, i) => it.sets[i]?.done ? it.sets[i] : st);
+  it.sets.push(...completedExtra);
+  it.plan = fresh.plan;
+  it.targetSets = it.sets.length;
   save();
   return true;
 }
@@ -7752,8 +7746,8 @@ function openSystemTimerSetup({ transfer = false } = {}) {
     title: 'Таймер отдыха на iPhone',
     body: `<label class="field"><span class="field__label">Где запускать отдых</span>
       <select class="input" data-timer-engine>
-        <option value="web" ${s.restEngine !== 'iphone' ? 'selected' : ''}>В «Атлете»</option>
-        <option value="iphone" ${s.restEngine === 'iphone' ? 'selected' : ''}>В системных «Часах» iPhone</option>
+        <option value="web" ${s.restEngine !== 'iphone' && !(transfer && ios) ? 'selected' : ''}>В «Атлете»</option>
+        <option value="iphone" ${s.restEngine === 'iphone' || transfer && ios ? 'selected' : ''}>В системных «Часах» iPhone</option>
       </select></label>
       <p>«Часы» показывают отсчёт на экране блокировки и подают сигнал, даже когда «Атлет» свёрнут.</p>
       <details open style="margin:14px 0"><summary>Настроить один раз в «Командах»</summary>
@@ -7774,9 +7768,24 @@ function openSystemTimerSetup({ transfer = false } = {}) {
     foot: '<button class="btn btn--soft" data-close>Закрыть</button><button class="btn btn--primary" data-save-system>Сохранить</button>',
   });
   const input = sh.el.querySelector('[data-timer-shortcut]'), ready = sh.el.querySelector('[data-timer-ready]');
+  const engineSelect = sh.el.querySelector('[data-timer-engine]');
+  const saveButton = sh.el.querySelector('[data-save-system]');
+  const updateSaveLabel = () => { saveButton.textContent = engineSelect.value === 'iphone' ? 'Включить таймер iPhone' : 'Сохранить веб-таймер'; };
+  engineSelect.addEventListener('change', updateSaveLabel);
+  ready.addEventListener('change', () => { if (ready.checked && ios) engineSelect.value = 'iphone'; updateSaveLabel(); });
+  updateSaveLabel();
   input.addEventListener('input', () => { ready.checked = false; });
   sh.el.querySelector('[data-test-system]').addEventListener('click', () => {
-    try { launchSystemTimer(5, input.value.trim()); } catch (error) { toast(error.message, 'danger'); }
+    try {
+      systemTimerUrl(5, input.value.trim());
+      if (!ios) throw new Error('Проверьте команду на iPhone');
+      engineSelect.value = 'iphone'; updateSaveLabel();
+      // PWA может выгрузиться при переходе в «Команды»: сохраняем выбор до перехода.
+      setSettings({ restEngine: 'iphone', restShortcutName: input.value.trim(), restShortcutReady: false });
+      if (!save({ immediate: true })) return;
+      applySettings(state.settings);
+      launchSystemTimer(5, input.value.trim());
+    } catch (error) { toast(error.message, 'danger'); }
   });
   sh.el.querySelector('[data-save-system]').addEventListener('click', () => {
     const engine = sh.el.querySelector('[data-timer-engine]').value, name = input.value.trim();
@@ -8168,23 +8177,20 @@ function itemCard(it, idx, count) {
   const wUnit = sportMode ? 'мин' : 'кг';
   const rUnit = sportMode ? 'км' : timeBased ? durationUnit(ex) === 'sec' ? 'сек' : 'мин' : 'повт';
 
-  const lastMap = new Map();
-  if (last) last.sets.forEach((st, i) => lastMap.set(i, st));
+  const fallbackPlan = it.plan ? null : suggestionFor(it.exerciseId, target, it.sets.length);
 
   const rows = it.sets
     .map((set, i) => {
-      const prev = lastMap.get(i);
+      const prev = set.goal || fallbackPlan?.sets[i]?.goal;
       const prevTxt = sportMode
-        ? prev ? `${fmtNum(prev.duration || 60)} мин` : '—'
+        ? prev ? `${fmtNum(prev.duration)} мин` : '—'
         : prev ? timeBased ? `${fmtNum(prev.duration)} ${rUnit}` : `${fmtNum(prev.weight)}×${fmtNum(prev.reps)}` : '—';
-      const sugg = sportMode ? { weight: 0, reps: 60 } : suggestionFor(it.exerciseId, target, it.sets.length);
-      const weightHint = sugg.weight || (prev && num(prev.weight));
-      const placeholder = done ? '' : sportMode ? 'placeholder="60"' : weightHint ? `placeholder="${fmtNum(weightHint)}"` : 'placeholder="—"';
+      const placeholder = done ? '' : 'placeholder="—"';
       const wValue = sportMode ? (set.duration ? fmtNum(set.duration) : '') : (set.weight ? fmtNum(set.weight) : '');
       const rValue = sportMode ? (set.distance ? fmtNum(set.distance) : '') : timeBased ? (set.duration ? fmtNum(set.duration) : '') : (set.reps ? fmtNum(set.reps) : '');
       return `<div class="setrow ${set.done ? 'is-done' : ''}" data-item="${it.id}" data-set="${set.id}">
         <div class="setrow__n">${i + 1}</div>
-        <div class="setrow__prev" data-prev="${set.id}" title="Прошлый раз">${prevTxt}</div>
+        <div class="setrow__prev" data-goal="${set.id}" title="Цель этого подхода">${prevTxt}</div>
         <div class="setrow__field">
           <input class="setin" type="number" inputmode="decimal" step="${sportMode ? 1 : 0.5}" min="0"
             data-field-${sportMode ? 'duration' : 'weight'} data-item="${it.id}" data-set="${set.id}"
@@ -8226,13 +8232,14 @@ function itemCard(it, idx, count) {
       ${
         last
           ? `<div class="ex-prev">${icon('history', 13)} <span>Прошлый раз ${fmtDate(last.date)}: ${sportMode
-              ? last.sets.map((x) => `${fmtNum(x.duration || 60)} мин`).join(', ')
+              ? last.sets.map((x) => `${fmtNum(x.duration)} мин`).join(', ')
               : last.sets.map((x) => formatSet(x, ex)).join(', ')}</span></div>`
           : `<div class="ex-prev">${icon('info', 13)} <span>Новое упражнение — запишите свой первый подход</span></div>`
       }
+      <div class="ex-plan">${escape(it.plan?.text || fallbackPlan?.text || '')}</div>
       <div class="setrow setrow--head">
         <div class="setrow__n">#</div>
-        <div class="setrow__prev">Прошлый</div>
+        <div class="setrow__prev">Цель</div>
         <div class="setrow__field">${wUnit}</div>
         <div class="setrow__field">${rUnit}</div>
         <div style="width:38px"></div>
@@ -8351,6 +8358,9 @@ let restSheet = null;
 
 function openRestSheet(seconds = null) {
   const t = restTimer;
+  if (settings.engine === 'iphone' && !settings.shortcutReady && !t.external) {
+    t.start(seconds || t.remaining || settings.restSec || 90); return null;
+  }
   if (seconds && !t.running && !t.start(seconds)) return null;
   if (!t.running && t.remaining <= 0 && !t.start(settings.restSec || 90)) return null;
   if (restSheet) restSheetClose();
@@ -8360,7 +8370,7 @@ function openRestSheet(seconds = null) {
     id: 'rest-sheet',
     body: `<div class="rest-close-row"><button class="rest-collapse" data-close>${icon('chevronDown', 20)} Свернуть таймер</button></div>
       <div class="rest__body">${restSheetBody(t)}</div>
-      <button class="btn btn--soft btn--block" data-lock-screen style="margin-top:10px">${icon('clock', 16)} Настроить таймер iPhone</button>`,
+      <button class="btn btn--soft btn--block" data-lock-screen style="margin-top:10px">${icon('clock', 16)} ${t.external ? 'Настройки таймера iPhone' : 'Включить таймер iPhone'}</button>`,
     onClose: () => {
       restSheetOpen = false;
       restSheet = null;
@@ -11012,7 +11022,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.8.1 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.9.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -11167,7 +11177,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.8.1',
+    sub: 'Дневник тренировок v2.9.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>

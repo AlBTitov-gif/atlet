@@ -10,7 +10,7 @@ const TKEY = 'atlet.timer.v1';
 class RestTimer {
   constructor() {
     this.total = 90;
-    this.remaining = 90;
+    this.remaining = 0;
     this.running = false;
     this.startedAt = 0;
     this.endsAt = 0;

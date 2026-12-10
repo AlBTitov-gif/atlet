@@ -10,8 +10,8 @@ export function openSystemTimerSetup({ transfer = false } = {}) {
     title: 'Таймер отдыха на iPhone',
     body: `<label class="field"><span class="field__label">Где запускать отдых</span>
       <select class="input" data-timer-engine>
-        <option value="web" ${s.restEngine !== 'iphone' ? 'selected' : ''}>В «Атлете»</option>
-        <option value="iphone" ${s.restEngine === 'iphone' ? 'selected' : ''}>В системных «Часах» iPhone</option>
+        <option value="web" ${s.restEngine !== 'iphone' && !(transfer && ios) ? 'selected' : ''}>В «Атлете»</option>
+        <option value="iphone" ${s.restEngine === 'iphone' || transfer && ios ? 'selected' : ''}>В системных «Часах» iPhone</option>
       </select></label>
       <p>«Часы» показывают отсчёт на экране блокировки и подают сигнал, даже когда «Атлет» свёрнут.</p>
       <details open style="margin:14px 0"><summary>Настроить один раз в «Командах»</summary>
@@ -32,9 +32,24 @@ export function openSystemTimerSetup({ transfer = false } = {}) {
     foot: '<button class="btn btn--soft" data-close>Закрыть</button><button class="btn btn--primary" data-save-system>Сохранить</button>',
   });
   const input = sh.el.querySelector('[data-timer-shortcut]'), ready = sh.el.querySelector('[data-timer-ready]');
+  const engineSelect = sh.el.querySelector('[data-timer-engine]');
+  const saveButton = sh.el.querySelector('[data-save-system]');
+  const updateSaveLabel = () => { saveButton.textContent = engineSelect.value === 'iphone' ? 'Включить таймер iPhone' : 'Сохранить веб-таймер'; };
+  engineSelect.addEventListener('change', updateSaveLabel);
+  ready.addEventListener('change', () => { if (ready.checked && ios) engineSelect.value = 'iphone'; updateSaveLabel(); });
+  updateSaveLabel();
   input.addEventListener('input', () => { ready.checked = false; });
   sh.el.querySelector('[data-test-system]').addEventListener('click', () => {
-    try { launchSystemTimer(5, input.value.trim()); } catch (error) { toast(error.message, 'danger'); }
+    try {
+      systemTimerUrl(5, input.value.trim());
+      if (!ios) throw new Error('Проверьте команду на iPhone');
+      engineSelect.value = 'iphone'; updateSaveLabel();
+      // PWA может выгрузиться при переходе в «Команды»: сохраняем выбор до перехода.
+      setSettings({ restEngine: 'iphone', restShortcutName: input.value.trim(), restShortcutReady: false });
+      if (!save({ immediate: true })) return;
+      applySettings(state.settings);
+      launchSystemTimer(5, input.value.trim());
+    } catch (error) { toast(error.message, 'danger'); }
   });
   sh.el.querySelector('[data-save-system]').addEventListener('click', () => {
     const engine = sh.el.querySelector('[data-timer-engine]').value, name = input.value.trim();
