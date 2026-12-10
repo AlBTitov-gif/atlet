@@ -25,6 +25,7 @@ export function defaultSettings() {
     keepAwake: true,
     notify: false,
     restEngine: 'web',
+    restEngineExplicit: false,
     restShortcutName: 'Отдых Атлет',
     restShortcutReady: false,
     showPrev: true,

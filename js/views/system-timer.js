@@ -45,7 +45,7 @@ export function openSystemTimerSetup({ transfer = false } = {}) {
       if (!ios) throw new Error('Проверьте команду на iPhone');
       engineSelect.value = 'iphone'; updateSaveLabel();
       // PWA может выгрузиться при переходе в «Команды»: сохраняем выбор до перехода.
-      setSettings({ restEngine: 'iphone', restShortcutName: input.value.trim(), restShortcutReady: false });
+      setSettings({ restEngine: 'iphone', restEngineExplicit: true, restShortcutName: input.value.trim(), restShortcutReady: false });
       if (!save({ immediate: true })) return;
       applySettings(state.settings);
       launchSystemTimer(5, input.value.trim());
@@ -57,7 +57,7 @@ export function openSystemTimerSetup({ transfer = false } = {}) {
     if (engine === 'iphone' && (!ios || !ready.checked)) {
       toast(ios ? 'Проверьте 5-секундный таймер и подтвердите сигнал' : 'Завершите настройку на iPhone', 'info'); return;
     }
-    setSettings({ restEngine: engine, restShortcutName: name, restShortcutReady: ready.checked });
+    setSettings({ restEngine: engine, restEngineExplicit: true, restShortcutName: name, restShortcutReady: ready.checked });
     if (!save({ immediate: true })) return;
     applySettings(state.settings);
     sh.close('save'); refresh();

@@ -1,7 +1,7 @@
 /* ============================================================
    Service worker: офлайн-работа приложения
    ============================================================ */
-const VERSION = 'atlet-v2.9.0';
+const VERSION = 'atlet-v2.9.1';
 const CORE = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const CORE = [
   './css/journal.css',
   './css/progress.css',
   './js/main.js',
+  './js/app-update.js?v=2.9.1',
   './js/utils.js',
   './js/store.js',
   './js/photos.js',
@@ -62,9 +63,9 @@ self.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(VERSION)
-      .then((c) => c.addAll(CORE))
+      // Новый набор не должен наследовать старые ответы из HTTP-кэша.
+      .then((c) => c.addAll(CORE.map(path => new Request(new URL(path, self.registration.scope), { cache: 'reload' }))))
       .then(() => self.skipWaiting())
-      .catch((err) => console.warn('SW install', err))
   );
 });
 
@@ -72,7 +73,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('atlet-v') && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -86,30 +87,30 @@ self.addEventListener('fetch', (e) => {
   // навигация: сеть, при офлайне — кэш
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
+          if (!res.ok) throw new Error('Navigation ' + res.status);
           const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put('./index.html', copy));
+          // Отдельный standalone-файл не подменяет офлайн-страницу приложения.
+          if (url.pathname === new URL('./', self.registration.scope).pathname || url.pathname === new URL('./index.html', self.registration.scope).pathname) {
+            e.waitUntil(caches.open(VERSION).then((c) => c.put('./index.html', copy)));
+          }
           return res;
         })
-        .catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
+        .catch(() => caches.open(VERSION).then(async c => await c.match('./index.html') || await c.match('./')))
     );
     return;
   }
 
-  // статика: cache-first с фоновым обновлением
+  // Все модули берутся из одного установленного набора. Фоновая замена
+  // отдельных JS-файлов раньше смешивала экраны разных версий.
   e.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(VERSION).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
+    caches.open(VERSION).then(async c => {
+      const cached = await c.match(req);
+      if (cached) return cached;
+      const res = await fetch(req, { cache: 'no-cache' });
+      if (res.ok) e.waitUntil(c.put(req, res.clone()));
+      return res;
     })
   );
 });

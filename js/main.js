@@ -11,6 +11,7 @@ import {
 } from './analytics.js';
 import { presetPrograms, normalizeProgram, programExerciseCount, GOALS } from './templates.js';
 import { restTimer, applySettings } from './timer.js';
+import { preferredRestEngine } from './system-timer.js';
 import {
   registerView, setRenderer, mountTabbar, initActions, go, refresh, ui, action, toast,
   sheet, confirmDialog, promptDialog, closeSheets, topSheet,
@@ -61,6 +62,11 @@ function back() {
 
 /* ---------- загрузка ---------- */
 load();
+const preferredEngine = preferredRestEngine(state.settings);
+if (preferredEngine !== state.settings.restEngine) {
+  setSettings({ restEngine: preferredEngine });
+  save({ immediate: true });
+}
 applySettings(state.settings);
 applyTheme();
 if (!state.programs || !state.programs.length) {
@@ -353,6 +359,13 @@ action('fill-last', (el) => {
   if (ok === false) toast('Нет прошлых данных', 'info');
   else toast('Подходы скопированы');
   paint();
+});
+action('refresh-session-plan', () => {
+  const items = activeSession()?.workout.items || [];
+  let updated = 0;
+  for (const it of items) if (!it.plan && fillFromLast(it.id)) updated++;
+  paint();
+  toast(updated ? 'Последние результаты и цели подставлены. Выполненные подходы сохранены.' : 'Нет прошлых результатов для подстановки', 'info', 6000);
 });
 action('add-exercise', () => {
   openExercisePicker({
@@ -881,12 +894,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) restTimer.save();
 });
 
-// service worker
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
+// Новый worker активируется только после загрузки целого набора файлов.
+let reloadingForUpdate = false;
+window.addEventListener('atlet-before-update', e => {
+  if (!save({ immediate: true })) { e.preventDefault(); return; }
+  restTimer.save();
+  reloadingForUpdate = true;
+});
 
 // hash-route (просто чтобы не терять состояние при перезагрузке)
 window.addEventListener('popstate', () => {
@@ -900,7 +914,7 @@ window.addEventListener('popstate', () => {
 // защита от случайного закрытия во время тренировки
 window.addEventListener('beforeunload', (e) => {
   save({ immediate: true });
-  if (activeSession()) {
+  if (activeSession() && !reloadingForUpdate) {
     e.preventDefault();
     e.returnValue = '';
   }

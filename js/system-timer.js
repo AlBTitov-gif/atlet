@@ -17,6 +17,11 @@ export function supportsSystemTimer() {
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 }
 
+export function preferredRestEngine(saved) {
+  if (supportsSystemTimer() && saved?.restEngineExplicit !== true) return 'iphone';
+  return saved?.restEngine === 'iphone' ? 'iphone' : 'web';
+}
+
 export function launchSystemTimer(seconds, name) {
   if (!supportsSystemTimer()) throw new Error('Системный таймер запускается на iPhone или iPad');
   window.location.assign(systemTimerUrl(seconds, name));
