@@ -88,19 +88,25 @@ export default function renderProfile() {
       <div class="list">
         <button class="list__row" data-action="toggle-sound">
           <span class="list__icon">${icon('volume', 18)}</span>
-          <span class="grow"><span class="list__label" style="display:block">Звук таймера</span></span>
+          <span class="grow"><span class="list__label" style="display:block">Звук веб-таймера</span><span class="list__sub">Сигнал «Часов» выбирается в настройках таймера iPhone</span></span>
           ${switchEl(s.sound)}
         </button>
         <button class="list__row" data-action="toggle-vibrate">
           <span class="list__icon">${icon('bolt', 18)}</span>
-          <span class="grow"><span class="list__label" style="display:block">Вибрация</span></span>
+          <span class="grow"><span class="list__label" style="display:block">Вибрация в «Атлете»</span></span>
           ${switchEl(s.vibrate)}
         </button>
         <button class="list__row" data-action="toggle-notify">
           <span class="list__icon">${icon('bell', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Уведомление об отдыхе</span>
-            <span class="list__sub">${s.notify ? 'Включено — придёт, когда телефон заблокирован' : 'Показывать, когда приложение свёрнуто'}</span></span>
+            <span class="list__sub">Для веб-таймера, пока браузер выполняет страницу</span></span>
           ${switchEl(s.notify)}
+        </button>
+        <button class="list__row" data-action="system-timer-setup">
+          <span class="list__icon">${icon('clock', 18)}</span>
+          <span class="grow"><span class="list__label" style="display:block">Таймер отдыха на iPhone</span>
+            <span class="list__sub">${s.restEngine === 'iphone' ? 'Системные «Часы» · сигнал и экран блокировки' : 'Настроить «Часы» для сигнала при блокировке'}</span></span>
+          ${icon('chevronRight', 18, 'list__chev')}
         </button>
         <button class="list__row" data-action="toggle-keepawake">
           <span class="list__icon">${icon('sun', 18)}</span>
@@ -211,7 +217,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.7.6 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.8.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -366,7 +372,7 @@ export function installHelpSheet() {
 export function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.7.6',
+    sub: 'Дневник тренировок v2.8.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>

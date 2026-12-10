@@ -10,7 +10,7 @@ import {
 } from '../analytics.js';
 import { GROUPS } from '../exercises.js';
 import { restTimer, settings, applySettings } from '../timer.js';
-import { lockScreenStart, askNotifyPermission } from '../lockscreen.js';
+import { openSystemTimerSetup } from './system-timer.js';
 import {
   activeSession, completeSet, uncompleteSet, addSet, removeSet, updateSet, addExercise,
   removeItem, moveItem, finishSession, discardSession, sessionStats, syncTimerSettings,
@@ -230,7 +230,7 @@ export function renderRestPill() {
   const host = document.getElementById('app');
   if (!host) return;
   const t = restTimer;
-  const visible = t.running || (t.remaining > 0 && !t.running);
+  const visible = t.external || t.running || (t.remaining > 0 && !t.running);
   let pill = host.querySelector('.rest-pill');
   if (!visible) {
     pill?.remove();
@@ -273,31 +273,22 @@ let restSheet = null;
 
 export function openRestSheet(seconds = null) {
   const t = restTimer;
-  if (seconds && !t.running) t.start(seconds);
-  if (!t.running && t.remaining <= 0) t.start(settings.restSec || 90);
+  if (seconds && !t.running && !t.start(seconds)) return null;
+  if (!t.running && t.remaining <= 0 && !t.start(settings.restSec || 90)) return null;
+  if (restSheet) restSheetClose();
+  mountRestPill();
   restSheetOpen = true;
   restSheet = sheet({
     id: 'rest-sheet',
     body: `<div class="rest-close-row"><button class="rest-collapse" data-close>${icon('chevronDown', 20)} Свернуть таймер</button></div>
       <div class="rest__body">${restSheetBody(t)}</div>
-      <button class="btn btn--soft btn--block" data-lock-screen style="margin-top:10px">${icon('clock', 16)} Показывать на экране блокировки</button>`,
+      <button class="btn btn--soft btn--block" data-lock-screen style="margin-top:10px">${icon('clock', 16)} Настроить таймер iPhone</button>`,
     onClose: () => {
       restSheetOpen = false;
       restSheet = null;
     },
   });
-  restSheet.el.querySelector('[data-lock-screen]')?.addEventListener('click', async () => {
-    await askNotifyPermission();
-    const tt = restTimer;
-    lockScreenStart({
-      allowNotify: !!settings.notify,
-      total: tt.total,
-      endsAt: tt.endsAt,
-      label: tt.label,
-      getRemaining: () => (tt.running ? Math.max(0, (tt.endsAt - Date.now()) / 1000) : tt.remaining),
-    });
-    toast('Заблокируйте экран — отсчёт останется виден', 'success');
-  });
+  restSheet.el.querySelector('[data-lock-screen]')?.addEventListener('click', () => openSystemTimerSetup({ transfer: true }));
   updateRestSheet(t);
   renderRestPill();
   return restSheet;
@@ -312,6 +303,13 @@ function restSheetClose() {
 }
 
 function restSheetBody(t) {
+  if (t.external) return `<div class="rest">
+    <div style="font-size:46px;margin:18px 0">${icon('clock', 48)}</div>
+    <div class="rest__title">Таймер передан в «Часы»</div>
+    <p>Отсчёт и сигнал — в системном таймере iPhone. Управляйте паузой, отменой и временем в «Часах» или на экране блокировки.</p>
+    <p class="tiny">«Атлет» не получает состояние системного таймера. Когда он остановлен, подтвердите это перед новым отдыхом.</p>
+    <button class="btn btn--primary btn--block" data-action="system-timer-cleared">Таймер в «Часах» остановлен</button>
+  </div>`;
   const total = Math.max(1, t.total || settings.restSec || 90);
   const pct = Math.max(0, Math.min(1, t.remaining / total));
   const R = 62;
@@ -347,6 +345,13 @@ function restSheetBody(t) {
 }
 
 function updateRestSheet(t) {
+  if (t.external) {
+    if (document.getElementById('rest-time')) {
+      const body = document.querySelector('#rest-sheet .rest__body');
+      if (body) body.innerHTML = restSheetBody(t);
+    }
+    return;
+  }
   const timeEl = document.getElementById('rest-time');
   if (!timeEl) return;
   timeEl.textContent = t.display;

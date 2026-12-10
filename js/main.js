@@ -43,6 +43,7 @@ import {
 import { seedDemo } from './seed.js';
 import { openImporter, fixNoNameWorkouts } from './views/import.js';
 import { openSportPicker, recordSport, askDurationAndStart } from './views/sport.js';
+import { openSystemTimerSetup } from './views/system-timer.js';
 
 /* ---------- хранилище навигации ---------- */
 const history = [];
@@ -207,8 +208,22 @@ action('rest-toggle', () => {
 });
 action('rest-plus', () => restTimer.add(15));
 action('rest-minus', () => restTimer.add(-15));
+action('system-timer-setup', () => openSystemTimerSetup());
+action('system-timer-cleared', async () => {
+  const ok = await confirmDialog({ title: 'Таймер в «Часах» остановлен?',
+    text: '«Атлет» не отменяет системный таймер. Сначала остановите его в «Часах» или на экране блокировки.',
+    ok: 'Да, остановлен', cancel: 'Назад', danger: false });
+  if (ok) restTimer.acknowledgeSystemTimerStopped();
+});
+restTimer.on(type => {
+  if (type === 'setup-required') openSystemTimerSetup();
+  if (type === 'system-active') {
+    toast('Управляйте таймером в «Часах». После остановки подтвердите это в плашке отдыха.', 'info', 6000);
+    if (!document.getElementById('rest-sheet')) openRestSheet(null);
+  }
+});
 action('skip-rest', () => {
-  restTimer.skip();
+  if (restTimer.skip() === false) return;
   const sh = document.getElementById('rest-sheet');
   if (sh) sh.remove();
 });
@@ -639,6 +654,7 @@ action('toggle-notify', async () => {
   }
   paint();
 });
+
 action('toggle-keepawake', () => {
   setSettings({ keepAwake: !state.settings.keepAwake });
   applySettings(state.settings);

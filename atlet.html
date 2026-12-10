@@ -3823,6 +3823,9 @@ function defaultSettings() {
     vibrate: true,
     keepAwake: true,
     notify: false,
+    restEngine: 'web',
+    restShortcutName: 'Отдых Атлет',
+    restShortcutReady: false,
     showPrev: true,
     e1rmFormula: 'epley',
     weeklyGoal: 4,
@@ -5914,154 +5917,71 @@ function presetPrograms() {
 const DAY_SUGGESTIONS = ['Пн', 'Ср', 'Пт'];
 
 /* ===== js\lockscreen.js ===== */
-/* ============================================================
-   Экран блокировки для таймера отдыха.
-   iOS не даёт сайту рисовать «живой» виджет на локскрине, поэтому:
-   1) показываем уведомление с временем окончания;
-   2) играем тишину — это держит приложение живым в фоне (иначе
-      таймер замирает), и заодно даёт карточку «Сейчас играет»
-      с обратным отсчётом на экране блокировки.
-   ============================================================ */
-
-// валидный WAV: 2 секунды тишины, 8 кГц моно
-const SILENT_WAV =
-  'data:audio/wav;base64,UklGRqQ+AABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YYA+AACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
-
-let audio = null;
-let tickHandler = null;
-
-function fmtLeft(sec) {
-  const s = Math.max(0, Math.round(sec));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, '0')}`;
-}
-
-function fmtClock(ts) {
-  const d = new Date(ts);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-function ensureAudio() {
-  if (audio) return audio;
-  try {
-    audio = new Audio(SILENT_WAV);
-    audio.loop = true;
-    audio.volume = 0.02;
-    audio.setAttribute('playsinline', '');
-    audio.preload = 'auto';
-  } catch {
-    audio = null;
-  }
-  return audio;
-}
-
-function lockScreenSupported() {
-  return typeof navigator !== 'undefined' && 'mediaSession' in navigator;
-}
-
-/** Запрос разрешения на уведомления (нужен жест пользователя) */
+/* Уведомления веб-таймера. Никаких аудиодорожек и Media Session.
+ * Страница не умеет планировать системный сигнал после её приостановки.
+ * Надёжный отсчёт на экране блокировки передаётся приложению «Часы».
+ */
 async function askNotifyPermission() {
   try {
     if (!('Notification' in window)) return false;
     if (Notification.permission === 'granted') return true;
     if (Notification.permission === 'denied') return false;
-    const res = await Notification.requestPermission();
-    return res === 'granted';
-  } catch {
-    return false;
-  }
+    return await Notification.requestPermission() === 'granted';
+  } catch { return false; }
 }
 
-function notify(title, body, tag = 'atlet-rest') {
+async function notify(title, body, tag, silent) {
   try {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return null;
-    const n = new Notification(title, { body, tag, silent: true, badge: 'icons/icon-192.png' });
-    n.onclick = () => {
-      try {
-        window.focus();
-      } catch {}
-    };
-    return n;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Включает «экран блокировки» на время отдыха.
- * @param {{total:number, endsAt:number, label?:string, getRemaining:()=>number}} opts
- */
-function lockScreenStart(opts) {
-  const { total, endsAt, label, getRemaining } = opts;
-  // уведомление со временем окончания
-  const titleTxt = label ? `Отдых · ${label}` : 'Отдых';
-  if (opts.allowNotify !== false) {
-    notify(`${titleTxt} — ${fmtLeft(total)}`, `Закончится в ${fmtClock(endsAt)}`, 'atlet-rest-start');
-  }
-
-  // тишина в фоне + карточка на локскрине
-  const a = ensureAudio();
-  if (a) {
-    a.play().catch(() => {});
-  }
-  updateLockScreen(total, endsAt, getRemaining);
-  if (tickHandler) clearInterval(tickHandler);
-  tickHandler = setInterval(() => updateLockScreen(total, endsAt, getRemaining), 1000);
-}
-
-function updateLockScreen(total, endsAt, getRemaining) {
-  try {
-    if (!('mediaSession' in navigator)) return;
-    const left = getRemaining();
-    const title = `Отдых ${fmtLeft(left)}`;
-    if (!navigator.mediaSession.metadata) {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title,
-        artist: `до ${fmtClock(endsAt)}`,
-        album: 'Атлет',
-        artwork: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
-      });
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const registration = await navigator.serviceWorker?.getRegistration?.();
+    if (registration?.showNotification) {
+      await registration.showNotification(title, { body, tag, silent, icon: './icons/icon-192.png' });
     } else {
-      navigator.mediaSession.metadata.title = title;
-      navigator.mediaSession.metadata.artist = `до ${fmtClock(endsAt)}`;
+      // Desktop fallback. На iPhone уведомления выводит service worker.
+      const n = new Notification(title, { body, tag, silent });
+      n.onclick = () => window.focus();
     }
-    if (navigator.mediaSession.setPositionState) {
-      navigator.mediaSession.setPositionState({
-        duration: Math.max(1, total),
-        playbackRate: 1,
-        position: Math.max(0, Math.min(total, total - left)),
-      });
-    }
-    // кнопки на локскрине
-    if (!navigator.mediaSession._atletHooked) {
-      navigator.mediaSession._atletHooked = true;
-      navigator.mediaSession.setActionHandler?.('pause', () => document.dispatchEvent(new CustomEvent('rest:pause')));
-      navigator.mediaSession.setActionHandler?.('play', () => document.dispatchEvent(new CustomEvent('rest:resume')));
-    }
-  } catch {}
+  } catch { /* Запрет уведомлений не должен останавливать отсчёт. */ }
 }
 
-function lockScreenStop(finished = false, allowNotify = true) {
-  if (tickHandler) clearInterval(tickHandler);
-  tickHandler = null;
-  try {
-    if ('mediaSession' in navigator) {
-      navigator.mediaSession.metadata = null;
-      navigator.mediaSession.playbackState = 'none';
-    }
-  } catch {}
-  try {
-    audio?.pause();
-    if (audio) audio.currentTime = 0;
-  } catch {}
-  if (finished && allowNotify) notify('Отдых закончен 💪', 'Пора делать следующий подход', 'atlet-rest-done');
+// Веб-страница не создаёт ложную карточку «Сейчас играет» или
+// статичное уведомление, выдаваемое за живой обратный отсчёт.
+function lockScreenStart() {}
+
+function lockScreenStop(finished = false, allowNotify = false) {
+  if (finished && allowNotify && document.hidden) return notify('Отдых закончен 💪', 'Пора делать следующий подход', 'atlet-rest-done', false);
+}
+
+/* ===== js\system-timer.js ===== */
+// Официальный URL-протокол «Команд». Он передаёт длительность,
+// но не предоставляет сайту состояние таймера приложения «Часы».
+const DEFAULT_TIMER_SHORTCUT = 'Отдых Атлет';
+
+function systemTimerUrl(seconds, name = DEFAULT_TIMER_SHORTCUT) {
+  const duration = Math.ceil(Number(seconds));
+  const shortcut = String(name).trim();
+  if (!Number.isFinite(duration) || duration < 1 || duration > 86400) throw new Error('Длительность: от 1 до 86400 секунд');
+  if (!shortcut || shortcut.length > 80) throw new Error('Укажите название команды (до 80 символов)');
+  // В URL-схеме Apple пробел — %20, а не form-urlencoded '+'.
+  return 'shortcuts://run-shortcut?name=' + encodeURIComponent(shortcut) + '&input=text&text=' + duration;
+}
+
+function supportsSystemTimer() {
+  return typeof navigator !== 'undefined' &&
+    (/iP(hone|ad|od)/.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+}
+
+function launchSystemTimer(seconds, name) {
+  if (!supportsSystemTimer()) throw new Error('Системный таймер запускается на iPhone или iPad');
+  window.location.assign(systemTimerUrl(seconds, name));
 }
 
 /* ===== js\timer.js ===== */
 /* ============================================================
    Таймер отдыха: фон, звук, вибрация, уведомление, экран не гаснет
    ============================================================ */
+
 
 
 
@@ -6081,6 +6001,8 @@ class RestTimer {
     this._done = false;
     this._audioCtx = null;
     this._wake = null;
+    this.external = false;
+    this._pendingStart = null;
   }
 
   on(fn) {
@@ -6099,6 +6021,16 @@ class RestTimer {
   }
 
   start(seconds, opts = {}) {
+    if (!Number.isFinite(Number(seconds))) return false;
+    if (this.external) {
+      this._pendingStart = { seconds, opts };
+      this.emit('system-active'); return false;
+    }
+    if (settings.engine === 'iphone' && !settings.shortcutReady) {
+      this.emit('setup-required'); return false;
+    }
+    this.stopLoop();
+    this._pendingStart = null;
     this.total = Math.max(5, Math.round(seconds));
     this.remaining = this.total;
     this.startedAt = Date.now();
@@ -6107,13 +6039,25 @@ class RestTimer {
     this._done = false;
     this._lastShown = -1;
     this.label = opts.label || '';
-    if (opts.title) this.title = opts.title;
+    this.title = opts.title || '';
+    this.pausedLeft = 0;
+    this.external = settings.engine === 'iphone';
+    if (this.external) {
+      try { launchSystemTimer(this.total, settings.shortcutName); }
+      catch (error) {
+        this.external = false; this.running = false; this.remaining = 0;
+        this.clearSaved(); this.emit('setup-required'); return false;
+      }
+      this.releaseWake();
+      this.save(); this.emit('start'); return this;
+    }
     this.save();
     this.requestWake();
-    this.playStartCue();
+    // Разрешаем будущий короткий сигнал в пользовательском жесте.
+    // При старте нет звука, тихой дорожки или карточки медиаплеера.
+    if (settings.sound) this.audioCtx();
     this.startLoop();
     try {
-      if (settings.notify) askNotifyPermission();
       lockScreenStart({
         allowNotify: !!settings.notify,
         total: this.total,
@@ -6127,9 +6071,12 @@ class RestTimer {
   }
 
   pause() {
+    if (this.external) { this.emit('system-active'); return false; }
     if (!this.running) return;
-    this.running = false;
     this.pausedLeft = Math.max(0, (this.endsAt - Date.now()) / 1000);
+    if (this.pausedLeft <= 0) return this.finish();
+    this.remaining = this.pausedLeft;
+    this.running = false;
     this.save();
     this.stopLoop();
     this.releaseWake();
@@ -6138,18 +6085,25 @@ class RestTimer {
   }
 
   resume() {
+    if (this.external) { this.emit('system-active'); return false; }
     if (this.running || this.remaining <= 0) return;
+    if (settings.engine === 'iphone') return this.start(this.remaining, { label: this.label, title: this.title });
     this.endsAt = Date.now() + this.remaining * 1000;
     this.running = true;
+    this.pausedLeft = 0;
     this._done = false;
     this.save();
     this.requestWake();
+    if (settings.sound) this.audioCtx();
+    lockScreenStart({ allowNotify: settings.notify, endsAt: this.endsAt, label: this.label });
     this.startLoop();
     this.emit('resume');
   }
 
   add(seconds) {
-    const next = Math.max(0, this.remaining + seconds);
+    if (this.external) { this.emit('system-active'); return false; }
+    const current = this.running ? Math.max(0, (this.endsAt - Date.now()) / 1000) : this.remaining;
+    const next = Math.max(0, current + seconds);
     this.remaining = next;
     this.total = Math.max(this.total, next);
     if (this.running) {
@@ -6163,20 +6117,37 @@ class RestTimer {
   }
 
   skip() {
+    if (this.external) { this.emit('system-active'); return false; }
+    try { lockScreenStop(false); } catch {}
     this.running = false;
+    this._done = true;
     this.remaining = 0;
+    this.pausedLeft = 0;
     this.stopLoop();
     this.releaseWake();
     this.clearSaved();
     this.emit('stop');
+    return true;
+  }
+
+  // Вызывается только после подтверждения пользователя. Сайт не может
+  // отменить системный таймер или узнать, поставлен ли он на паузу.
+  acknowledgeSystemTimerStopped() {
+    if (!this.external) return false;
+    const pending = this._pendingStart;
+    this._pendingStart = null;
+    this.external = false;
+    this.skip();
+    return pending ? this.start(pending.seconds, pending.opts) : true;
   }
 
   finish() {
-    try { lockScreenStop(true, !!settings.notify); } catch (e) { console.error(e); }
-    if (this._done) return;
+    if (this.external || this._done) return;
     this._done = true;
+    try { lockScreenStop(true, !!settings.notify); } catch (e) { console.error(e); }
     this.running = false;
     this.remaining = 0;
+    this.pausedLeft = 0;
     this.stopLoop();
     this.save();
     this.releaseWake();
@@ -6193,6 +6164,7 @@ class RestTimer {
 
   startLoop() {
     this.stopLoop();
+    if (this.external) return;
     this._raf = setInterval(() => this.tick(), 250);
     this.tick();
   }
@@ -6202,7 +6174,7 @@ class RestTimer {
   }
 
   tick() {
-    if (!this.running) return;
+    if (this.external || !this.running) return;
     const left = Math.max(0, (this.endsAt - Date.now()) / 1000);
     this.remaining = left;
     if (left <= 0) {
@@ -6213,11 +6185,13 @@ class RestTimer {
   }
 
   get display() {
+    if (this.external) return 'Часы';
     return fmtDuration(Math.ceil(this.remaining));
   }
 
   /* ---------- звук ---------- */
   audioCtx() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}
     if (!this._audioCtx) {
       const C = window.AudioContext || window.webkitAudioContext;
       if (!C) return null;
@@ -6231,13 +6205,13 @@ class RestTimer {
     return this._audioCtx;
   }
 
-  beep(freq = 880, dur = 0.13, when = 0, vol = 0.16) {
+  beep(freq = 880, dur = 0.13, when = 0, vol = 0.16, type = 'sine') {
     const ctx = this.audioCtx();
     if (!ctx) return;
     const t0 = ctx.currentTime + when;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
+    osc.type = type;
     osc.frequency.setValueAtTime(freq, t0);
     gain.gain.setValueAtTime(0.0001, t0);
     gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
@@ -6247,11 +6221,16 @@ class RestTimer {
     osc.stop(t0 + dur + 0.02);
   }
 
-  playStartCue() {
+  /* характерный сигнал окончания отдыха: три ноты вверх + повтор */
+  chime() {
     if (!settings.sound) return;
     try {
-      this.beep(660, 0.09, 0);
-      this.beep(990, 0.09, 0.1);
+      for (const delay of [0, 0.85]) {
+        this.beep(784, 0.16, delay, 0.2, 'triangle');
+        this.beep(988, 0.16, delay + 0.17, 0.2, 'triangle');
+        this.beep(1319, 0.42, delay + 0.34, 0.24, 'triangle');
+        this.beep(1319, 0.42, delay + 0.34, 0.12, 'sine');
+      }
     } catch {}
   }
 
@@ -6265,28 +6244,14 @@ class RestTimer {
     haptic('heavy');
     if (s.sound) {
       try {
-        this.beep(880, 0.14, 0);
-        this.beep(880, 0.14, 0.2);
-        this.beep(1320, 0.28, 0.4, 0.2);
-      } catch {}
-    }
-    if (s.notify) {
-      try {
-        if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-          const n = new Notification('Отдых закончен 💪', {
-            body: 'Пора делать следующий подход',
-            tag: 'atlet-rest',
-            silent: false,
-          });
-          n.onclick = () => window.focus();
-        }
+        this.chime();
       } catch {}
     }
   }
 
   /* ---------- wake lock ---------- */
   async requestWake() {
-    if (!settings.keepAwake) return;
+    if (this.external || !settings.keepAwake) return;
     try {
       if ('wakeLock' in navigator && !this._wake) {
         this._wake = await navigator.wakeLock.request('screen');
@@ -6311,6 +6276,7 @@ class RestTimer {
         JSON.stringify({
           total: this.total,
           running: this.running,
+          external: this.external,
           endsAt: this.endsAt,
           paused: this.pausedLeft,
           label: this.label || '',
@@ -6333,6 +6299,13 @@ class RestTimer {
       this.total = d.total || 90;
       this.label = d.label || '';
       this.title = d.title || '';
+      this._done = false;
+      this.external = !!d.external;
+      if (d.external) {
+        this.external = true; this.running = true;
+        this.remaining = this.total;
+        this.stopLoop(); this.emit('start'); return true;
+      }
       if (d.running && d.endsAt) {
         const left = (d.endsAt - Date.now()) / 1000;
         if (left > 0) {
@@ -6350,15 +6323,23 @@ class RestTimer {
         this.running = false;
         this._done = true;
         this.emit('finish');
+        this.clearSaved();
         return false;
       }
+      this.external = false;
+      this.running = false;
+      this.pausedLeft = Math.max(0, Number(d.paused) || 0);
+      this.remaining = this.pausedLeft;
+      this.emit('tick');
+      return this.remaining > 0;
     } catch {}
     return false;
   }
 }
 
 /* доступ к настройкам без циклического импорта */
-const settings = { sound: true, vibrate: true, notify: false, keepAwake: true, autoTimer: true };
+const settings = { sound: true, vibrate: true, notify: false, keepAwake: true, autoTimer: true,
+  engine: 'web', shortcutName: DEFAULT_TIMER_SHORTCUT, shortcutReady: false, restSec: 90 };
 function applySettings(s) {
   if (!s) return;
   settings.sound = s.sound !== false;
@@ -6366,6 +6347,10 @@ function applySettings(s) {
   settings.notify = !!s.notify;
   settings.keepAwake = s.keepAwake !== false;
   settings.autoTimer = s.autoTimer !== false;
+  settings.restSec = Math.max(5, Math.round(Number(s.restSec) || 90));
+  settings.engine = s.restEngine === 'iphone' ? 'iphone' : 'web';
+  settings.shortcutName = s.restShortcutName || DEFAULT_TIMER_SHORTCUT;
+  settings.shortcutReady = s.restShortcutReady === true;
 }
 
 const restTimer = new RestTimer();
@@ -7755,6 +7740,64 @@ function recentRow(w) {
   </button>`;
 }
 
+/* ===== js\views\system-timer.js ===== */
+
+
+
+
+
+
+function openSystemTimerSetup({ transfer = false } = {}) {
+  const s = state.settings, ios = supportsSystemTimer();
+  const sh = sheet({
+    title: 'Таймер отдыха на iPhone',
+    body: `<label class="field"><span class="field__label">Где запускать отдых</span>
+      <select class="input" data-timer-engine>
+        <option value="web" ${s.restEngine !== 'iphone' ? 'selected' : ''}>В «Атлете»</option>
+        <option value="iphone" ${s.restEngine === 'iphone' ? 'selected' : ''}>В системных «Часах» iPhone</option>
+      </select></label>
+      <p>«Часы» показывают отсчёт на экране блокировки и подают сигнал, даже когда «Атлет» свёрнут.</p>
+      <details open style="margin:14px 0"><summary>Настроить один раз в «Командах»</summary>
+        <ol style="padding-left:20px;line-height:1.6">
+          <li>Создайте команду с названием <b>Отдых Атлет</b>.</li>
+          <li>Добавьте <b>«Получить числа из входных данных»</b>. Вход — <b>«Входные данные быстрой команды»</b>.</li>
+          <li>Добавьте <b>«Запустить таймер»</b>. Длительность — переменная <b>«Числа»</b>, единица — <b>секунды</b>.</li>
+          <li>В «Часах» → «Таймеры» → «По окончании» выберите слышимый звук, например «Радар», вместо «Остановить воспроизведение».</li>
+        </ol>
+      </details>
+      <label class="field"><span class="field__label">Название созданной команды</span>
+        <input class="input" data-timer-shortcut maxlength="80" value="${escapeHtml(s.restShortcutName || DEFAULT_TIMER_SHORTCUT)}"></label>
+      <button class="btn btn--soft btn--block" data-test-system style="margin:12px 0" ${ios ? '' : 'disabled'}>Проверить системный таймер — 5 секунд</button>
+      <label class="row" style="gap:10px"><input type="checkbox" data-timer-ready ${s.restShortcutReady ? 'checked' : ''}>Команда создана, тестовый таймер прозвучал</label>
+      <p class="tiny">При запуске кратко откроются «Команды». Вернитесь в «Атлет» переключением приложений. Пауза, отмена и изменение системного таймера выполняются в «Часах». «Атлет» не получает их состояние; перед новым отдыхом подтвердите, что предыдущий таймер остановлен.</p>
+      <p class="tiny">Веб-таймер не создаёт медиадорожку и сохраняет время окончания. Если iPhone приостановит страницу, точный фоновый сигнал и отсчёт на блокировке обеспечивает режим «Часы».</p>
+      ${ios ? '' : '<p class="tiny">Завершите настройку и проверьте сигнал на iPhone или iPad.</p>'}`,
+    foot: '<button class="btn btn--soft" data-close>Закрыть</button><button class="btn btn--primary" data-save-system>Сохранить</button>',
+  });
+  const input = sh.el.querySelector('[data-timer-shortcut]'), ready = sh.el.querySelector('[data-timer-ready]');
+  input.addEventListener('input', () => { ready.checked = false; });
+  sh.el.querySelector('[data-test-system]').addEventListener('click', () => {
+    try { launchSystemTimer(5, input.value.trim()); } catch (error) { toast(error.message, 'danger'); }
+  });
+  sh.el.querySelector('[data-save-system]').addEventListener('click', () => {
+    const engine = sh.el.querySelector('[data-timer-engine]').value, name = input.value.trim();
+    try { systemTimerUrl(5, name); } catch (error) { toast(error.message, 'danger'); return; }
+    if (engine === 'iphone' && (!ios || !ready.checked)) {
+      toast(ios ? 'Проверьте 5-секундный таймер и подтвердите сигнал' : 'Завершите настройку на iPhone', 'info'); return;
+    }
+    setSettings({ restEngine: engine, restShortcutName: name, restShortcutReady: ready.checked });
+    if (!save({ immediate: true })) return;
+    applySettings(state.settings);
+    sh.close('save'); refresh();
+    if (transfer && engine === 'iphone' && !restTimer.external) {
+      const left = restTimer.running ? (restTimer.endsAt - Date.now()) / 1000 : restTimer.remaining;
+      if (left > 0) restTimer.start(Math.ceil(left), { label: restTimer.label, title: restTimer.title });
+    }
+    toast(engine === 'iphone' ? 'Отдых будет запускаться в «Часах»' : 'Включён таймер в «Атлете»');
+  });
+  return sh;
+}
+
 /* ===== js\views\group-picker.js ===== */
 /* ============================================================
    Выбор группы мышц
@@ -8266,7 +8309,7 @@ function renderRestPill() {
   const host = document.getElementById('app');
   if (!host) return;
   const t = restTimer;
-  const visible = t.running || (t.remaining > 0 && !t.running);
+  const visible = t.external || t.running || (t.remaining > 0 && !t.running);
   let pill = host.querySelector('.rest-pill');
   if (!visible) {
     pill?.remove();
@@ -8309,31 +8352,22 @@ let restSheet = null;
 
 function openRestSheet(seconds = null) {
   const t = restTimer;
-  if (seconds && !t.running) t.start(seconds);
-  if (!t.running && t.remaining <= 0) t.start(settings.restSec || 90);
+  if (seconds && !t.running && !t.start(seconds)) return null;
+  if (!t.running && t.remaining <= 0 && !t.start(settings.restSec || 90)) return null;
+  if (restSheet) restSheetClose();
+  mountRestPill();
   restSheetOpen = true;
   restSheet = sheet({
     id: 'rest-sheet',
     body: `<div class="rest-close-row"><button class="rest-collapse" data-close>${icon('chevronDown', 20)} Свернуть таймер</button></div>
       <div class="rest__body">${restSheetBody(t)}</div>
-      <button class="btn btn--soft btn--block" data-lock-screen style="margin-top:10px">${icon('clock', 16)} Показывать на экране блокировки</button>`,
+      <button class="btn btn--soft btn--block" data-lock-screen style="margin-top:10px">${icon('clock', 16)} Настроить таймер iPhone</button>`,
     onClose: () => {
       restSheetOpen = false;
       restSheet = null;
     },
   });
-  restSheet.el.querySelector('[data-lock-screen]')?.addEventListener('click', async () => {
-    await askNotifyPermission();
-    const tt = restTimer;
-    lockScreenStart({
-      allowNotify: !!settings.notify,
-      total: tt.total,
-      endsAt: tt.endsAt,
-      label: tt.label,
-      getRemaining: () => (tt.running ? Math.max(0, (tt.endsAt - Date.now()) / 1000) : tt.remaining),
-    });
-    toast('Заблокируйте экран — отсчёт останется виден', 'success');
-  });
+  restSheet.el.querySelector('[data-lock-screen]')?.addEventListener('click', () => openSystemTimerSetup({ transfer: true }));
   updateRestSheet(t);
   renderRestPill();
   return restSheet;
@@ -8348,6 +8382,13 @@ function restSheetClose() {
 }
 
 function restSheetBody(t) {
+  if (t.external) return `<div class="rest">
+    <div style="font-size:46px;margin:18px 0">${icon('clock', 48)}</div>
+    <div class="rest__title">Таймер передан в «Часы»</div>
+    <p>Отсчёт и сигнал — в системном таймере iPhone. Управляйте паузой, отменой и временем в «Часах» или на экране блокировки.</p>
+    <p class="tiny">«Атлет» не получает состояние системного таймера. Когда он остановлен, подтвердите это перед новым отдыхом.</p>
+    <button class="btn btn--primary btn--block" data-action="system-timer-cleared">Таймер в «Часах» остановлен</button>
+  </div>`;
   const total = Math.max(1, t.total || settings.restSec || 90);
   const pct = Math.max(0, Math.min(1, t.remaining / total));
   const R = 62;
@@ -8383,6 +8424,13 @@ function restSheetBody(t) {
 }
 
 function updateRestSheet(t) {
+  if (t.external) {
+    if (document.getElementById('rest-time')) {
+      const body = document.querySelector('#rest-sheet .rest__body');
+      if (body) body.innerHTML = restSheetBody(t);
+    }
+    return;
+  }
   const timeEl = document.getElementById('rest-time');
   if (!timeEl) return;
   timeEl.textContent = t.display;
@@ -10836,19 +10884,25 @@ function renderProfile() {
       <div class="list">
         <button class="list__row" data-action="toggle-sound">
           <span class="list__icon">${icon('volume', 18)}</span>
-          <span class="grow"><span class="list__label" style="display:block">Звук таймера</span></span>
+          <span class="grow"><span class="list__label" style="display:block">Звук веб-таймера</span><span class="list__sub">Сигнал «Часов» выбирается в настройках таймера iPhone</span></span>
           ${switchEl(s.sound)}
         </button>
         <button class="list__row" data-action="toggle-vibrate">
           <span class="list__icon">${icon('bolt', 18)}</span>
-          <span class="grow"><span class="list__label" style="display:block">Вибрация</span></span>
+          <span class="grow"><span class="list__label" style="display:block">Вибрация в «Атлете»</span></span>
           ${switchEl(s.vibrate)}
         </button>
         <button class="list__row" data-action="toggle-notify">
           <span class="list__icon">${icon('bell', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Уведомление об отдыхе</span>
-            <span class="list__sub">${s.notify ? 'Включено — придёт, когда телефон заблокирован' : 'Показывать, когда приложение свёрнуто'}</span></span>
+            <span class="list__sub">Для веб-таймера, пока браузер выполняет страницу</span></span>
           ${switchEl(s.notify)}
+        </button>
+        <button class="list__row" data-action="system-timer-setup">
+          <span class="list__icon">${icon('clock', 18)}</span>
+          <span class="grow"><span class="list__label" style="display:block">Таймер отдыха на iPhone</span>
+            <span class="list__sub">${s.restEngine === 'iphone' ? 'Системные «Часы» · сигнал и экран блокировки' : 'Настроить «Часы» для сигнала при блокировке'}</span></span>
+          ${icon('chevronRight', 18, 'list__chev')}
         </button>
         <button class="list__row" data-action="toggle-keepawake">
           <span class="list__icon">${icon('sun', 18)}</span>
@@ -10959,7 +11013,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.7.6 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.8.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -11114,7 +11168,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.7.6',
+    sub: 'Дневник тренировок v2.8.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -12479,6 +12533,7 @@ function addSportToSession(sport) {
 
 
 
+
 /* ---------- хранилище навигации ---------- */
 const history = [];
 
@@ -12642,8 +12697,22 @@ action('rest-toggle', () => {
 });
 action('rest-plus', () => restTimer.add(15));
 action('rest-minus', () => restTimer.add(-15));
+action('system-timer-setup', () => openSystemTimerSetup());
+action('system-timer-cleared', async () => {
+  const ok = await confirmDialog({ title: 'Таймер в «Часах» остановлен?',
+    text: '«Атлет» не отменяет системный таймер. Сначала остановите его в «Часах» или на экране блокировки.',
+    ok: 'Да, остановлен', cancel: 'Назад', danger: false });
+  if (ok) restTimer.acknowledgeSystemTimerStopped();
+});
+restTimer.on(type => {
+  if (type === 'setup-required') openSystemTimerSetup();
+  if (type === 'system-active') {
+    toast('Управляйте таймером в «Часах». После остановки подтвердите это в плашке отдыха.', 'info', 6000);
+    if (!document.getElementById('rest-sheet')) openRestSheet(null);
+  }
+});
 action('skip-rest', () => {
-  restTimer.skip();
+  if (restTimer.skip() === false) return;
   const sh = document.getElementById('rest-sheet');
   if (sh) sh.remove();
 });
@@ -13074,6 +13143,7 @@ action('toggle-notify', async () => {
   }
   paint();
 });
+
 action('toggle-keepawake', () => {
   setSettings({ keepAwake: !state.settings.keepAwake });
   applySettings(state.settings);
