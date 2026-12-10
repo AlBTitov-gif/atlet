@@ -3421,6 +3421,7 @@ html.timer-alert .rest-pill {
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <noscript><p style="padding:24px;color:#fff;font-family:sans-serif">Для работы приложения нужен JavaScript.</p></noscript>
 
+
 <script>
 /* ===== js\utils.js ===== */
 /* ============================================================
@@ -3830,6 +3831,7 @@ function defaultSettings() {
     keepAwake: true,
     notify: false,
     restEngine: 'web',
+    restEngineExplicit: false,
     restShortcutName: 'Отдых Атлет',
     restShortcutReady: false,
     showPrev: true,
@@ -5996,6 +5998,11 @@ function supportsSystemTimer() {
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 }
 
+function preferredRestEngine(saved) {
+  if (supportsSystemTimer() && saved?.restEngineExplicit !== true) return 'iphone';
+  return saved?.restEngine === 'iphone' ? 'iphone' : 'web';
+}
+
 function launchSystemTimer(seconds, name) {
   if (!supportsSystemTimer()) throw new Error('Системный таймер запускается на iPhone или iPad');
   window.location.assign(systemTimerUrl(seconds, name));
@@ -7781,7 +7788,7 @@ function openSystemTimerSetup({ transfer = false } = {}) {
       if (!ios) throw new Error('Проверьте команду на iPhone');
       engineSelect.value = 'iphone'; updateSaveLabel();
       // PWA может выгрузиться при переходе в «Команды»: сохраняем выбор до перехода.
-      setSettings({ restEngine: 'iphone', restShortcutName: input.value.trim(), restShortcutReady: false });
+      setSettings({ restEngine: 'iphone', restEngineExplicit: true, restShortcutName: input.value.trim(), restShortcutReady: false });
       if (!save({ immediate: true })) return;
       applySettings(state.settings);
       launchSystemTimer(5, input.value.trim());
@@ -7793,7 +7800,7 @@ function openSystemTimerSetup({ transfer = false } = {}) {
     if (engine === 'iphone' && (!ios || !ready.checked)) {
       toast(ios ? 'Проверьте 5-секундный таймер и подтвердите сигнал' : 'Завершите настройку на iPhone', 'info'); return;
     }
-    setSettings({ restEngine: engine, restShortcutName: name, restShortcutReady: ready.checked });
+    setSettings({ restEngine: engine, restEngineExplicit: true, restShortcutName: name, restShortcutReady: ready.checked });
     if (!save({ immediate: true })) return;
     applySettings(state.settings);
     sh.close('save'); refresh();
@@ -8119,6 +8126,7 @@ function renderSession() {
   const done = w.items.reduce((a, it) => a + it.sets.filter((x) => x.done).length, 0);
   const total = w.items.reduce((a, it) => a + it.sets.length, 0);
   const vol = workoutVolume(w);
+  const oldDraft = w.items.some(it => !it.plan && lastPerformance(it.exerciseId));
 
   const body = `
     <div class="session-meta pad">
@@ -8129,6 +8137,11 @@ function renderSession() {
         <span class="badge">${fmtVolume(vol)}</span>
       </div>
     </div>
+    ${oldDraft ? `<div class="pad" style="margin-bottom:10px"><div class="card card--pad">
+      <div class="h3">Обновить подходы этой тренировки</div>
+      <p class="tiny">Она была начата до обновления. Можно заменить невыполненные подходы последними результатами и добавить цели. Выполненные подходы сохранятся.</p>
+      <button class="btn btn--primary btn--block" data-action="refresh-session-plan">Подтянуть последние результаты</button>
+    </div></div>` : ''}
     <div class="pad">
       ${
         w.items.length
@@ -8358,8 +8371,10 @@ let restSheet = null;
 
 function openRestSheet(seconds = null) {
   const t = restTimer;
-  if (settings.engine === 'iphone' && !settings.shortcutReady && !t.external) {
-    t.start(seconds || t.remaining || settings.restSec || 90); return null;
+  if (settings.engine === 'iphone' && !t.external) {
+    const left = seconds || (t.running ? Math.max(0, Math.ceil((t.endsAt - Date.now()) / 1000)) : t.remaining) || settings.restSec || 90;
+    if (!settings.shortcutReady && t.running) t.pause();
+    if (!t.start(left)) return null;
   }
   if (seconds && !t.running && !t.start(seconds)) return null;
   if (!t.running && t.remaining <= 0 && !t.start(settings.restSec || 90)) return null;
@@ -11022,7 +11037,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.9.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.9.1 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -11177,7 +11192,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.9.0',
+    sub: 'Дневник тренировок v2.9.1',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -12543,6 +12558,7 @@ function addSportToSession(sport) {
 
 
 
+
 /* ---------- хранилище навигации ---------- */
 const history = [];
 
@@ -12559,6 +12575,11 @@ function back() {
 
 /* ---------- загрузка ---------- */
 load();
+const preferredEngine = preferredRestEngine(state.settings);
+if (preferredEngine !== state.settings.restEngine) {
+  setSettings({ restEngine: preferredEngine });
+  save({ immediate: true });
+}
 applySettings(state.settings);
 applyTheme();
 if (!state.programs || !state.programs.length) {
@@ -12851,6 +12872,13 @@ action('fill-last', (el) => {
   if (ok === false) toast('Нет прошлых данных', 'info');
   else toast('Подходы скопированы');
   paint();
+});
+action('refresh-session-plan', () => {
+  const items = activeSession()?.workout.items || [];
+  let updated = 0;
+  for (const it of items) if (!it.plan && fillFromLast(it.id)) updated++;
+  paint();
+  toast(updated ? 'Последние результаты и цели подставлены. Выполненные подходы сохранены.' : 'Нет прошлых результатов для подстановки', 'info', 6000);
 });
 action('add-exercise', () => {
   openExercisePicker({
@@ -13379,7 +13407,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) restTimer.save();
 });
 
-// service worker
+// Новый worker активируется только после загрузки целого набора файлов.
+let reloadingForUpdate = false;
+window.addEventListener('atlet-before-update', e => {
+  if (!save({ immediate: true })) { e.preventDefault(); return; }
+  restTimer.save();
+  reloadingForUpdate = true;
+});
 
 // hash-route (просто чтобы не терять состояние при перезагрузке)
 window.addEventListener('popstate', () => {
@@ -13393,7 +13427,7 @@ window.addEventListener('popstate', () => {
 // защита от случайного закрытия во время тренировки
 window.addEventListener('beforeunload', (e) => {
   save({ immediate: true });
-  if (activeSession()) {
+  if (activeSession() && !reloadingForUpdate) {
     e.preventDefault();
     e.returnValue = '';
   }

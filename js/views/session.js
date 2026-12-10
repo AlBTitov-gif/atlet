@@ -32,6 +32,7 @@ export default function renderSession() {
   const done = w.items.reduce((a, it) => a + it.sets.filter((x) => x.done).length, 0);
   const total = w.items.reduce((a, it) => a + it.sets.length, 0);
   const vol = workoutVolume(w);
+  const oldDraft = w.items.some(it => !it.plan && lastPerformance(it.exerciseId));
 
   const body = `
     <div class="session-meta pad">
@@ -42,6 +43,11 @@ export default function renderSession() {
         <span class="badge">${fmtVolume(vol)}</span>
       </div>
     </div>
+    ${oldDraft ? `<div class="pad" style="margin-bottom:10px"><div class="card card--pad">
+      <div class="h3">Обновить подходы этой тренировки</div>
+      <p class="tiny">Она была начата до обновления. Можно заменить невыполненные подходы последними результатами и добавить цели. Выполненные подходы сохранятся.</p>
+      <button class="btn btn--primary btn--block" data-action="refresh-session-plan">Подтянуть последние результаты</button>
+    </div></div>` : ''}
     <div class="pad">
       ${
         w.items.length
@@ -271,8 +277,10 @@ let restSheet = null;
 
 export function openRestSheet(seconds = null) {
   const t = restTimer;
-  if (settings.engine === 'iphone' && !settings.shortcutReady && !t.external) {
-    t.start(seconds || t.remaining || settings.restSec || 90); return null;
+  if (settings.engine === 'iphone' && !t.external) {
+    const left = seconds || (t.running ? Math.max(0, Math.ceil((t.endsAt - Date.now()) / 1000)) : t.remaining) || settings.restSec || 90;
+    if (!settings.shortcutReady && t.running) t.pause();
+    if (!t.start(left)) return null;
   }
   if (seconds && !t.running && !t.start(seconds)) return null;
   if (!t.running && t.remaining <= 0 && !t.start(settings.restSec || 90)) return null;
