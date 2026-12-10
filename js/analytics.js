@@ -6,7 +6,7 @@ import { SPORTS, isSport, sportOf, sportScore, sportIntensity, MINUTES_PER_SET }
 import { MUSCLES, exerciseMuscles } from './muscles.js';
 import { num, sum, e1rm, isoDate, startOfWeek, addDays, parseDate, daysBetween, groupBy } from './utils.js';
 import { state } from './store.js';
-import { setMinutes, activityMinutes } from './activity.js';
+import { setMinutes, activityMinutes, durationUnit } from './activity.js';
 
 function sportAsExercise(s) {
   return {
@@ -159,13 +159,16 @@ export function exerciseHistory(exerciseId) {
         date: w.date || isoDate(w.startedAt),
         workoutId: w.id,
         workoutName: w.name,
+        startedAt: num(w.startedAt),
+        finishedAt: num(w.finishedAt),
+        plannedSets: num(it.plannedSets) || Math.max(num(it.targetSets), (it.sets || []).length),
         sets,
         best,
         volume: sum(sets, (s) => num(s.weight) * num(s.reps)),
       });
     }
   }
-  return out.sort((a, b) => (a.date < b.date ? 1 : -1));
+  return out.sort((a, b) => b.date.localeCompare(a.date) || b.startedAt - a.startedAt || b.finishedAt - a.finishedAt);
 }
 
 export function lastPerformance(exerciseId) {
@@ -664,41 +667,56 @@ export function lastWorkoutForProgram(programId) {
 }
 
 /** Практические рекомендации по прогрессии для упражнения */
-export function suggestionFor(exerciseId, targetReps = '8-12', targetSets = 3) {
-  const last = lastPerformance(exerciseId);
+export function suggestionFor(exerciseId, targetReps = '8-12', targetSets = 3, last = lastPerformance(exerciseId)) {
+  const ex = exerciseById(exerciseId);
   const range = parseReps(targetReps);
-  if (!last) {
-    return { text: 'Первый раз: подберите вес, с которым техника остаётся чистой', weight: 0, reps: range.lo };
-  }
-  const bestSet = last.best;
-  const w = bestSet.weight;
-  const r = bestSet.reps;
-  if (w <= 0) return { text: `В прошлый раз: ${r} повторов`, weight: 0, reps: range.hi };
-  if (r >= range.hi) {
-    const inc = w >= 40 ? 5 : w >= 15 ? 2.5 : 1;
-    return {
-      text: `Прошлый раз: ${fmtW(w)} × ${r}. Готовы к ${fmtW(w + inc)}?`,
-      weight: w + inc,
-      reps: range.lo,
-      increase: inc,
+  const previous = last?.sets || [];
+  const count = Math.max(1, Math.round(num(targetSets, 3)));
+  const sets = Array.from({ length: count }, (_, i) => {
+    const actual = previous[i] || previous.at(-1);
+    const value = {
+      weight: num(actual?.weight), reps: actual ? num(actual.reps) : ex?.time ? 0 : range.lo,
+      duration: actual ? num(actual.duration) : ex?.time ? range.lo : 0,
+      durationUnit: actual?.durationUnit || durationUnit(ex),
+      distance: num(actual?.distance),
     };
-  }
-  if (r < range.lo) {
-    return {
-      text: `Прошлый раз: ${fmtW(w)} × ${r}. Оставьте тот же вес и доберите повторения`,
-      weight: w,
-      reps: range.lo,
+    const saved = actual?.goal;
+    const goal = ex?.time ? { ...value } : {
+      weight: Math.max(value.weight, num(saved?.weight)),
+      reps: saved && num(saved.weight) > value.weight ? num(saved.reps) : Math.max(value.reps, saved ? num(saved.reps) : range.lo),
+      progressReps: Math.max(1, num(saved?.progressReps) || Math.max(range.lo, Math.min(range.hi, value.reps))),
     };
+    return { ...value, goal };
+  });
+  let text = last ? 'Повторите прошлый результат; цель можно скорректировать по самочувствию.' : 'Первая запись: выберите рабочий вес и повторения.';
+  let increase = 0;
+  const full = previous.length >= Math.max(count, num(last?.plannedSets)) && previous.every(st => {
+    const goal = st.goal;
+    return num(st.reps) >= (goal ? num(goal.reps) : range.lo) && num(st.weight) >= num(goal?.weight);
+  });
+  if (last && !ex?.time && !full) text = 'Предыдущая цель выполнена не полностью: сначала повторите её без новой прибавки веса.';
+  if (last && !ex?.time && full && ['barbell', 'dumbbell'].includes(ex?.eq) && previous.every(st => num(st.weight) > 0) && (ex.eq !== 'dumbbell' || sets.at(-1).weight >= 10)) {
+    const row = sets.at(-1), actual = previous[count - 1];
+    const baseReps = Math.max(row.goal.progressReps, Math.min(range.hi, num(actual.reps)));
+    if (num(actual.reps) < baseReps) {
+      row.goal.reps = Math.min(baseReps, num(actual.reps) + 1);
+      text = `Последний подход: доберите ${row.goal.reps} повт. на ${row.goal.weight} кг перед следующей прибавкой.`;
+    } else {
+      const weight = ex.eq === 'dumbbell'
+        ? Math.round((Math.floor((row.weight + 0.00001) / 2.5) + 1) * 2.5 * 100) / 100
+        : Math.round((row.weight + 2.5) * 100) / 100;
+      // На большие ступени гантелей не переносим прежние повторения целиком.
+      // Это предложение одного пробного подхода; остальные повторяют прошлую запись.
+      increase = weight - row.weight;
+      row.goal = { weight, reps: Math.max(1, baseReps - 2), progressReps: baseReps };
+      text = `Все прошлые подходы выполнены. Пробная цель только последнего: ${weight} кг × ${row.goal.reps}; затем добрать до ${baseReps} повт. Остальные — как в прошлый раз.`;
+    }
+  } else if (last && !ex?.time && full && sets.at(-1).reps < range.hi) {
+    const row = sets.at(-1);
+    row.goal.reps = Math.min(range.hi, row.reps + 1);
+    text = `Последний подход: ${row.goal.reps} повт. с прежним весом. Шаг увеличения веса для этого инвентаря не задан.`;
   }
-  return {
-    text: `Прошлый раз: ${fmtW(w)} × ${r}. Цель — ${range.lo}–${range.hi} повторений`,
-    weight: w,
-    reps: Math.min(range.hi, r + 1),
-  };
-}
-
-function fmtW(w) {
-  return Number.isInteger(w) ? `${w} кг` : `${w} кг`;
+  return { source: last, sets, text, increase, weight: sets.at(-1).goal.weight, reps: sets.at(-1).goal.reps };
 }
 
 export function parseReps(reps) {

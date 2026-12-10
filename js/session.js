@@ -4,9 +4,8 @@
 import { state, save, offerUndo } from './store.js';
 import { durationUnit, alignSportDuration } from './activity.js';
 import { uid, isoDate, num, e1rm, haptic } from './utils.js';
-import { exerciseById, exerciseGroup, workoutVolume, workoutSets } from './analytics.js';
+import { exerciseById, exerciseGroup, workoutVolume, workoutSets, lastPerformance, suggestionFor } from './analytics.js';
 import { restTimer, settings, applySettings } from './timer.js';
-import { parseReps } from './analytics.js';
 
 export function activeSession() {
   const s = state.session;
@@ -18,17 +17,9 @@ export function isActive() {
 }
 
 /* ---------- создание ---------- */
-function newSet(weight = 0, reps = 10) {
-  return { id: uid('s'), weight: num(weight), reps: num(reps), done: false };
-}
-
-function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '') {
-  const ex = exerciseById(exerciseId);
-  const r = parseReps(reps);
-  const isTime = !!ex?.time;
-  const setList = Array.from({ length: Math.max(1, sets) }, () =>
-    isTime ? { id: uid('s'), weight: 0, reps: 0, done: false, duration: r.lo, durationUnit: durationUnit(ex) } : newSet(0, r.lo)
-  );
+function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '', source = lastPerformance(exerciseId)) {
+  const plan = suggestionFor(exerciseId, reps, sets, source);
+  const setList = plan.sets.map(st => ({ ...st, id: uid('s'), done: false }));
   return {
     id: uid('it'),
     exerciseId,
@@ -36,6 +27,7 @@ function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '') {
     rest: rest ?? null,
     targetSets: Math.max(1, sets),
     targetReps: String(reps || '8-12'),
+    plan: { sourceWorkoutId: source?.workoutId || null, sourceDate: source?.date || '', text: plan.text },
     sets: setList,
   };
 }
@@ -137,10 +129,8 @@ export function replaceExercise(itemId, newExerciseId) {
   if (!s) return;
   const it = s.workout.items.find((x) => x.id === itemId);
   if (!it) return;
-  const oldDone = it.sets.filter((x) => x.done).length;
-  it.exerciseId = newExerciseId;
-  it.sets = it.sets.map((x) => ({ ...x, done: false }));
-  it.targetSets = Math.max(it.targetSets, oldDone || 3);
+  const replacement = makeItem(newExerciseId, it.sets.length, it.targetReps, it.rest, it.note);
+  Object.assign(it, replacement, { id: it.id });
   save();
 }
 
@@ -158,6 +148,7 @@ export function addSet(itemId, copyFrom = null) {
     duration: last?.duration || 0,
     durationUnit: last?.durationUnit || durationUnit(exerciseById(it.exerciseId)),
     distance: last?.distance || 0,
+    goal: last?.goal ? { ...last.goal } : null,
     done: false,
   });
   save();
@@ -216,11 +207,10 @@ export function completeSet(itemId, setId, { startRest = true } = {}) {
   let restStarted = false;
   if (startRest && settings.autoTimer) {
     const rest = it.rest || settings.restSec || 90;
-    restTimer.start(rest, {
+    restStarted = restTimer.start(rest, {
       label: exerciseById(it.exerciseId)?.name || '',
       title: `${it.sets.filter((x) => x.done).length} подход готов`,
-    });
-    restStarted = true;
+    }) !== false;
   }
   if (it.sets.every((x) => x.done)) {
     // переходим к следующему упражнению
@@ -290,7 +280,10 @@ export function finishSession() {
   if (!w.date) w.date = isoDate(new Date(w.finishedAt));
   // оставляем только выполненные подходы + пустые упражнения убираем
   w.items = w.items.filter((it) => it.sets.some((set) => set.done));
-  for (const it of w.items) it.sets = it.sets.filter((set) => set.done);
+  for (const it of w.items) {
+    it.plannedSets = it.sets.length;
+    it.sets = it.sets.filter((set) => set.done);
+  }
   const hasAny = w.items.length > 0;
   const previousWorkouts = state.workouts;
   if (hasAny) {
@@ -318,23 +311,11 @@ export function discardSession() {
 
 /* ---------- сессия из прошлой тренировки ---------- */
 export function repeatWorkout(workout, { sameDate = false } = {}) {
-  const items = (workout.items || []).map((it) => ({
-    id: uid('it'),
-    exerciseId: it.exerciseId,
-    note: it.note || '',
-    rest: it.rest ?? null,
-    targetSets: it.sets?.length || 3,
-    targetReps: String(it.targetReps || it.sets?.[0]?.reps || '8-12'),
-    sets: (it.sets || []).map((st) => ({
-      id: uid('s'),
-      weight: num(st.weight),
-      reps: num(st.reps),
-      duration: num(st.duration),
-      durationUnit: st.durationUnit || durationUnit(exerciseById(it.exerciseId)),
-      distance: num(st.distance),
-      done: false,
-    })),
-  }));
+  const items = (workout.items || []).map(it => makeItem(
+    it.exerciseId, it.plannedSets || it.sets?.length || 3,
+    String(it.targetReps || it.sets?.[0]?.reps || '8-12'), it.rest, it.note,
+    lastPerformance(it.exerciseId) || { workoutId: workout.id, date: workout.date, plannedSets: it.plannedSets || it.sets?.length || 3, sets: (it.sets || []).filter(st => st.done) }
+  ));
   return startSession({
     name: workout.name,
     programId: workout.programId || null,
@@ -350,26 +331,15 @@ export function fillFromLast(itemId) {
   if (!s) return;
   const it = s.workout.items.find((x) => x.id === itemId);
   if (!it) return;
-  // ищем последнюю тренировку с этим упражнением
-  let sets = null;
-  for (const w of [...(state.workouts || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.startedAt - a.startedAt)) {
-    const found = (w.items || []).find((i) => i.exerciseId === it.exerciseId);
-    if (found && found.sets?.length) {
-      sets = found.sets;
-      break;
-    }
-  }
-  if (!sets) return false;
-  it.sets = sets.map((st) => ({
-    id: uid('s'),
-    weight: num(st.weight),
-    reps: num(st.reps),
-    duration: num(st.duration),
-    durationUnit: st.durationUnit || durationUnit(exerciseById(it.exerciseId)),
-    distance: num(st.distance),
-    done: false,
-  }));
-  it.targetSets = sets.length;
+  const source = lastPerformance(it.exerciseId);
+  if (!source) return false;
+  const fresh = makeItem(it.exerciseId, Math.max(source.sets.length, num(source.plannedSets)), it.targetReps, it.rest, it.note, source);
+  // Уже выполненные подходы текущей тренировки сохраняются.
+  const completedExtra = it.sets.slice(fresh.sets.length).filter(st => st.done);
+  it.sets = fresh.sets.map((st, i) => it.sets[i]?.done ? it.sets[i] : st);
+  it.sets.push(...completedExtra);
+  it.plan = fresh.plan;
+  it.targetSets = it.sets.length;
   save();
   return true;
 }

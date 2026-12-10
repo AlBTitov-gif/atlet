@@ -184,9 +184,15 @@
 .ex-prev svg {
   flex: none;
 }
+.ex-plan {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+  padding: 0 2px 8px;
+}
 .setrow {
   display: grid;
-  grid-template-columns: 26px 54px 1fr 1fr 38px;
+  grid-template-columns: 26px 64px 1fr 1fr 38px;
   gap: 6px;
   align-items: center;
   padding: 4px 0;

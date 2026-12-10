@@ -90,23 +90,20 @@ function itemCard(it, idx, count) {
   const wUnit = sportMode ? 'мин' : 'кг';
   const rUnit = sportMode ? 'км' : timeBased ? durationUnit(ex) === 'sec' ? 'сек' : 'мин' : 'повт';
 
-  const lastMap = new Map();
-  if (last) last.sets.forEach((st, i) => lastMap.set(i, st));
+  const fallbackPlan = it.plan ? null : suggestionFor(it.exerciseId, target, it.sets.length);
 
   const rows = it.sets
     .map((set, i) => {
-      const prev = lastMap.get(i);
+      const prev = set.goal || fallbackPlan?.sets[i]?.goal;
       const prevTxt = sportMode
-        ? prev ? `${fmtNum(prev.duration || 60)} мин` : '—'
+        ? prev ? `${fmtNum(prev.duration)} мин` : '—'
         : prev ? timeBased ? `${fmtNum(prev.duration)} ${rUnit}` : `${fmtNum(prev.weight)}×${fmtNum(prev.reps)}` : '—';
-      const sugg = sportMode ? { weight: 0, reps: 60 } : suggestionFor(it.exerciseId, target, it.sets.length);
-      const weightHint = sugg.weight || (prev && num(prev.weight));
-      const placeholder = done ? '' : sportMode ? 'placeholder="60"' : weightHint ? `placeholder="${fmtNum(weightHint)}"` : 'placeholder="—"';
+      const placeholder = done ? '' : 'placeholder="—"';
       const wValue = sportMode ? (set.duration ? fmtNum(set.duration) : '') : (set.weight ? fmtNum(set.weight) : '');
       const rValue = sportMode ? (set.distance ? fmtNum(set.distance) : '') : timeBased ? (set.duration ? fmtNum(set.duration) : '') : (set.reps ? fmtNum(set.reps) : '');
       return `<div class="setrow ${set.done ? 'is-done' : ''}" data-item="${it.id}" data-set="${set.id}">
         <div class="setrow__n">${i + 1}</div>
-        <div class="setrow__prev" data-prev="${set.id}" title="Прошлый раз">${prevTxt}</div>
+        <div class="setrow__prev" data-goal="${set.id}" title="Цель этого подхода">${prevTxt}</div>
         <div class="setrow__field">
           <input class="setin" type="number" inputmode="decimal" step="${sportMode ? 1 : 0.5}" min="0"
             data-field-${sportMode ? 'duration' : 'weight'} data-item="${it.id}" data-set="${set.id}"
@@ -148,13 +145,14 @@ function itemCard(it, idx, count) {
       ${
         last
           ? `<div class="ex-prev">${icon('history', 13)} <span>Прошлый раз ${fmtDate(last.date)}: ${sportMode
-              ? last.sets.map((x) => `${fmtNum(x.duration || 60)} мин`).join(', ')
+              ? last.sets.map((x) => `${fmtNum(x.duration)} мин`).join(', ')
               : last.sets.map((x) => formatSet(x, ex)).join(', ')}</span></div>`
           : `<div class="ex-prev">${icon('info', 13)} <span>Новое упражнение — запишите свой первый подход</span></div>`
       }
+      <div class="ex-plan">${escape(it.plan?.text || fallbackPlan?.text || '')}</div>
       <div class="setrow setrow--head">
         <div class="setrow__n">#</div>
-        <div class="setrow__prev">Прошлый</div>
+        <div class="setrow__prev">Цель</div>
         <div class="setrow__field">${wUnit}</div>
         <div class="setrow__field">${rUnit}</div>
         <div style="width:38px"></div>
@@ -273,6 +271,9 @@ let restSheet = null;
 
 export function openRestSheet(seconds = null) {
   const t = restTimer;
+  if (settings.engine === 'iphone' && !settings.shortcutReady && !t.external) {
+    t.start(seconds || t.remaining || settings.restSec || 90); return null;
+  }
   if (seconds && !t.running && !t.start(seconds)) return null;
   if (!t.running && t.remaining <= 0 && !t.start(settings.restSec || 90)) return null;
   if (restSheet) restSheetClose();
@@ -282,7 +283,7 @@ export function openRestSheet(seconds = null) {
     id: 'rest-sheet',
     body: `<div class="rest-close-row"><button class="rest-collapse" data-close>${icon('chevronDown', 20)} Свернуть таймер</button></div>
       <div class="rest__body">${restSheetBody(t)}</div>
-      <button class="btn btn--soft btn--block" data-lock-screen style="margin-top:10px">${icon('clock', 16)} Настроить таймер iPhone</button>`,
+      <button class="btn btn--soft btn--block" data-lock-screen style="margin-top:10px">${icon('clock', 16)} ${t.external ? 'Настройки таймера iPhone' : 'Включить таймер iPhone'}</button>`,
     onClose: () => {
       restSheetOpen = false;
       restSheet = null;
