@@ -26,7 +26,7 @@ export function openSystemTimerSetup({ transfer = false } = {}) {
         <input class="input" data-timer-shortcut maxlength="80" value="${escapeHtml(s.restShortcutName || DEFAULT_TIMER_SHORTCUT)}"></label>
       <button class="btn btn--soft btn--block" data-test-system style="margin:12px 0" ${ios ? '' : 'disabled'}>Проверить системный таймер — 5 секунд</button>
       <label class="row" style="gap:10px"><input type="checkbox" data-timer-ready ${s.restShortcutReady ? 'checked' : ''}>Команда создана, тестовый таймер прозвучал</label>
-      <p class="tiny">При запуске кратко откроются «Команды». Вернитесь в «Атлет» переключением приложений. Пауза, отмена и изменение системного таймера выполняются в «Часах». «Атлет» не получает их состояние; перед новым отдыхом подтвердите, что предыдущий таймер остановлен.</p>
+      <p class="tiny">При запуске кратко откроются «Команды». Вернитесь в «Атлет» переключением приложений. Пауза, отмена и изменение системного таймера выполняются в «Часах». После каждого выполненного подхода сразу запускается новый таймер, независимо от предыдущего. «Команды» открываются при каждом запуске; полностью фоновый запуск через этот способ недоступен.</p>
       <p class="tiny">Веб-таймер не создаёт медиадорожку и сохраняет время окончания. Если iPhone приостановит страницу, точный фоновый сигнал и отсчёт на блокировке обеспечивает режим «Часы».</p>
       ${ios ? '' : '<p class="tiny">Завершите настройку и проверьте сигнал на iPhone или iPad.</p>'}`,
     foot: '<button class="btn btn--soft" data-close>Закрыть</button><button class="btn btn--primary" data-save-system>Сохранить</button>',

@@ -234,7 +234,7 @@ export function renderRestPill() {
   const host = document.getElementById('app');
   if (!host) return;
   const t = restTimer;
-  const visible = t.external || t.running || (t.remaining > 0 && !t.running);
+  const visible = !t.external && (t.running || t.remaining > 0);
   let pill = host.querySelector('.rest-pill');
   if (!visible) {
     pill?.remove();
@@ -282,6 +282,7 @@ export function openRestSheet(seconds = null) {
     if (!settings.shortcutReady && t.running) t.pause();
     if (!t.start(left)) return null;
   }
+  if (t.external) { restSheetClose(); return null; }
   if (seconds && !t.running && !t.start(seconds)) return null;
   if (!t.running && t.remaining <= 0 && !t.start(settings.restSec || 90)) return null;
   if (restSheet) restSheetClose();
@@ -312,13 +313,6 @@ function restSheetClose() {
 }
 
 function restSheetBody(t) {
-  if (t.external) return `<div class="rest">
-    <div style="font-size:46px;margin:18px 0">${icon('clock', 48)}</div>
-    <div class="rest__title">Таймер передан в «Часы»</div>
-    <p>Отсчёт и сигнал — в системном таймере iPhone. Управляйте паузой, отменой и временем в «Часах» или на экране блокировки.</p>
-    <p class="tiny">«Атлет» не получает состояние системного таймера. Когда он остановлен, подтвердите это перед новым отдыхом.</p>
-    <button class="btn btn--primary btn--block" data-action="system-timer-cleared">Таймер в «Часах» остановлен</button>
-  </div>`;
   const total = Math.max(1, t.total || settings.restSec || 90);
   const pct = Math.max(0, Math.min(1, t.remaining / total));
   const R = 62;
@@ -355,10 +349,7 @@ function restSheetBody(t) {
 
 function updateRestSheet(t) {
   if (t.external) {
-    if (document.getElementById('rest-time')) {
-      const body = document.querySelector('#rest-sheet .rest__body');
-      if (body) body.innerHTML = restSheetBody(t);
-    }
+    restSheetClose();
     return;
   }
   const timeEl = document.getElementById('rest-time');

@@ -13,7 +13,7 @@ assert.equal(restTimer.remaining,0,'no phantom paused timer before the first res
 const { preferredRestEngine } = await import('../js/system-timer.js');
 assert.equal(preferredRestEngine({restEngine:'web'}),'iphone','legacy default is not an explicit web-mode choice on iPhone');
 assert.equal(preferredRestEngine({restEngine:'web',restEngineExplicit:true}),'web','an explicit choice remains available');
-const { default: renderSession } = await import('../js/views/session.js');
+const { default: renderSession, openRestSheet } = await import('../js/views/session.js');
 const sets = (weight, reps, count = 4) => Array.from({length:count}, () => ({weight,reps,done:true}));
 const workout = (id,date,startedAt,values,exerciseId='bench-db',extra={}) => ({id,date,startedAt,finishedAt:startedAt+1000,items:[{exerciseId,targetSets:4,targetReps:'8-12',sets:values,...extra}]});
 const reset = () => { restTimer.external=false; restTimer.skip(); Object.assign(state,defaultState()); };
@@ -81,13 +81,17 @@ current.workouts=[workout('run','2026-12-09',1000,[{duration:35,distance:6,done:
 session.startSession({items:[{exerciseId:'sport-running',sets:1,reps:'20'}]});
 item=current.session.workout.items[0];assert.equal(item.sets[0].duration,35);assert.equal(item.sets[0].distance,6);
 // The actual complete-set path respects the saved native mode and does not report a web rest on setup failure.
-current.workouts=[];session.startSession({items:[{exerciseId:'bench-press',sets:1,reps:'10'}]});
+current.workouts=[];session.startSession({items:[{exerciseId:'bench-press',sets:2,reps:'10'}]});
 item=current.session.workout.items[0];
 applySettings({restEngine:'iphone',restShortcutReady:false,autoTimer:true});
 assert.equal(session.completeSet(item.id,item.sets[0].id).restStarted,false);assert.equal(launches.length,0);
 applySettings({restEngine:'iphone',restShortcutReady:true,restShortcutName:'Отдых Атлет',autoTimer:true,restSec:120});
 assert.equal(session.completeSet(item.id,item.sets[0].id).restStarted,true);
 assert.equal(restTimer.external,true);assert.equal(new URL(launches[0]).searchParams.get('text'),'120');
+assert.equal(openRestSheet(),null,'system handoff never opens a confirmation sheet');
+assert.equal(session.completeSet(item.id,item.sets[1].id).restStarted,true);
+assert.equal(launches.length,2,'next completed set starts a system timer immediately');
+assert.equal(openRestSheet(),null);
 restTimer.external=false;restTimer.skip();
 console.log('PASS: latest/date ties, per-set actual prefill, separate goals, available weights, full-plan progression, failed goals, reps before another increase, repeat/add/replace, persistence, unfinished sets, timed fields and native timer from completeSet');
 process.exit(0);
