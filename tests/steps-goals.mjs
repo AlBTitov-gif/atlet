@@ -13,7 +13,7 @@ globalThis.document = {
 };
 globalThis.window = { scrollTo() {} };
 const { state, defaultState } = await import('../js/store.js');
-const { stepsInRange } = await import('../js/steps.js');
+const { stepsInRange, setSteps } = await import('../js/steps.js');
 const { enduranceStats } = await import('../js/analytics.js');
 const { isoDate, addDays } = await import('../js/utils.js');
 const { progressRange } = await import('../js/periods.js');
@@ -48,7 +48,25 @@ for (const period of ['week', 'month', 'quarter', 'all']) {
   assert.ok(panel.includes('>' + Math.round(result.pct) + '%</span>'), period + ' uses daily percentages');
   assert.ok(!panel.includes('мин ходьбы'));
   assert.ok(panel.includes('цель выполнена в ' + result.goalDays + ' из ' + range.days + ' дней'));
+  const dates = [...panel.matchAll(/data-steps-date="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(dates.length, Math.min(30, range.days));
+  assert.equal(dates[0], today);
+  assert.equal(dates.at(-1), ago(dates.length - 1));
+  assert.ok(dates.every(date => date >= range.from && date <= range.to));
 }
+
+state.steps = {};
+setSteps(today, 0, { persist: false });
+assert.equal(Object.hasOwn(state.steps, today), true, 'explicit zero remains distinguishable from missing');
+selectedPeriod = 'quarter'; renderProgress().mount();
+let more;
+document.querySelector = selector => selector === '[data-steps-more]' ? { addEventListener: (_, fn) => { more = fn; } } : null;
+renderProgress().mount();
+assert.equal(typeof more, 'function'); more();
+let dailyPanel = renderProgress().html.match(/data-progress-panel="steps"[^]*?<\/details>/)[0];
+assert.equal([...dailyPanel.matchAll(/data-steps-date=/g)].length, 60);
+assert.ok(dailyPanel.includes('0 шагов')); assert.ok(dailyPanel.includes('Нет данных'));
+document.querySelector = () => null;
 
 state.steps = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [ago(i), 12000]));
 selectedPeriod = 'week'; renderProgress().mount();

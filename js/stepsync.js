@@ -89,7 +89,7 @@ async function receiveSteps(silent) {
       if (r.date > latestDate) latestDate = r.date;
       const count = Math.round(r.steps);
       // Это итог за день, а не прибавка. Повторный синк не удваивает шаги.
-      if (stepsFor(r.date) !== count) {
+      if (!Object.prototype.hasOwnProperty.call(state.steps || {}, r.date) || stepsFor(r.date) !== count) {
         // История может содержать тысячи дней: сохраняем пакет один раз
         // ниже, а не перезаписываем localStorage для каждого дня.
         setSteps(r.date, count, { persist: false });
