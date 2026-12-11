@@ -25,5 +25,10 @@ assert.equal((await req('&date=2026-12-07&steps=0',null)).status,200);assert.equ
 await req('&import=history',{steps:{'2026-12-04':5000}});assert.equal((await req()).data['2026-12-07'],0,'reimport of other days preserves a newer daily upload');
 const before=writes;assert.equal((await req('&import=history',{steps:{'2026-12-03':123,'2026-02-30':1}})).status,400);assert.equal(writes,before);assert.equal((await req('&date=2026-12-07',null)).status,400);assert.equal((await req('&date=2026-12-07&steps=-1',null)).status,400);assert.equal((await req('&from=2026-02-30')).status,400);
 const subset=(await req('&from=2026-12-01')).data;assert.ok(Object.keys(subset).every(d=>d>='2026-12-01'));
+const week=Object.fromEntries(Array.from({length:7},(_,i)=>['2026-12-0'+(i+1),4000+i*500]));
+for(const [date,steps] of Object.entries(week))assert.equal((await req('&date='+date+'&steps='+steps,null)).status,200);
+for(const [date,steps] of Object.entries(week))assert.equal((await req()).data[date],steps);
+for(const [date,steps] of Object.entries(week))await req('&date='+date+'&steps='+(steps+100),null);
+for(const [date,steps] of Object.entries(week))assert.equal((await req()).data[date],steps+100,'repeat replaces, does not add');
 console.log('PASS: 1418-day history, single KV write, pagination, old/new totals, zero, atomic validation and date filtering');
 Date.now=originalNow;
