@@ -22,7 +22,6 @@ class RestTimer {
     this._audioCtx = null;
     this._wake = null;
     this.external = false;
-    this._pendingStart = null;
   }
 
   on(fn) {
@@ -42,15 +41,10 @@ class RestTimer {
 
   start(seconds, opts = {}) {
     if (!Number.isFinite(Number(seconds))) return false;
-    if (this.external) {
-      this._pendingStart = { seconds, opts };
-      this.emit('system-active'); return false;
-    }
     if (settings.engine === 'iphone' && !settings.shortcutReady) {
       this.emit('setup-required'); return false;
     }
     this.stopLoop();
-    this._pendingStart = null;
     this.total = Math.max(5, Math.round(seconds));
     this.remaining = this.total;
     this.startedAt = Date.now();
@@ -69,7 +63,8 @@ class RestTimer {
         this.clearSaved(); this.emit('setup-required'); return false;
       }
       this.releaseWake();
-      this.save(); this.emit('start'); return this;
+      this.running = false; this.remaining = 0;
+      this.clearSaved(); this.emit('start'); return this;
     }
     this.save();
     this.requestWake();
@@ -91,7 +86,7 @@ class RestTimer {
   }
 
   pause() {
-    if (this.external) { this.emit('system-active'); return false; }
+    if (this.external) return false;
     if (!this.running) return;
     this.pausedLeft = Math.max(0, (this.endsAt - Date.now()) / 1000);
     if (this.pausedLeft <= 0) return this.finish();
@@ -105,7 +100,7 @@ class RestTimer {
   }
 
   resume() {
-    if (this.external) { this.emit('system-active'); return false; }
+    if (this.external) return false;
     if (this.running || this.remaining <= 0) return;
     if (settings.engine === 'iphone') return this.start(this.remaining, { label: this.label, title: this.title });
     this.endsAt = Date.now() + this.remaining * 1000;
@@ -121,7 +116,7 @@ class RestTimer {
   }
 
   add(seconds) {
-    if (this.external) { this.emit('system-active'); return false; }
+    if (this.external) return false;
     const current = this.running ? Math.max(0, (this.endsAt - Date.now()) / 1000) : this.remaining;
     const next = Math.max(0, current + seconds);
     this.remaining = next;
@@ -137,7 +132,8 @@ class RestTimer {
   }
 
   skip() {
-    if (this.external) { this.emit('system-active'); return false; }
+    // Убираем только локальное состояние. Системные «Часы» независимы.
+    this.external = false;
     try { lockScreenStop(false); } catch {}
     this.running = false;
     this._done = true;
@@ -148,17 +144,6 @@ class RestTimer {
     this.clearSaved();
     this.emit('stop');
     return true;
-  }
-
-  // Вызывается только после подтверждения пользователя. Сайт не может
-  // отменить системный таймер или узнать, поставлен ли он на паузу.
-  acknowledgeSystemTimerStopped() {
-    if (!this.external) return false;
-    const pending = this._pendingStart;
-    this._pendingStart = null;
-    this.external = false;
-    this.skip();
-    return pending ? this.start(pending.seconds, pending.opts) : true;
   }
 
   finish() {
@@ -290,6 +275,7 @@ class RestTimer {
 
   /* ---------- сохранение ---------- */
   save() {
+    if (this.external) { this.clearSaved(); return; }
     try {
       localStorage.setItem(
         TKEY,
@@ -322,9 +308,8 @@ class RestTimer {
       this._done = false;
       this.external = !!d.external;
       if (d.external) {
-        this.external = true; this.running = true;
-        this.remaining = this.total;
-        this.stopLoop(); this.emit('start'); return true;
+        this.external = false; this.running = false; this.remaining = 0;
+        this.stopLoop(); this.clearSaved(); return false;
       }
       if (d.running && d.endsAt) {
         const left = (d.endsAt - Date.now()) / 1000;

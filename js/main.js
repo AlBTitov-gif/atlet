@@ -215,18 +215,8 @@ action('rest-toggle', () => {
 action('rest-plus', () => restTimer.add(15));
 action('rest-minus', () => restTimer.add(-15));
 action('system-timer-setup', () => openSystemTimerSetup());
-action('system-timer-cleared', async () => {
-  const ok = await confirmDialog({ title: 'Таймер в «Часах» остановлен?',
-    text: '«Атлет» не отменяет системный таймер. Сначала остановите его в «Часах» или на экране блокировки.',
-    ok: 'Да, остановлен', cancel: 'Назад', danger: false });
-  if (ok) restTimer.acknowledgeSystemTimerStopped();
-});
 restTimer.on(type => {
   if (type === 'setup-required') openSystemTimerSetup();
-  if (type === 'system-active') {
-    toast('Управляйте таймером в «Часах». После остановки подтвердите это в плашке отдыха.', 'info', 6000);
-    if (!document.getElementById('rest-sheet')) openRestSheet(null);
-  }
 });
 action('skip-rest', () => {
   if (restTimer.skip() === false) return;
@@ -342,10 +332,10 @@ action('toggle-set', (el) => {
   }
   const res = completeSet(itemId, setId, { startRest: true });
   paint();
-  if (res?.restStarted) {
+  if (res?.restStarted && !restTimer.external) {
     // даём DOM обновиться
     requestAnimationFrame(() => openRestSheet(null));
-  } else if (res?.nextItem) {
+  } else if (!res?.restStarted && res?.nextItem) {
     toast('Упражнение выполнено 💪');
   }
 });

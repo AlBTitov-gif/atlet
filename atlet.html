@@ -6033,7 +6033,6 @@ class RestTimer {
     this._audioCtx = null;
     this._wake = null;
     this.external = false;
-    this._pendingStart = null;
   }
 
   on(fn) {
@@ -6053,15 +6052,10 @@ class RestTimer {
 
   start(seconds, opts = {}) {
     if (!Number.isFinite(Number(seconds))) return false;
-    if (this.external) {
-      this._pendingStart = { seconds, opts };
-      this.emit('system-active'); return false;
-    }
     if (settings.engine === 'iphone' && !settings.shortcutReady) {
       this.emit('setup-required'); return false;
     }
     this.stopLoop();
-    this._pendingStart = null;
     this.total = Math.max(5, Math.round(seconds));
     this.remaining = this.total;
     this.startedAt = Date.now();
@@ -6080,7 +6074,8 @@ class RestTimer {
         this.clearSaved(); this.emit('setup-required'); return false;
       }
       this.releaseWake();
-      this.save(); this.emit('start'); return this;
+      this.running = false; this.remaining = 0;
+      this.clearSaved(); this.emit('start'); return this;
     }
     this.save();
     this.requestWake();
@@ -6102,7 +6097,7 @@ class RestTimer {
   }
 
   pause() {
-    if (this.external) { this.emit('system-active'); return false; }
+    if (this.external) return false;
     if (!this.running) return;
     this.pausedLeft = Math.max(0, (this.endsAt - Date.now()) / 1000);
     if (this.pausedLeft <= 0) return this.finish();
@@ -6116,7 +6111,7 @@ class RestTimer {
   }
 
   resume() {
-    if (this.external) { this.emit('system-active'); return false; }
+    if (this.external) return false;
     if (this.running || this.remaining <= 0) return;
     if (settings.engine === 'iphone') return this.start(this.remaining, { label: this.label, title: this.title });
     this.endsAt = Date.now() + this.remaining * 1000;
@@ -6132,7 +6127,7 @@ class RestTimer {
   }
 
   add(seconds) {
-    if (this.external) { this.emit('system-active'); return false; }
+    if (this.external) return false;
     const current = this.running ? Math.max(0, (this.endsAt - Date.now()) / 1000) : this.remaining;
     const next = Math.max(0, current + seconds);
     this.remaining = next;
@@ -6148,7 +6143,8 @@ class RestTimer {
   }
 
   skip() {
-    if (this.external) { this.emit('system-active'); return false; }
+    // Убираем только локальное состояние. Системные «Часы» независимы.
+    this.external = false;
     try { lockScreenStop(false); } catch {}
     this.running = false;
     this._done = true;
@@ -6159,17 +6155,6 @@ class RestTimer {
     this.clearSaved();
     this.emit('stop');
     return true;
-  }
-
-  // Вызывается только после подтверждения пользователя. Сайт не может
-  // отменить системный таймер или узнать, поставлен ли он на паузу.
-  acknowledgeSystemTimerStopped() {
-    if (!this.external) return false;
-    const pending = this._pendingStart;
-    this._pendingStart = null;
-    this.external = false;
-    this.skip();
-    return pending ? this.start(pending.seconds, pending.opts) : true;
   }
 
   finish() {
@@ -6301,6 +6286,7 @@ class RestTimer {
 
   /* ---------- сохранение ---------- */
   save() {
+    if (this.external) { this.clearSaved(); return; }
     try {
       localStorage.setItem(
         TKEY,
@@ -6333,9 +6319,8 @@ class RestTimer {
       this._done = false;
       this.external = !!d.external;
       if (d.external) {
-        this.external = true; this.running = true;
-        this.remaining = this.total;
-        this.stopLoop(); this.emit('start'); return true;
+        this.external = false; this.running = false; this.remaining = 0;
+        this.stopLoop(); this.clearSaved(); return false;
       }
       if (d.running && d.endsAt) {
         const left = (d.endsAt - Date.now()) / 1000;
@@ -7769,7 +7754,7 @@ function openSystemTimerSetup({ transfer = false } = {}) {
         <input class="input" data-timer-shortcut maxlength="80" value="${escapeHtml(s.restShortcutName || DEFAULT_TIMER_SHORTCUT)}"></label>
       <button class="btn btn--soft btn--block" data-test-system style="margin:12px 0" ${ios ? '' : 'disabled'}>Проверить системный таймер — 5 секунд</button>
       <label class="row" style="gap:10px"><input type="checkbox" data-timer-ready ${s.restShortcutReady ? 'checked' : ''}>Команда создана, тестовый таймер прозвучал</label>
-      <p class="tiny">При запуске кратко откроются «Команды». Вернитесь в «Атлет» переключением приложений. Пауза, отмена и изменение системного таймера выполняются в «Часах». «Атлет» не получает их состояние; перед новым отдыхом подтвердите, что предыдущий таймер остановлен.</p>
+      <p class="tiny">При запуске кратко откроются «Команды». Вернитесь в «Атлет» переключением приложений. Пауза, отмена и изменение системного таймера выполняются в «Часах». После каждого выполненного подхода сразу запускается новый таймер, независимо от предыдущего. «Команды» открываются при каждом запуске; полностью фоновый запуск через этот способ недоступен.</p>
       <p class="tiny">Веб-таймер не создаёт медиадорожку и сохраняет время окончания. Если iPhone приостановит страницу, точный фоновый сигнал и отсчёт на блокировке обеспечивает режим «Часы».</p>
       ${ios ? '' : '<p class="tiny">Завершите настройку и проверьте сигнал на iPhone или iPad.</p>'}`,
     foot: '<button class="btn btn--soft" data-close>Закрыть</button><button class="btn btn--primary" data-save-system>Сохранить</button>',
@@ -8328,7 +8313,7 @@ function renderRestPill() {
   const host = document.getElementById('app');
   if (!host) return;
   const t = restTimer;
-  const visible = t.external || t.running || (t.remaining > 0 && !t.running);
+  const visible = !t.external && (t.running || t.remaining > 0);
   let pill = host.querySelector('.rest-pill');
   if (!visible) {
     pill?.remove();
@@ -8376,6 +8361,7 @@ function openRestSheet(seconds = null) {
     if (!settings.shortcutReady && t.running) t.pause();
     if (!t.start(left)) return null;
   }
+  if (t.external) { restSheetClose(); return null; }
   if (seconds && !t.running && !t.start(seconds)) return null;
   if (!t.running && t.remaining <= 0 && !t.start(settings.restSec || 90)) return null;
   if (restSheet) restSheetClose();
@@ -8406,13 +8392,6 @@ function restSheetClose() {
 }
 
 function restSheetBody(t) {
-  if (t.external) return `<div class="rest">
-    <div style="font-size:46px;margin:18px 0">${icon('clock', 48)}</div>
-    <div class="rest__title">Таймер передан в «Часы»</div>
-    <p>Отсчёт и сигнал — в системном таймере iPhone. Управляйте паузой, отменой и временем в «Часах» или на экране блокировки.</p>
-    <p class="tiny">«Атлет» не получает состояние системного таймера. Когда он остановлен, подтвердите это перед новым отдыхом.</p>
-    <button class="btn btn--primary btn--block" data-action="system-timer-cleared">Таймер в «Часах» остановлен</button>
-  </div>`;
   const total = Math.max(1, t.total || settings.restSec || 90);
   const pct = Math.max(0, Math.min(1, t.remaining / total));
   const R = 62;
@@ -8449,10 +8428,7 @@ function restSheetBody(t) {
 
 function updateRestSheet(t) {
   if (t.external) {
-    if (document.getElementById('rest-time')) {
-      const body = document.querySelector('#rest-sheet .rest__body');
-      if (body) body.innerHTML = restSheetBody(t);
-    }
+    restSheetClose();
     return;
   }
   const timeEl = document.getElementById('rest-time');
@@ -11037,7 +11013,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.9.1 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.9.2 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -11192,7 +11168,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.9.1',
+    sub: 'Дневник тренировок v2.9.2',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -12728,18 +12704,8 @@ action('rest-toggle', () => {
 action('rest-plus', () => restTimer.add(15));
 action('rest-minus', () => restTimer.add(-15));
 action('system-timer-setup', () => openSystemTimerSetup());
-action('system-timer-cleared', async () => {
-  const ok = await confirmDialog({ title: 'Таймер в «Часах» остановлен?',
-    text: '«Атлет» не отменяет системный таймер. Сначала остановите его в «Часах» или на экране блокировки.',
-    ok: 'Да, остановлен', cancel: 'Назад', danger: false });
-  if (ok) restTimer.acknowledgeSystemTimerStopped();
-});
 restTimer.on(type => {
   if (type === 'setup-required') openSystemTimerSetup();
-  if (type === 'system-active') {
-    toast('Управляйте таймером в «Часах». После остановки подтвердите это в плашке отдыха.', 'info', 6000);
-    if (!document.getElementById('rest-sheet')) openRestSheet(null);
-  }
 });
 action('skip-rest', () => {
   if (restTimer.skip() === false) return;
@@ -12855,10 +12821,10 @@ action('toggle-set', (el) => {
   }
   const res = completeSet(itemId, setId, { startRest: true });
   paint();
-  if (res?.restStarted) {
+  if (res?.restStarted && !restTimer.external) {
     // даём DOM обновиться
     requestAnimationFrame(() => openRestSheet(null));
-  } else if (res?.nextItem) {
+  } else if (!res?.restStarted && res?.nextItem) {
     toast('Упражнение выполнено 💪');
   }
 });
