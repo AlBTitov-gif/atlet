@@ -21,8 +21,8 @@ export function todaySteps() {
 export function setSteps(dateIso, count, { persist = true } = {}) {
   const m = stepsMap();
   const c = Math.max(0, Math.round(num(count)));
-  if (c > 0) m[dateIso] = c;
-  else delete m[dateIso];
+  // Подтверждённый ноль отличается от дня без полученных данных.
+  m[dateIso] = c;
   if (persist) save({ immediate: true });
 }
 

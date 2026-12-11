@@ -29,6 +29,7 @@ import { PROGRESS_PERIODS, progressRange, periodBins } from '../periods.js';
 
 let period = 'month';
 const progressPanels = new Set();
+let stepsDaysLimit = 30;
 
 export default function renderProgress() {
   const { from, to, days: periodDays } = progressRange(period);
@@ -126,6 +127,18 @@ export default function renderProgress() {
             .join("")}
         </div>
         <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · цель выполнена в ${steps.goalDays} из ${periodDays} дней</div>
+        <div class="steps-days-title">Шаги по дням</div>
+        <div class="steps-days" data-steps-days role="list" aria-label="Шаги по дням">
+          ${Array.from({ length: Math.min(periodDays, stepsDaysLimit) }, (_, i) => {
+            const date = isoDate(addDays(parseDate(to), -i));
+            const received = Object.prototype.hasOwnProperty.call(state.steps || {}, date);
+            return `<div class="steps-day" role="listitem" data-steps-date="${date}">
+              <time datetime="${date}">${fmtDateFull(date)}</time>
+              <span class="num ${received ? '' : 'muted'}">${received ? stepsFor(date).toLocaleString('ru-RU') + ' шагов' : 'Нет данных'}</span>
+            </div>`;
+          }).join('')}
+        </div>
+        ${periodDays > stepsDaysLimit ? `<button class="btn btn--soft btn--sm btn--block" data-steps-more style="margin-top:8px">Показать ещё ${Math.min(30, periodDays - stepsDaysLimit)} дней</button>` : ''}
         <div class="hint-box" style="margin-top:10px">Процент — среднее выполнения цели по дням, без ограничения сверху. Например, при цели 8 000 шагов: 12 000 = 150%. Дни без шагов учитываются как 0%.</div>
         <div class="endu__sub" data-steps-sync-status style="margin-top:10px">${escapeHtml(syncStatus)}</div>
         </div>
@@ -312,10 +325,19 @@ export default function renderProgress() {
       for (const b of document.querySelectorAll('[data-period]')) {
         b.addEventListener('click', () => {
           period = b.dataset.period;
+          stepsDaysLimit = 30;
           haptic();
           refresh();
         });
       }
+      document.querySelector('[data-steps-more]')?.addEventListener('click', () => {
+        const scroll = document.querySelector('[data-steps-days]')?.scrollTop || 0;
+        stepsDaysLimit += 30;
+        progressPanels.add('steps');
+        refresh();
+        const list = document.querySelector('[data-steps-days]');
+        if (list) list.scrollTop = scroll;
+      });
     },
   };
 }

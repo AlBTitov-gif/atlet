@@ -3378,6 +3378,11 @@ html.timer-alert .rest-pill {
 }
 
 /* график шагов */
+.steps-days-title { margin-top:14px; font-size:13px; font-weight:650; }
+.steps-days { max-height:320px; overflow-y:auto; overscroll-behavior:contain; margin-top:6px; }
+.steps-day { display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:40px; padding:8px 0; border-bottom:1px solid var(--line); font-size:12px; }
+.steps-day time { flex:1; min-width:0; }
+.steps-day > span { flex-shrink:0; text-align:right; }
 .steps-chart {
   display: flex;
   align-items: flex-end;
@@ -7106,8 +7111,8 @@ function todaySteps() {
 function setSteps(dateIso, count, { persist = true } = {}) {
   const m = stepsMap();
   const c = Math.max(0, Math.round(num(count)));
-  if (c > 0) m[dateIso] = c;
-  else delete m[dateIso];
+  // Подтверждённый ноль отличается от дня без полученных данных.
+  m[dateIso] = c;
   if (persist) save({ immediate: true });
 }
 
@@ -7349,7 +7354,7 @@ async function receiveSteps(silent) {
       if (r.date > latestDate) latestDate = r.date;
       const count = Math.round(r.steps);
       // Это итог за день, а не прибавка. Повторный синк не удваивает шаги.
-      if (stepsFor(r.date) !== count) {
+      if (!Object.prototype.hasOwnProperty.call(state.steps || {}, r.date) || stepsFor(r.date) !== count) {
         // История может содержать тысячи дней: сохраняем пакет один раз
         // ниже, а не перезаписываем localStorage для каждого дня.
         setSteps(r.date, count, { persist: false });
@@ -10172,6 +10177,7 @@ function periodBins(from, to, max = 12) {
 
 let period = 'month';
 const progressPanels = new Set();
+let stepsDaysLimit = 30;
 
 function renderProgress() {
   const { from, to, days: periodDays } = progressRange(period);
@@ -10269,6 +10275,18 @@ function renderProgress() {
             .join("")}
         </div>
         <div class="endu__sub">в среднем ${steps.avg.toLocaleString('ru-RU')} в день · цель выполнена в ${steps.goalDays} из ${periodDays} дней</div>
+        <div class="steps-days-title">Шаги по дням</div>
+        <div class="steps-days" data-steps-days role="list" aria-label="Шаги по дням">
+          ${Array.from({ length: Math.min(periodDays, stepsDaysLimit) }, (_, i) => {
+            const date = isoDate(addDays(parseDate(to), -i));
+            const received = Object.prototype.hasOwnProperty.call(state.steps || {}, date);
+            return `<div class="steps-day" role="listitem" data-steps-date="${date}">
+              <time datetime="${date}">${fmtDateFull(date)}</time>
+              <span class="num ${received ? '' : 'muted'}">${received ? stepsFor(date).toLocaleString('ru-RU') + ' шагов' : 'Нет данных'}</span>
+            </div>`;
+          }).join('')}
+        </div>
+        ${periodDays > stepsDaysLimit ? `<button class="btn btn--soft btn--sm btn--block" data-steps-more style="margin-top:8px">Показать ещё ${Math.min(30, periodDays - stepsDaysLimit)} дней</button>` : ''}
         <div class="hint-box" style="margin-top:10px">Процент — среднее выполнения цели по дням, без ограничения сверху. Например, при цели 8 000 шагов: 12 000 = 150%. Дни без шагов учитываются как 0%.</div>
         <div class="endu__sub" data-steps-sync-status style="margin-top:10px">${escapeHtml(syncStatus)}</div>
         </div>
@@ -10455,10 +10473,19 @@ function renderProgress() {
       for (const b of document.querySelectorAll('[data-period]')) {
         b.addEventListener('click', () => {
           period = b.dataset.period;
+          stepsDaysLimit = 30;
           haptic();
           refresh();
         });
       }
+      document.querySelector('[data-steps-more]')?.addEventListener('click', () => {
+        const scroll = document.querySelector('[data-steps-days]')?.scrollTop || 0;
+        stepsDaysLimit += 30;
+        progressPanels.add('steps');
+        refresh();
+        const list = document.querySelector('[data-steps-days]');
+        if (list) list.scrollTop = scroll;
+      });
     },
   };
 }
@@ -11013,7 +11040,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.9.3 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.9.4 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -11168,7 +11195,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.9.3',
+    sub: 'Дневник тренировок v2.9.4',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
