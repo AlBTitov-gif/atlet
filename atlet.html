@@ -3428,7 +3428,7 @@ html.timer-alert .rest-pill {
 
 
 <script>
-/* ===== js\utils.js ===== */
+/* ===== js/utils.js ===== */
 /* ============================================================
    Утилиты: id, даты, числа, DOM-хелперы
    ============================================================ */
@@ -3680,7 +3680,7 @@ function e1rm(weight, reps) {
   return w * (1 + r / 30);
 }
 
-/* ===== js\photos.js ===== */
+/* ===== js/photos.js ===== */
 // Фото отделены от JSON истории. Старые встроенные фото остаются до успешной записи.
 const photoCache = new Map();
 let photoDatabase;
@@ -3770,7 +3770,7 @@ async function clearPhotoStorage() {
   photoCache.clear();
 }
 
-/* ===== js\activity.js ===== */
+/* ===== js/activity.js ===== */
 
 
 // Единицы сохранены явно: спорт/тренажёры — минуты, короткие удержания — секунды.
@@ -3808,7 +3808,7 @@ function formatSet(set, ex) {
   return `${fmt(set.weight)} × ${num(set.reps)}`;
 }
 
-/* ===== js\store.js ===== */
+/* ===== js/store.js ===== */
 /* ============================================================
    Хранилище: единый стейт в localStorage + подписки
    ============================================================ */
@@ -4094,7 +4094,7 @@ function touchWorkout(w) {
   w.updatedAt = Date.now();
 }
 
-/* ===== js\icons.js ===== */
+/* ===== js/icons.js ===== */
 /* ============================================================
    Иконки (inline SVG, stroke = currentColor)
    ============================================================ */
@@ -4183,7 +4183,7 @@ function icon(name, size = 24, cls = '') {
 
 const ICON_NAMES = Object.keys(P);
 
-/* ===== js\exercises.js ===== */
+/* ===== js/exercises.js ===== */
 /* ============================================================
    Библиотека упражнений
    group: chest | back | legs | glutes | shoulders | arms | core | cardio
@@ -4558,7 +4558,7 @@ function exerciseTypeInfo(ex) {
   return { hasWeight, hasReps: !hasTime || ex.group !== 'cardio', hasTime, hasDist };
 }
 
-/* ===== js\sports.js ===== */
+/* ===== js/sports.js ===== */
 /* ============================================================
    Спорт: футбол, волейбол, теннис и т.д.
    Каждый вид спорта даёт нагрузку на группы мышц для аналитики.
@@ -4630,7 +4630,7 @@ function sportScore(minutes) {
   return Math.max(0.5, minutes / MINUTES_PER_SET);
 }
 
-/* ===== js\muscles.js ===== */
+/* ===== js/muscles.js ===== */
 /* ============================================================
    Мышцы: точная привязка упражнений и видов спорта
    ============================================================ */
@@ -4813,7 +4813,7 @@ function zoneValue(zone, angle, pct) {
   return 0;
 }
 
-/* ===== js\analytics.js ===== */
+/* ===== js/analytics.js ===== */
 /* ============================================================
    Аналитика: объём, история упражнений, рекорды, стрики
    ============================================================ */
@@ -5556,7 +5556,7 @@ function daysSinceLastWorkout() {
   return daysBetween(parseDate(ws[0].date || isoDate(ws[0].startedAt)), new Date());
 }
 
-/* ===== js\templates.js ===== */
+/* ===== js/templates.js ===== */
 /* ============================================================
    Готовые программы тренировок (аналоги платных в Fitness Online,
    но у нас бесплатно и редактируемо)
@@ -5947,7 +5947,7 @@ function presetPrograms() {
 
 const DAY_SUGGESTIONS = ['Пн', 'Ср', 'Пт'];
 
-/* ===== js\lockscreen.js ===== */
+/* ===== js/lockscreen.js ===== */
 /* Уведомления веб-таймера. Никаких аудиодорожек и Media Session.
  * Страница не умеет планировать системный сигнал после её приостановки.
  * Надёжный отсчёт на экране блокировки передаётся приложению «Часы».
@@ -5983,7 +5983,7 @@ function lockScreenStop(finished = false, allowNotify = false) {
   if (finished && allowNotify && document.hidden) return notify('Отдых закончен 💪', 'Пора делать следующий подход', 'atlet-rest-done', false);
 }
 
-/* ===== js\system-timer.js ===== */
+/* ===== js/system-timer.js ===== */
 // Официальный URL-протокол «Команд». Он передаёт длительность,
 // но не предоставляет сайту состояние таймера приложения «Часы».
 const DEFAULT_TIMER_SHORTCUT = 'Отдых Атлет';
@@ -6013,7 +6013,7 @@ function launchSystemTimer(seconds, name) {
   window.location.assign(systemTimerUrl(seconds, name));
 }
 
-/* ===== js\timer.js ===== */
+/* ===== js/timer.js ===== */
 /* ============================================================
    Таймер отдыха: фон, звук, вибрация, уведомление, экран не гаснет
    ============================================================ */
@@ -6384,7 +6384,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-/* ===== js\ui.js ===== */
+/* ===== js/ui.js ===== */
 /* ============================================================
    UI-инфраструктура: роутер, навигация, шторки, тосты, действия
    ============================================================ */
@@ -6735,7 +6735,7 @@ function deltaHtml(cur, prev, unit = '') {
   return `<span class="delta ${up ? 'delta--up' : 'delta--down'}">${icon(up ? 'arrowUpRight' : 'arrowDownRight', 12)}${Math.abs(d) < 10 ? d.toFixed(1).replace('.0', '') : Math.round(Math.abs(d))}${unit}</span>`;
 }
 
-/* ===== js\session.js ===== */
+/* ===== js/session.js ===== */
 /* ============================================================
    Активная тренировка: старт, подходы, отдых, завершение
    ============================================================ */
@@ -7087,7 +7087,7 @@ function syncTimerSettings() {
   applySettings(state.settings);
 }
 
-/* ===== js\steps.js ===== */
+/* ===== js/steps.js ===== */
 /* ============================================================
    Шаги: дневные итоги, импорт и выполнение дневной цели.
    ============================================================ */
@@ -7262,7 +7262,7 @@ function importSteps(rows) {
   return n;
 }
 
-/* ===== js\stepsync.js ===== */
+/* ===== js/stepsync.js ===== */
 /* ============================================================
    Автоматические шаги.
    Сайт не может читать «Здоровье» напрямую, поэтому схема такая:
@@ -7314,13 +7314,20 @@ function setSyncConfig(patch) {
 }
 
 /** Забрать шаги с приёмника. Возвращает число добавленных дней. */
-function syncSteps({ silent = true } = {}) {
-  if (pendingSync) return pendingSync;
-  pendingSync = receiveSteps(silent).finally(() => { pendingSync = null; });
-  return pendingSync;
+function syncSteps({ silent = true, force = false } = {}) {
+  // При возврате с iPhone или ручной проверке старый запрос мог уйти
+  // ещё до отправки шагов. Объединяем только обычные фоновые опросы.
+  if (pendingSync && silent && !force) return pendingSync.promise;
+  pendingSync?.controller.abort();
+  const request = { controller: new AbortController() };
+  pendingSync = request;
+  request.promise = receiveSteps(silent, request).finally(() => {
+    if (pendingSync === request) pendingSync = null;
+  });
+  return request.promise;
 }
 
-async function receiveSteps(silent) {
+async function receiveSteps(silent, request) {
   const c = syncConfig();
   if (!c.enabled || !c.url) {
     if (!silent) toast('Сначала включите автошаги и укажите адрес', 'danger');
@@ -7332,7 +7339,9 @@ async function receiveSteps(silent) {
   const to = isoDate(new Date());
   const receiver = c.url;
   const token = c.token;
-  const controller = new AbortController();
+  const { controller } = request;
+  const isCurrent = () => pendingSync === request && c.enabled && c.url === receiver &&
+    c.token === token && state.settings.stepsSync === c;
   const timeout = setTimeout(() => controller.abort(), 15000);
   c.lastAttempt = Date.now();
   try {
@@ -7344,13 +7353,11 @@ async function receiveSteps(silent) {
     const data = await res.json();
     if (!data || typeof data !== 'object' || data.error) throw new Error('Некорректный ответ приёмника');
     const rows = normalize(data);
-    if (!c.enabled || c.url !== receiver || c.token !== token || state.settings.stepsSync !== c) return 0;
+    if (!isCurrent()) return 0;
     let added = 0;
-    let received = 0;
     let latestDate = '';
     for (const r of rows) {
       if (r.date < from || r.date > to) continue;
-      received++;
       if (r.date > latestDate) latestDate = r.date;
       const count = Math.round(r.steps);
       // Это итог за день, а не прибавка. Повторный синк не удваивает шаги.
@@ -7366,10 +7373,14 @@ async function receiveSteps(silent) {
     c.lastError = '';
     save({ immediate: true });
     updateStepsDisplay(added > 0);
-    if (!silent) toast(!received ? 'Данных пока нет. Запустите команду на iPhone и повторите через минуту.' : added ? `Обновлено дней: ${added}` : 'Шаги уже актуальны', received ? 'success' : 'info');
+    if (!silent) {
+      if (!latestDate) toast('Данных пока нет. Сверьте ключ в команде и в профиле.', 'info', 4500);
+      else if (latestDate !== to) toast(`Последние данные за ${latestDate}. За сегодня данных нет.`, 'info', 4500);
+      else toast(added ? `Обновлено дней: ${added}` : 'На приёмнике столько же шагов за сегодня', added ? 'success' : 'info');
+    }
     return added;
   } catch (e) {
-    if (!c.enabled || c.url !== receiver || c.token !== token || state.settings.stepsSync !== c) return 0;
+    if (!isCurrent()) return 0;
     c.lastError = e.name === 'AbortError' ? 'Приёмник не ответил за 15 секунд' : 'Не удалось связаться с приёмником';
     save({ immediate: true });
     updateStepsDisplay();
@@ -7417,7 +7428,7 @@ async function autoSyncSteps({ force = false } = {}) {
   const c = syncConfig();
   if (!c.enabled || !c.url) return;
   if (!force && c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
-  return syncSteps({ silent: true });
+  return syncSteps({ silent: true, force });
 }
 
 function stepsSyncStatus() {
@@ -7425,7 +7436,9 @@ function stepsSyncStatus() {
   if (!c || !c.enabled) return 'Apple «Фитнес»: подключите шаги через «Команды»';
   if (c.lastError) return `${c.lastError}. Показаны сохранённые шаги.`;
   if (!c.lastSync || !c.lastDataDate) return 'Apple «Фитнес»: ожидается первая отправка с iPhone';
-  return `Проверено ${new Date(c.lastSync).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · данные за ${c.lastDataDate}`;
+  const checked = new Date(c.lastSync).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  if (c.lastDataDate !== isoDate()) return `Проверено ${checked} · последние данные за ${c.lastDataDate}. Данных за сегодня нет.`;
+  return `Проверено ${checked} · данные за ${c.lastDataDate}`;
 }
 
 function stepsShortcutUrl(receiver, token) {
@@ -7543,7 +7556,7 @@ function openStepsSyncSheet() {
   return sh;
 }
 
-/* ===== js\views\today.js ===== */
+/* ===== js/views/today.js ===== */
 /* ============================================================
    Экран «Сегодня»
    ============================================================ */
@@ -7730,7 +7743,7 @@ function recentRow(w) {
   </button>`;
 }
 
-/* ===== js\views\system-timer.js ===== */
+/* ===== js/views/system-timer.js ===== */
 
 
 
@@ -7803,7 +7816,7 @@ function openSystemTimerSetup({ transfer = false } = {}) {
   return sh;
 }
 
-/* ===== js\views\group-picker.js ===== */
+/* ===== js/views/group-picker.js ===== */
 /* ============================================================
    Выбор группы мышц
    ============================================================ */
@@ -7847,7 +7860,7 @@ function chooseGroup({ title = 'Группа мышц', current = null } = {}) {
   });
 }
 
-/* ===== js\views\picker.js ===== */
+/* ===== js/views/picker.js ===== */
 /* ============================================================
    Выбор упражнения: поиск, группы, свои упражнения
    ============================================================ */
@@ -8040,7 +8053,7 @@ async function createCustomExercise({ excludeIds = [] } = {}) {
   return ex;
 }
 
-/* ===== js\views\summary.js ===== */
+/* ===== js/views/summary.js ===== */
 /* ============================================================
    Итоги тренировки (отдельный модуль, чтобы не было циклов)
    ============================================================ */
@@ -8086,7 +8099,7 @@ function showWorkoutSummary(w) {
   });
 }
 
-/* ===== js\views\session.js ===== */
+/* ===== js/views/session.js ===== */
 /* ============================================================
    Экран активной тренировки + таймер отдыха
    ============================================================ */
@@ -8511,7 +8524,7 @@ async function itemMenu(itemId) {
   return sh;
 }
 
-/* ===== js\views\programs.js ===== */
+/* ===== js/views/programs.js ===== */
 /* ============================================================
    Программы: готовые планы, конструктор, детали
    ============================================================ */
@@ -8840,7 +8853,7 @@ function renderProgramEdit(params) {
   };
 }
 
-/* ===== js\views\journal.js ===== */
+/* ===== js/views/journal.js ===== */
 /* ============================================================
    Журнал: календарь, история тренировок, детали
    ============================================================ */
@@ -9179,7 +9192,7 @@ function renderWorkoutDetail(params) {
 }
 
 
-/* ===== js\body-map.js ===== */
+/* ===== js/body-map.js ===== */
 /* ============================================================
    Карта мышц: фигура человека (спереди и сзади) с подсветкой
    групп пропорционально проценту нагрузки.
@@ -9357,7 +9370,7 @@ function bodyMapSvg(pct = {}, colors = {}) {
   </svg>`;
 }
 
-/* ===== js\anatomy.js ===== */
+/* ===== js/anatomy.js ===== */
 /* ============================================================
    Карта мышц: фигура человека, мышцы показаны плоскими
    анатомическими блоками (как в фитнес-инфографике).
@@ -9511,7 +9524,7 @@ const LABEL_META = [
   { key: 'legs', x: 178, y: 400, side: 'r' },
 ];
 
-/* ===== js\anatomy-regions.js ===== */
+/* ===== js/anatomy-regions.js ===== */
 // Проекции отдельных мышц на существующую фигуру 480×800.
 // Контуры ограничиваются исходными альфа-масками; парные мышцы
 // получают непересекающиеся участки вместо общего цвета всей конечности.
@@ -9574,7 +9587,7 @@ function muscleClipPath(layer) {
   return (layer.inverse ? 'M0,0 H1 V1 H0 Z ' : '') + contour;
 }
 
-/* ===== js\anatomy360.js ===== */
+/* ===== js/anatomy360.js ===== */
 /* ============================================================
    Вращающаяся карта мышц: 8 кадров (шаг 45°) фотографической
    фигуры, плавный поворот перетаскиванием + послойная подсветка
@@ -9826,7 +9839,7 @@ function mountAnatomy360(root = document) {
   paint();
 }
 
-/* ===== js\views\measure.js ===== */
+/* ===== js/views/measure.js ===== */
 /* ============================================================
    Замеры тела и фото прогресса
    ============================================================ */
@@ -10123,7 +10136,7 @@ function viewAllPhotos({ from = '1970-01-01', to = isoDate(new Date()) } = {}) {
   return sh;
 }
 
-/* ===== js\periods.js ===== */
+/* ===== js/periods.js ===== */
 
 
 
@@ -10153,7 +10166,7 @@ function periodBins(from, to, max = 12) {
   return bins;
 }
 
-/* ===== js\views\progress.js ===== */
+/* ===== js/views/progress.js ===== */
 /* ============================================================
    Прогресс: графики, группы мышц, рекорды, замеры и фото
    ============================================================ */
@@ -10691,7 +10704,7 @@ function photoGallery(from, to) {
   ${photos.length > 6 ? `<button class="btn btn--ghost btn--sm btn--block" style="margin-top:8px" data-action="all-photos" data-from="${from}" data-to="${to}">Фото за период (${photos.length})</button>` : ''}`;
 }
 
-/* ===== js\seed.js ===== */
+/* ===== js/seed.js ===== */
 /* ============================================================
    Демо-данные: чтобы сразу увидеть прогресс и аналитику
    ============================================================ */
@@ -10822,7 +10835,7 @@ function seedDemo() {
   return workouts.length;
 }
 
-/* ===== js\views\profile.js ===== */
+/* ===== js/views/profile.js ===== */
 /* ============================================================
    Профиль: настройки, программа, данные, установка
    ============================================================ */
@@ -11040,7 +11053,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.9.4 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.9.5 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -11195,7 +11208,7 @@ function installHelpSheet() {
 function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.9.4',
+    sub: 'Дневник тренировок v2.9.5',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -11365,7 +11378,7 @@ function applyTheme() {
   if (meta) meta.setAttribute('content', state.settings.theme === 'light' ? '#f3f4f6' : '#0b0c0f');
 }
 
-/* ===== js\views\exercises.js ===== */
+/* ===== js/views/exercises.js ===== */
 /* ============================================================
    Библиотека упражнений + карточка упражнения
    ============================================================ */
@@ -11583,7 +11596,7 @@ function fmtNum$3(n) {
   return Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
 }
 
-/* ===== js\importer.js ===== */
+/* ===== js/importer.js ===== */
 /* ============================================================
    Импорт истории тренировок из текста / CSV / скриншотов
    ============================================================ */
@@ -12040,7 +12053,7 @@ function importMeasurements(measures, dateIso = isoDate(new Date())) {
   return 1;
 }
 
-/* ===== js\views\import.js ===== */
+/* ===== js/views/import.js ===== */
 /* ============================================================
    Импорт истории: текст со скриншотов / CSV / замеры
    ============================================================ */
@@ -12359,7 +12372,7 @@ function normalizeForeignWorkout(raw) {
   };
 }
 
-/* ===== js\views\sport.js ===== */
+/* ===== js/views/sport.js ===== */
 /* ============================================================
    Выбор вида спорта и добавление в дневник
    ============================================================ */
@@ -12530,7 +12543,7 @@ function addSportToSession(sport) {
   toast('Добавлено в тренировку');
 }
 
-/* ===== js\main.js ===== */
+/* ===== js/main.js ===== */
 /* ============================================================
    Атлет — точка входа
    ============================================================ */

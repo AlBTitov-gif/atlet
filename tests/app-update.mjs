@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const workerSource=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
+const currentVersion=workerSource.match(/const VERSION = '([^']+)'/)[1];
 function worker({fail=false,cached={status:200,kind:'current'}}={}) {
   const handlers=new Map(),calls={skip:0,claim:0,requests:[],deleted:[],fetch:0,put:[]};
   const cache={
@@ -11,7 +12,7 @@ function worker({fail=false,cached={status:200,kind:'current'}}={}) {
   };
   const context={Request,URL,console,location:{origin:'https://example.test'},
     self:{registration:{scope:'https://example.test/atlet/'},addEventListener:(name,fn)=>handlers.set(name,fn),skipWaiting:async()=>calls.skip++,clients:{claim:async()=>calls.claim++}},
-    caches:{open:async()=>cache,keys:async()=>['atlet-v2.9.0','atlet-v2.9.4','another-app'],delete:async key=>calls.deleted.push(key),match:()=>{throw new Error('Do not search caches of other versions');}},
+    caches:{open:async()=>cache,keys:async()=>['atlet-v2.9.0',currentVersion,'another-app'],delete:async key=>calls.deleted.push(key),match:()=>{throw new Error('Do not search caches of other versions');}},
     fetch:async()=>{calls.fetch++;return {ok:true,status:200,clone(){return this;}};},
   };
   vm.runInNewContext(workerSource,context);
