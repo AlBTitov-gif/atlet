@@ -1,0 +1,12 @@
+{
+  "name": "atlet-fitness",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node tools/check.mjs",
+    "build": "node build-standalone.mjs",
+    "check": "node tools/check.mjs --build",
+    "start": "node tools/preview.mjs"
+  }
+}
