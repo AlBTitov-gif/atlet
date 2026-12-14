@@ -19,11 +19,12 @@ class Element {
   querySelectorAll() { return []; }
 }
 const overlays = new Element();
+const toasts = { children: [], append(el) { this.children.push(el); } };
 let periodButtons = [];
 globalThis.document = {
   createElement: () => new Element(),
   createTextNode: (text) => ({ text }),
-  getElementById: () => overlays,
+  getElementById: (id) => id === 'toasts' ? toasts : overlays,
   querySelector: () => null,
   querySelectorAll: (q) => q === '[data-period]' ? periodButtons : [],
   documentElement: new Element(),
@@ -167,6 +168,36 @@ await stale;
 assert.equal(state.steps[today], 9300);
 assert.ok(JSON.parse(memory.get('atlet.state.v1')).steps[today] === 9300);
 console.log('PASS: concurrent requests coalesce, stale responses are ignored, totals persist in isolated storage');
+
+// Возврат из «Команд» не должен ждать предыдущего запроса, начатого до отправки.
+const beforeReturn = syncSteps();
+const finishOld = release;
+const onReturn = autoSyncSteps({ force: true });
+assert.notEqual(release, finishOld, 'return must fetch a fresh response');
+release(response({ [today]: 9600 }));
+assert.equal(await onReturn, 1);
+finishOld(response({ [today]: 9300 }));
+assert.equal(await beforeReturn, 0);
+assert.equal(state.steps[today], 9600);
+assert.equal(syncConfig().lastError, '');
+
+// Ручная проверка также получает новый ответ. Завершение старого запроса
+// не должно снять блокировку параллельных фоновых запросов.
+const poll = syncSteps();
+const finishPoll = release;
+const check = syncSteps({ silent: false });
+assert.notEqual(release, finishPoll);
+finishPoll(response({}, 503));
+await poll;
+assert.equal(syncConfig().lastError, '');
+assert.equal(syncSteps(), check);
+release(response({ [yesterday]: 6000 }));
+assert.equal(await check, 0);
+assert.match(toasts.children.at(-1).innerHTML, /За сегодня данных нет/);
+assert.ok(stepsSyncStatus().includes(yesterday));
+assert.ok(stepsSyncStatus().includes('за сегодня нет'));
+assert.equal(state.steps[today], 9600);
+console.log('PASS: return and manual check supersede old requests, missing today is explicit');
 
 // История за несколько лет сохраняется одним пакетом, без удвоения.
 const history = Object.fromEntries(Array.from({ length: 1418 }, (_, i) =>

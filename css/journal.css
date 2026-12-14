@@ -75,13 +75,41 @@
   border-color: var(--accent-line);
   color: var(--accent);
 }
-.cal__cell.has-workout {
-  background: rgba(198, 242, 74, var(--lvl, 0.3));
-  color: var(--accent-ink);
-  font-weight: 750;
+.cal [data-activity] {
+  --gym: rgba(198, 242, 74, var(--lvl, 1));
+  --sport: #63b3ff;
 }
-[data-theme="dark"] .cal__cell.has-workout {
+.cal [data-activity="gym"] {
+  background: var(--gym);
+}
+.cal [data-activity="sport"] {
+  background: var(--sport);
+}
+.cal [data-activity="mixed"] {
+  background: linear-gradient(135deg, var(--gym) 50%, var(--sport) 50%);
+}
+.cal__legend {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.cal__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cal__legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+.cal__cell.has-workout {
   color: #0b0c0f;
+  font-weight: 750;
 }
 .cal__cell.has-workout.is-today {
   box-shadow: 0 0 0 2px var(--accent-line);

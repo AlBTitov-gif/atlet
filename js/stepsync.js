@@ -49,13 +49,20 @@ export function setSyncConfig(patch) {
 }
 
 /** Забрать шаги с приёмника. Возвращает число добавленных дней. */
-export function syncSteps({ silent = true } = {}) {
-  if (pendingSync) return pendingSync;
-  pendingSync = receiveSteps(silent).finally(() => { pendingSync = null; });
-  return pendingSync;
+export function syncSteps({ silent = true, force = false } = {}) {
+  // При возврате с iPhone или ручной проверке старый запрос мог уйти
+  // ещё до отправки шагов. Объединяем только обычные фоновые опросы.
+  if (pendingSync && silent && !force) return pendingSync.promise;
+  pendingSync?.controller.abort();
+  const request = { controller: new AbortController() };
+  pendingSync = request;
+  request.promise = receiveSteps(silent, request).finally(() => {
+    if (pendingSync === request) pendingSync = null;
+  });
+  return request.promise;
 }
 
-async function receiveSteps(silent) {
+async function receiveSteps(silent, request) {
   const c = syncConfig();
   if (!c.enabled || !c.url) {
     if (!silent) toast('Сначала включите автошаги и укажите адрес', 'danger');
@@ -67,7 +74,9 @@ async function receiveSteps(silent) {
   const to = isoDate(new Date());
   const receiver = c.url;
   const token = c.token;
-  const controller = new AbortController();
+  const { controller } = request;
+  const isCurrent = () => pendingSync === request && c.enabled && c.url === receiver &&
+    c.token === token && state.settings.stepsSync === c;
   const timeout = setTimeout(() => controller.abort(), 15000);
   c.lastAttempt = Date.now();
   try {
@@ -79,13 +88,11 @@ async function receiveSteps(silent) {
     const data = await res.json();
     if (!data || typeof data !== 'object' || data.error) throw new Error('Некорректный ответ приёмника');
     const rows = normalize(data);
-    if (!c.enabled || c.url !== receiver || c.token !== token || state.settings.stepsSync !== c) return 0;
+    if (!isCurrent()) return 0;
     let added = 0;
-    let received = 0;
     let latestDate = '';
     for (const r of rows) {
       if (r.date < from || r.date > to) continue;
-      received++;
       if (r.date > latestDate) latestDate = r.date;
       const count = Math.round(r.steps);
       // Это итог за день, а не прибавка. Повторный синк не удваивает шаги.
@@ -101,10 +108,14 @@ async function receiveSteps(silent) {
     c.lastError = '';
     save({ immediate: true });
     updateStepsDisplay(added > 0);
-    if (!silent) toast(!received ? 'Данных пока нет. Запустите команду на iPhone и повторите через минуту.' : added ? `Обновлено дней: ${added}` : 'Шаги уже актуальны', received ? 'success' : 'info');
+    if (!silent) {
+      if (!latestDate) toast('Данных пока нет. Сверьте ключ в команде и в профиле.', 'info', 4500);
+      else if (latestDate !== to) toast(`Последние данные за ${latestDate}. За сегодня данных нет.`, 'info', 4500);
+      else toast(added ? `Обновлено дней: ${added}` : 'На приёмнике столько же шагов за сегодня', added ? 'success' : 'info');
+    }
     return added;
   } catch (e) {
-    if (!c.enabled || c.url !== receiver || c.token !== token || state.settings.stepsSync !== c) return 0;
+    if (!isCurrent()) return 0;
     c.lastError = e.name === 'AbortError' ? 'Приёмник не ответил за 15 секунд' : 'Не удалось связаться с приёмником';
     save({ immediate: true });
     updateStepsDisplay();
@@ -152,7 +163,7 @@ export async function autoSyncSteps({ force = false } = {}) {
   const c = syncConfig();
   if (!c.enabled || !c.url) return;
   if (!force && c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
-  return syncSteps({ silent: true });
+  return syncSteps({ silent: true, force });
 }
 
 export function stepsSyncStatus() {
@@ -160,7 +171,9 @@ export function stepsSyncStatus() {
   if (!c || !c.enabled) return 'Apple «Фитнес»: подключите шаги через «Команды»';
   if (c.lastError) return `${c.lastError}. Показаны сохранённые шаги.`;
   if (!c.lastSync || !c.lastDataDate) return 'Apple «Фитнес»: ожидается первая отправка с iPhone';
-  return `Проверено ${new Date(c.lastSync).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · данные за ${c.lastDataDate}`;
+  const checked = new Date(c.lastSync).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  if (c.lastDataDate !== isoDate()) return `Проверено ${checked} · последние данные за ${c.lastDataDate}. Данных за сегодня нет.`;
+  return `Проверено ${checked} · данные за ${c.lastDataDate}`;
 }
 
 export function stepsShortcutUrl(receiver, token) {
