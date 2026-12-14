@@ -9,7 +9,7 @@ import {
 } from '../utils.js';
 import {
   finishedWorkouts, workoutVolume, workoutSets, workoutReps, workoutDuration, workoutGroups,
-  exerciseById, exerciseName, exerciseGroup,
+  exerciseById, exerciseName, exerciseGroup, isSportExercise,
 } from '../analytics.js';
 import { GROUPS, GROUP_ORDER } from '../exercises.js';
 import { topbar, emptyState, refresh, go, sheet, toast, confirmDialog, promptDialog, closeSheets } from '../ui.js';
@@ -96,6 +96,8 @@ export default function renderJournal() {
   };
 }
 
+const calendarLabels = { gym: 'Зал', sport: 'Спорт', mixed: 'Зал и спорт' };
+
 function calendar(all) {
   const first = new Date(monthCursor.getFullYear(), monthCursor.getMonth(), 1);
   const last = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 0);
@@ -107,8 +109,15 @@ function calendar(all) {
   const trainedDays = new Map();
   for (const w of all) {
     const d = w.date || isoDate(w.startedAt);
-    const cur = trainedDays.get(d) || { count: 0, vol: 0 };
-    cur.count++;
+    const cur = trainedDays.get(d) || { gym: false, sport: false, vol: 0 };
+    const items = w.items || [];
+    const completed = items.filter(item => item.sets?.some(set => set.done));
+    // В старых записях может не быть отметок о выполнении подходов.
+    for (const item of completed.length ? completed : items) {
+      if (isSportExercise(item.exerciseId)) cur.sport = true;
+      else cur.gym = true;
+    }
+    if (!items.length) cur.gym = true;
     cur.vol += workoutVolume(w);
     trainedDays.set(d, cur);
   }
@@ -116,7 +125,6 @@ function calendar(all) {
   const todayIso = isoDate(new Date());
   const weeks = Math.ceil(days.length / 7);
   const maxVol = Math.max(1, ...[...trainedDays.values()].map((v) => v.vol));
-  const rows = [];
   const limitWeeks = expandedCal ? weeks : 5;
   const shownDays = days.slice(0, limitWeeks * 7);
 
@@ -154,10 +162,11 @@ function calendar(all) {
           const tr = trainedDays.get(iso);
           const isToday = iso === todayIso;
           const future = iso > todayIso;
-          const level = tr ? Math.max(0.3, Math.min(1, tr.vol / maxVol)) : 0;
+          const kind = tr?.sport ? (tr.gym ? 'mixed' : 'sport') : 'gym';
+          const level = tr ? 0.72 + 0.28 * tr.vol / maxVol : 0;
           return `<button class="cal__cell ${isToday ? 'is-today' : ''} ${tr ? 'has-workout' : ''} ${future ? 'is-future' : ''}"
-            data-cal-day="${iso}" ${tr ? '' : 'disabled'}
-            aria-label="${fmtDate(d)}${tr ? ', тренировка' : ''}"
+            data-cal-day="${iso}" ${tr ? `data-activity="${kind}"` : 'disabled'}
+            aria-label="${fmtDate(d)}${tr ? ', ' + calendarLabels[kind] : ''}"
             style="${tr ? '--lvl:' + level.toFixed(2) : ''}">
             ${d.getDate()}
           </button>`;
@@ -169,41 +178,13 @@ function calendar(all) {
         ? `<button class="cal__more" data-cal-toggle>${expandedCal ? 'Свернуть' : 'Показать все дни'} ${icon(expandedCal ? 'chevronUp' : 'chevronDown', 15)}</button>`
         : ''
     }
+    <div class="cal__legend">
+      ${Object.entries(calendarLabels).map(([kind, label]) =>
+        `<span><i data-activity="${kind}" aria-hidden="true"></i>${label}</span>`).join('')}
+    </div>
     <div class="cal__foot">
-      ${trainedDays.size ? `В этом месяце: ${[...trainedDays.keys()].filter((k) => k.startsWith(curKey)).length} из ${all.length} тренировок` : `В этом месяце тренировок нет — переключите месяц выше`}
+      Тренировок за месяц — ${monthCount.get(curKey) || 0} · Дней с занятиями — ${[...trainedDays.keys()].filter(k => k.startsWith(curKey)).length}
     </div>
-  </div>`;
-
-
-  return `<div class="card cal">
-    <div class="cal__head">
-      <button class="cal__nav" data-cal-nav="-1">${icon('chevronLeft', 18)}</button>
-      <div class="cal__month">${monthLabel(isoDate(first).slice(0, 7))}</div>
-      <button class="cal__nav" data-cal-nav="1">${icon('chevronRight', 18)}</button>
-    </div>
-    <div class="cal__weekdays">${['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map((d) => `<span>${d}</span>`).join('')}</div>
-    <div class="cal__grid">
-      ${shownDays
-        .map((d) => {
-          if (!d) return '<span class="cal__cell cal__cell--empty"></span>';
-          const iso = isoDate(d);
-          const tr = trainedDays.get(iso);
-          const isToday = iso === todayIso;
-          const future = iso > todayIso;
-          const level = tr ? Math.max(0.25, Math.min(1, tr.vol / maxVol)) : 0;
-          return `<button class="cal__cell ${isToday ? 'is-today' : ''} ${tr ? 'has-workout' : ''} ${future ? 'is-future' : ''}"
-            data-cal-day="${iso}" ${tr ? '' : 'disabled'}
-            style="${tr ? `--lvl:${level.toFixed(2)}` : ''}">
-            ${d.getDate()}
-          </button>`;
-        })
-        .join('')}
-    </div>
-    ${
-      weeks > 5
-        ? `<button class="cal__more" data-cal-toggle>${expandedCal ? 'Свернуть' : 'Показать все дни'} ${icon(expandedCal ? 'chevronUp' : 'chevronDown', 15)}</button>`
-        : ''
-    }
   </div>`;
 }
 
