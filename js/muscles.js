@@ -138,6 +138,7 @@ const SPORT_M = {
   'sport-running': { quads: 0.9, hamstrings: 0.6, calves: 0.8, glutes: 0.4 },
   'sport-cycling': { quads: 0.9, glutes: 0.5, hamstrings: 0.4, calves: 0.5 },
   'sport-equestrian': { core: 0.9, back: 0.6, glutes: 0.5, quads: 0.5, hamstrings: 0.6, calves: 0.3, forearms: 0.2 },
+  'sport-cross-country-skiing': { quads: 0.9, hamstrings: 0.6, calves: 0.5, glutes: 0.6, core: 0.7, back: 0.7, shoulders: 0.5, triceps: 0.6 },
   'sport-skiing': { quads: 0.8, glutes: 0.5, core: 0.6, calves: 0.5 },
   'sport-martial': { shoulders: 0.6, triceps: 0.5, core: 0.8, quads: 0.5, forearms: 0.5 },
   'sport-gym-dance': { quads: 0.6, core: 0.6, glutes: 0.4, calves: 0.4 },
