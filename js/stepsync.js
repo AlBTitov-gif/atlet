@@ -7,7 +7,7 @@
 import { state, save } from './store.js';
 import { isoDate, escapeHtml } from './utils.js';
 import { sheet, toast, refresh, ui } from './ui.js';
-import { setSteps, stepsFor } from './steps.js';
+import { setSteps, stepsFor, parseGarminDays } from './steps.js';
 
 const DEFAULT_STEPS_URL = 'https://atlet-steps.albtitov.workers.dev/steps';
 const SYNC_INTERVAL = 60 * 1000;
@@ -159,7 +159,63 @@ function updateStepsDisplay(changed = false) {
 }
 
 /** Фоновый опрос — раз в минуту; при запуске и возврате сразу проверяем свежие шаги. */
+
+const personal = globalThis.AtletPersonal;
+let personalMessage = '';
+
+export function personalDays(rows, today = isoDate()) {
+  if (!Array.isArray(rows)) throw new Error('format');
+  if (!rows.length) return new Map();
+  const days = parseGarminDays(rows);
+  const start = new Date(today + 'T00:00:00Z');
+  start.setUTCDate(start.getUTCDate() - 6);
+  const from = start.toISOString().slice(0, 10);
+  for (const date of days.keys()) {
+    if (date < from || date > today) throw new Error('date');
+  }
+  return days;
+}
+
+if (personal) globalThis.atletDays = (message, rows) => {
+  personalMessage = message;
+  let changed = false;
+  if (rows !== null) {
+    try {
+      const days = personalDays(rows);
+      for (const [date, count] of days) {
+        if (state.steps?.[date] === count) continue;
+        setSteps(date, count, { persist: false });
+        changed = true;
+      }
+      const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      personalMessage = 'Проверено в ' + time + (days.has(isoDate())
+        ? ' · сегодня ' + days.get(isoDate()) + ' шагов' : ' · за сегодня данных нет');
+      if (changed && !save({ immediate: true })) personalMessage = 'Не удалось сохранить шаги на устройстве';
+    } catch { personalMessage = 'Проверьте даты и формат данных Garmin'; }
+  }
+  updateStepsDisplay(changed);
+  if (changed && ui.view === 'today') refresh();
+};
+
+export function openPersonalSteps() {
+  const sh = sheet({ title: 'Garmin Connect', body: `
+    <div style="display:grid;gap:16px;line-height:1.45">
+      <strong data-steps-sync-status>${escapeHtml(stepsSyncStatus())}</strong>
+      <div>1. В браузере войдите в Garmin Connect. Откройте Personal API Key, нажмите Create Key и выберите срок до года.</div>
+      <button class="btn" data-garmin-web>Открыть Garmin Connect ↗</button>
+      <div>2. Скопируйте ключ сразу. Вставьте его в защищённое окно на этом телефоне. Не пересылайте ключ другим людям.</div>
+      <div>После подключения итоги Garmin за 7 дней заменят шаги за совпавшие даты. Проверка при открытии и раз в 15 минут, пока приложение активно. Когда ключ истечёт, создайте новый.</div>
+      <button class="btn btn--primary" data-personal-key>Настроить ключ</button>
+      <button class="btn" data-personal-check>Проверить сейчас</button>
+    </div>` });
+  sh.el.querySelector('[data-garmin-web]').onclick = () => personal.keyPage();
+  sh.el.querySelector('[data-personal-key]').onclick = () => personal.setup();
+  sh.el.querySelector('[data-personal-check]').onclick = () =>
+    personal.connected() ? personal.sync(true) : personal.setup();
+}
+
 export async function autoSyncSteps({ force = false } = {}) {
+  if (personal) return personal.sync(false);
   const c = syncConfig();
   if (!c.enabled || !c.url) return;
   if (!force && c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
@@ -167,6 +223,7 @@ export async function autoSyncSteps({ force = false } = {}) {
 }
 
 export function stepsSyncStatus() {
+  if (personal) return 'Garmin · ' + (personalMessage || (personal.connected() ? 'Подключено' : 'Настройте личный ключ в профиле'));
   const c = state.settings.stepsSync || state.stepsSync;
   if (!c || !c.enabled) return 'Apple «Фитнес»: подключите шаги через «Команды»';
   if (c.lastError) return `${c.lastError}. Показаны сохранённые шаги.`;
