@@ -174,7 +174,7 @@ export default function renderProfile() {
             <span class="list__sub">Добавить программы из файла</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
-        <button class="list__row" data-action="steps-sync">
+        <button class="list__row" data-action="steps-sync" ${globalThis.AtletPersonal ? 'style="display:none"' : ''}>
           <span class="list__icon">${icon('bolt', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Шаги Apple «Фитнес»</span>
             <span class="list__sub">Подключение через «Команды» на iPhone</span></span>
@@ -183,7 +183,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="garmin">
           <span class="list__icon">${icon('bolt', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Шаги Garmin</span>
-            <span class="list__sub">Через iPhone или из файлов Garmin Connect</span></span>
+            <span class="list__sub">${globalThis.AtletPersonal ? 'Личный ключ · автоматическое обновление' : 'Через iPhone или из файлов Garmin Connect'}</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
         <button class="list__row" data-action="import-steps">

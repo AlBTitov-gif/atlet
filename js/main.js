@@ -22,7 +22,7 @@ import {
   finishSession, discardSession, repeatWorkout, syncTimerSettings,
 } from './session.js';
 import { parseGarminDays, stepsMap, setSteps, openStepsSheet, consumeStepsFromUrl, parseStepsText, importSteps } from './steps.js';
-import { openStepsSyncSheet, autoSyncSteps } from './stepsync.js';
+import { openPersonalSteps, openStepsSyncSheet, autoSyncSteps } from './stepsync.js';
 import renderToday from './views/today.js';
 import renderSessionView, { openRestSheet, itemMenu, requestFinish } from './views/session.js';
 import renderPrograms, {
@@ -557,9 +557,10 @@ export function openWorkoutWhenSheet(w, onSaved) {
   });
 }
 
-action('steps-sync', () => openStepsSyncSheet());
+action('steps-sync', () => globalThis.AtletPersonal ? openPersonalSteps() : openStepsSyncSheet());
 
 action('garmin', () => {
+  if (globalThis.AtletPersonal) return openPersonalSteps();
   const sh = sheet({ title: 'Шаги Garmin', body: `
     <div style="display:grid;gap:14px;line-height:1.45;overflow-wrap:anywhere">
       <strong>Ежедневно через iPhone</strong>
