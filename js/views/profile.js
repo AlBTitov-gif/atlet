@@ -2,7 +2,8 @@
    Профиль: настройки, программа, данные, установка
    ============================================================ */
 import { state, save, setSettings, exportJSON, importJSON, inspectBackup, inspectProgramList, resetAll } from '../store.js';
-import { loadPhotos, readImportBackup } from '../photos.js';
+import { loadPhotos, readImportBackup, photoSource } from '../photos.js';
+import { characterSvg } from '../character-svg.js';
 import { stepsTarget, enduranceTarget, muscleTarget } from '../analytics.js';
 import { icon } from '../icons.js';
 import {
@@ -28,13 +29,14 @@ export default function renderProfile() {
     <div class="pad" style="margin-top:4px">
       <div class="card card--pad profile-head">
         <div class="row">
-          <div class="avatar" style="width:54px;height:54px;font-size:20px">${escapeHtml(initialsOf(s.name))}</div>
+          <button class="avatar character-avatar" data-action="character" aria-label="Настроить персонажа">${s.character ? characterSvg(s.character, { portrait: true, face: photoSource(state.portrait || {}) }) : escapeHtml(initialsOf(s.name))}</button>
           <div class="grow" style="min-width:0">
             <div class="h2 ellipsis">${escapeHtml(s.name || 'Без имени')}</div>
             <div class="muted">${weight ? fmt(weight, 1) + ' кг · ' : ''}${stats.workouts} ${plural(stats.workouts, 'тренировка', 'тренировки', 'тренировок')}</div>
           </div>
           <button class="btn btn--icon btn--soft" data-action="edit-profile" aria-label="Изменить профиль">${icon('edit', 18)}</button>
         </div>
+        <button class="character-link" data-action="character">${icon('sparkles',19)}<span class="grow">Мой персонаж</span><small>${s.character?'Изменить':'Создать'}</small>${icon('chevronRight',15)}</button>
         <div class="metrics" style="margin-top:14px">
           <div class="metric metric--accent"><div class="metric__v">${streak}</div><div class="metric__l">Дней подряд</div></div>
           <div class="metric"><div class="metric__v">${fmtVolume(stats.volume)}</div><div class="metric__l">Всего объём</div></div>
@@ -152,7 +154,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="export-data">
           <span class="list__icon">${icon('download', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Экспорт резервной копии</span>
-            <span class="list__sub">JSON-файл с историей и настройками</span></span>
+            <span class="list__sub">История, настройки, фото${state.portrait ? ' и портрет персонажа' : ''}</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
         <button class="list__row" data-action="import-data">
@@ -223,7 +225,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.9.9 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.10.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -378,7 +380,7 @@ export function installHelpSheet() {
 export function aboutSheet() {
   sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.9.9',
+    sub: 'Дневник тренировок v2.10.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>

@@ -2,8 +2,9 @@
    Хранилище: единый стейт в localStorage + подписки
    ============================================================ */
 import { debounce, uid } from './utils.js';
-import { photosForExport, storePhotos, saveImportBackup, clearPhotoStorage } from './photos.js';
+import { photosForExport, storePhotos, saveImportBackup, clearPhotoStorage, discardPortrait } from './photos.js';
 import { alignSportDuration } from './activity.js';
+import { characterSettings } from './character.js';
 
 const KEY = 'atlet.state.v1';
 const BACKUP_KEY = 'atlet.backup.v1';
@@ -50,6 +51,7 @@ export function defaultState() {
     workouts: [],
     measurements: [],
     photos: [],
+    portrait: null,
     steps: {},
     stepsSync: { enabled: true, url: 'https://atlet-steps.albtitov.workers.dev/steps', token: '' },
     session: null,
@@ -104,6 +106,9 @@ export function migrate(data) {
   const base = defaultState();
   const next = deepMerge(base, data);
   next.settings = { ...base.settings, ...(data.settings || {}) };
+  if (next.settings.character) next.settings.character = characterSettings(next.settings.character, next.settings.gender);
+  const portraitId = data.portrait?.id;
+  next.portrait = typeof portraitId === 'string' && /^face_[a-z0-9_-]{1,100}$/i.test(portraitId) ? { id: portraitId } : null;
   for (const [key, value] of Object.entries(base.settings)) {
     if (typeof value === 'number') next.settings[key] = Number.isFinite(Number(next.settings[key])) && Number(next.settings[key]) >= 0 ? Number(next.settings[key]) : value;
     if (typeof value === 'boolean') next.settings[key] = typeof next.settings[key] === 'boolean' ? next.settings[key] : value;
@@ -216,6 +221,7 @@ export async function resetAll() {
 /* ---------- сериализация ---------- */
 export function exportJSON() {
   const data = { ...state, photos: photosForExport(state.photos), exportedAt: new Date().toISOString(), app: 'atlet' };
+  if (state.portrait) [data.portrait] = photosForExport([state.portrait]);
   return JSON.stringify(data, null, 2);
 }
 
@@ -232,6 +238,8 @@ export function inspectBackup(text) {
   if (!Array.isArray(data.customExercises) || data.customExercises.some(e => !e || !validId(e.id) || typeof e.name !== 'string' || !Array.isArray(e.cues || []))) throw new Error('Повреждена база упражнений');
   if (data.workouts.some(w => !w || !validId(w.id) || !validDate(w.date) || !Array.isArray(w.items) || w.items.some(i => !i || !validId(i.exerciseId) || !Array.isArray(i.sets) || i.sets.some(s => !validSet(s))))) throw new Error('Повреждена структура тренировок');
   inspectProgramList(data.programs);
+  if (data.portrait && (typeof data.portrait.data !== 'string' || data.portrait.data.length > 150000 ||
+      !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data.portrait.data))) throw new Error('В копии повреждён портрет персонажа');
   if (data.measurements.some(m => !m || !validId(m.id) || !validDate(m.date))) throw new Error('Повреждена структура замеров');
   if (data.photos.some(p => !p || !validId(p.id) || !validDate(p.date) || typeof p.data !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(p.data))) throw new Error('В резервной копии недоступны или повреждены фото');
   return data;
@@ -246,8 +254,11 @@ export function inspectProgramList(programs) {
 export async function importJSON(text) {
   const data = inspectBackup(text);
   await saveImportBackup(exportJSON());
-  const photos = await storePhotos(data.photos.map(p => ({ ...p, id: uid('ph') })));
-  replaceState({ ...data, photos });
+  const images = data.photos.map(p => ({ ...p, id: uid('ph') }));
+  if (data.portrait) images.push({ id: uid('face_'), data: data.portrait.data });
+  const photos = await storePhotos(images);
+  const portrait = data.portrait ? photos.pop() : null;
+  replaceState({ ...data, photos, portrait });
 }
 
 export function compactPhotoBackup() {
@@ -268,6 +279,17 @@ export function compactPhotoBackup() {
 export function setSettings(patch) {
   state.settings = { ...state.settings, ...patch };
   save();
+}
+
+export async function releaseUnusedPortrait(portrait) {
+  if (!portrait?.id) return;
+  for (const key of [KEY, BACKUP_KEY]) {
+    const raw = localStorage.getItem(key);
+    if (!raw) continue;
+    const data = safeParse(raw);
+    if (!data || data.portrait?.id === portrait.id || data.photos?.some(p => p.id === portrait.id)) return;
+  }
+  await discardPortrait(portrait.id);
 }
 
 /* ---------- поиск по стейту ---------- */

@@ -46,6 +46,19 @@ export function photoSource(photo) {
   return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(src) ? src : '';
 }
 
+// Убираем только фрагмент лица. Фотографии прогресса хранятся независимо.
+export async function discardPortrait(id) {
+  if (!/^face_[a-z0-9_-]+$/i.test(id)) return;
+  const db = await openPhotoDatabase();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('photos', 'readwrite');
+    tx.objectStore('photos').delete(id);
+    tx.oncomplete = resolve;
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+  photoCache.delete(id);
+}
+
 export function photosForExport(photos) {
   return photos.map(p => {
     const data = photoSource(p);

@@ -30,6 +30,7 @@ import renderPrograms, {
 } from './views/programs.js';
 import renderJournal, { renderWorkoutDetail } from './views/journal.js';
 import renderProgress from './views/progress.js';
+import { openCharacter } from './views/character.js';
 import renderProfile, {
   editProfileSheet, weeklyGoalSheet, restDefaultSheet, installHelpSheet, aboutSheet,
   doExport, doImport, doReset, doExportPrograms, doImportPrograms, themeSheet, applyTheme,
@@ -696,6 +697,7 @@ action('all-photos', el => viewAllPhotos({ from: el.dataset.from, to: el.dataset
 
 /* профиль */
 action('edit-profile', () => editProfileSheet());
+action('character', () => openCharacter());
 action('weekly-goal', () => weeklyGoalSheet());
 action('rest-default', () => restDefaultSheet());
 action('toggle-auto-timer', () => {
@@ -951,7 +953,7 @@ loadPhotos().then(async () => {
   }
   if (ui.view === 'progress' || ui.view === 'profile') refresh();
 }).catch(() => {
-  if (state.photos.length) toast('Не удалось открыть отдельное хранилище фото. Встроенные фото сохранены; сделайте экспорт.', 'danger', 6500);
+  if (state.photos.length || state.portrait) toast('Не удалось открыть отдельное хранилище фото. Встроенные фото сохранены; сделайте экспорт.', 'danger', 6500);
 });
 
 restTimer.restore();

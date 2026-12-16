@@ -5,6 +5,8 @@
    ============================================================ */
 
 import { muscleLayers, muscleClipPath, muscleMaskStyle } from './anatomy-regions.js';
+import { characterSvg } from './character-svg.js';
+import { MUSCLES } from './muscles.js';
 
 const FRAME_COUNT = 8;
 const DEG_PER_FRAME = 360 / FRAME_COUNT;
@@ -60,26 +62,33 @@ export function heatColor(pct) {
   return 'rgb(233, 30, 44)';
 }
 
-function frameHtml(index, pct, mode, prefix) {
-  const angle = index * DEG_PER_FRAME;
-  const n = String(angle).padStart(3, '0');
+function muscleHeat(pct, mode) {
   const maxVal = Math.max(1, ...Object.values(pct));
+  const heat = {};
+  for (const zone of MUSCLES) {
+    const value = pct[zone] || 0;
+    const share = value / maxVal;
+    if (mode === 'share' && share < .22) continue;
+    const rel = mode === 'share' ? Math.pow(share, 1.3) * 100 : Math.min(100, value);
+    const alpha = mode === 'share' ? Math.min(.92, .24 + rel / 100 * .62) : .86;
+    heat[zone] = { value, color: heatColor(rel), opacity: alpha.toFixed(2) };
+  }
+  return heat;
+}
+
+function frameHtml(index, heat, prefix, character, face) {
+  const angle = index * DEG_PER_FRAME;
+  if (character) {
+    return `<div class="f360-frame ${index === 0 ? 'is-on' : ''}" data-frame="${index}">${characterSvg(character, { frame: index, heat, face })}</div>`;
+  }
+  const n = String(angle).padStart(3, '0');
   const tints = muscleLayers(angle).map((layer) => {
     const zone = layer.muscle;
-    const v = pct[zone] || 0;
-    if (mode === 'share' && v <= 0) return '';
-    const share = v / maxVal;
-    let rel;
-    if (mode === 'share') {
-      if (share < 0.22) return '';
-      rel = Math.pow(share, 1.3) * 100;
-    } else {
-      rel = Math.min(100, v);
-    }
-    const opacity = mode === 'share' ? Math.min(0.92, 0.24 + (rel / 100) * 0.62) : 0.86;
+    if (!heat[zone]) return '';
+    const { value: v, color, opacity } = heat[zone];
     return (
       `<div class="f360-tint" data-zone="${zone}" data-pct="${v.toFixed(1)}" ` +
-      `style="background:${heatColor(rel)};opacity:${opacity.toFixed(2)};` +
+      `style="background:${color};opacity:${opacity};` +
       `${layer.contour ? `clip-path:url(#${prefix}-${angle}-${zone});` : ''}` +
       `${muscleMaskStyle(angle, layer)}"></div>`
     );
@@ -98,11 +107,12 @@ function frameHtml(index, pct, mode, prefix) {
  * @param {'goal'|'share'} mode — как считать цвет
  */
 let figureId = 0;
-export function anatomy360Html(pct = {}, mode = 'goal') {
+export function anatomy360Html(pct = {}, mode = 'goal', character = null, face = '') {
   const prefix = 'muscle-clip-' + (++figureId);
-  const clips = Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
+  const heat = muscleHeat(pct, mode);
+  const clips = character ? '' : Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
   const definitions = `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${clips}</defs></svg>`;
-  const frames = Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, pct, mode, prefix)).join('');
+  const frames = Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, heat, prefix, character, face)).join('');
   const dots = Array.from({ length: 8 }, (_, k) =>
     `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-label="${VIEW_NAME[k * 45]}"></button>`
   ).join('');
