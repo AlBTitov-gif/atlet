@@ -21,8 +21,8 @@ import {
   addSet, removeSet, updateSet, addExercise, removeItem, moveItem, replaceExercise, fillFromLast,
   finishSession, discardSession, repeatWorkout, syncTimerSettings,
 } from './session.js';
-import { openStepsSheet, consumeStepsFromUrl, parseStepsText, importSteps } from './steps.js';
-import { openStepsSyncSheet, autoSyncSteps } from './stepsync.js';
+import { parseGarminDays, stepsMap, setSteps, openStepsSheet, consumeStepsFromUrl, parseStepsText, importSteps } from './steps.js';
+import { openGarminSync, openStepsSyncSheet, autoSyncSteps } from './stepsync.js';
 import renderToday from './views/today.js';
 import renderSessionView, { openRestSheet, itemMenu, requestFinish } from './views/session.js';
 import renderPrograms, {
@@ -558,6 +558,83 @@ export function openWorkoutWhenSheet(w, onSaved) {
 }
 
 action('steps-sync', () => openStepsSyncSheet());
+
+action('garmin', () => {
+  const sh = sheet({ title: 'Шаги Garmin', body: `
+    <div style="display:grid;gap:14px;line-height:1.45;overflow-wrap:anywhere">
+      <button class="btn btn--primary" data-android>Android · автоматическая передача</button>
+      <details><summary>Через iPhone</summary>
+      <div>Разрешите Garmin Connect записывать шаги в «Здоровье». Откройте Connect и дождитесь синхронизации часов перед запуском команды. В итог могут входить и шаги с телефона.</div>
+      <button class="btn" data-connect>Настроить приём из «Команд»</button></details>
+      <strong>История из Garmin Connect</strong>
+      <div>Распакуйте экспорт данных аккаунта Garmin. В папке DI_CONNECT/DI-Connect-Aggregator выберите один или несколько файлов UDSFile_*.json. «Атлет» сохранит только дату и шаги на этом устройстве.</div>
+      <button class="btn btn--primary" data-pick>Выбрать файлы Garmin</button>
+      <div data-result role="status"></div>
+      <div data-options hidden>
+        <label><input type="checkbox"> Заменить отличающиеся итоги</label>
+        <p>Автосинхронизация может позже обновить те же даты.</p>
+        <button class="btn btn--primary" data-apply>Импортировать</button>
+      </div>
+    </div>` });
+  const find = name => sh.el.querySelector('[data-' + name + ']');
+  find('android').onclick = () => { sh.close(); openGarminSync(); };
+  find('connect').onclick = () => { sh.close(); openStepsSyncSheet(); };
+  const pick = find('pick'), options = find('options'), result = find('result');
+  const replace = options.querySelector('input');
+  pick.onclick = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = '.json,application/json';
+    input.onchange = async () => {
+      options.hidden = true;
+      replace.checked = false;
+      pick.disabled = true;
+      result.textContent = 'Проверяем файлы…';
+      const days = new Map();
+      try {
+        for (const file of input.files) {
+          const rows = parseGarminDays(JSON.parse(await file.text()));
+          for (const [date, count] of rows) {
+            if (days.has(date) && days.get(date) !== count) throw new Error('conflict');
+            days.set(date, count);
+          }
+        }
+        const existing = stepsMap();
+        const dates = [...days.keys()].sort();
+        const fresh = dates.filter(d => !Object.hasOwn(existing, d));
+        const conflicts = dates.filter(d => Object.hasOwn(existing, d) && existing[d] !== days.get(d));
+        result.textContent = `${dates[0]} — ${dates.at(-1)}. Новых дней: ${fresh.length}. Отличаются: ${conflicts.length}. Совпадают: ${days.size - fresh.length - conflicts.length}.`;
+        options.hidden = !fresh.length && !conflicts.length;
+        replace.parentElement.hidden = !conflicts.length;
+        const apply = find('apply');
+        replace.onchange = () => {
+          const n = fresh.length + (replace.checked ? conflicts.length : 0);
+          apply.disabled = !n;
+          apply.textContent = 'Импортировать дней: ' + n;
+        };
+        replace.onchange();
+        apply.onclick = () => {
+          let n = 0;
+          for (const d of replace.checked ? [...fresh, ...conflicts] : fresh) {
+            if (!replace.checked && Object.hasOwn(stepsMap(), d)) continue;
+            setSteps(d, days.get(d), { persist: false });
+            n++;
+          }
+          if (n) save({ immediate: true });
+          sh.close('save');
+          refresh();
+          toast('Загружено дней: ' + n);
+        };
+      } catch (error) {
+        result.textContent = error.message === 'conflict'
+          ? 'За одну дату указаны разные итоги. Выберите один источник.'
+          : 'Проверьте, что каждый файл — UDSFile с суточными итогами Garmin.';
+      } finally { pick.disabled = false; }
+    };
+    input.click();
+  };
+});
 
 action('import-steps', () => {
   const input = document.createElement('input');

@@ -171,3 +171,19 @@ export function importSteps(rows) {
   }
   return n;
 }
+export function parseGarminDays(data) {
+  if (!Array.isArray(data)) throw new Error('format');
+  const days = new Map();
+  for (const row of data) {
+    const date = row?.calendarDate;
+    const steps = row?.totalSteps;
+    if (steps == null) continue;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)
+        || new Date(date).toISOString().slice(0, 10) !== date
+        || !Number.isSafeInteger(steps) || steps < 0) throw new Error('format');
+    if (days.has(date) && days.get(date) !== steps) throw new Error('conflict');
+    days.set(date, steps);
+  }
+  if (!days.size) throw new Error('empty');
+  return days;
+}
