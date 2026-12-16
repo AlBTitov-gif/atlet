@@ -22,7 +22,7 @@ import {
   finishSession, discardSession, repeatWorkout, syncTimerSettings,
 } from './session.js';
 import { parseGarminDays, stepsMap, setSteps, openStepsSheet, consumeStepsFromUrl, parseStepsText, importSteps } from './steps.js';
-import { openStepsSyncSheet, autoSyncSteps } from './stepsync.js';
+import { openGarminSync, openStepsSyncSheet, autoSyncSteps } from './stepsync.js';
 import renderToday from './views/today.js';
 import renderSessionView, { openRestSheet, itemMenu, requestFinish } from './views/session.js';
 import renderPrograms, {
@@ -562,9 +562,10 @@ action('steps-sync', () => openStepsSyncSheet());
 action('garmin', () => {
   const sh = sheet({ title: 'Шаги Garmin', body: `
     <div style="display:grid;gap:14px;line-height:1.45;overflow-wrap:anywhere">
-      <strong>Ежедневно через iPhone</strong>
+      <button class="btn btn--primary" data-android>Android · автоматическая передача</button>
+      <details><summary>Через iPhone</summary>
       <div>Разрешите Garmin Connect записывать шаги в «Здоровье». Откройте Connect и дождитесь синхронизации часов перед запуском команды. В итог могут входить и шаги с телефона.</div>
-      <button class="btn" data-connect>Настроить приём из «Команд»</button>
+      <button class="btn" data-connect>Настроить приём из «Команд»</button></details>
       <strong>История из Garmin Connect</strong>
       <div>Распакуйте экспорт данных аккаунта Garmin. В папке DI_CONNECT/DI-Connect-Aggregator выберите один или несколько файлов UDSFile_*.json. «Атлет» сохранит только дату и шаги на этом устройстве.</div>
       <button class="btn btn--primary" data-pick>Выбрать файлы Garmin</button>
@@ -576,6 +577,7 @@ action('garmin', () => {
       </div>
     </div>` });
   const find = name => sh.el.querySelector('[data-' + name + ']');
+  find('android').onclick = () => { sh.close(); openGarminSync(); };
   find('connect').onclick = () => { sh.close(); openStepsSyncSheet(); };
   const pick = find('pick'), options = find('options'), result = find('result');
   const replace = options.querySelector('input');

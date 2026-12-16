@@ -1,5 +1,5 @@
 /* ============================================================
-   Автоматические шаги.
+   Автоматические шаги. Модуль Android отправляет суточные итоги Garmin тому же приёмнику.
    Сайт не может читать «Здоровье» напрямую, поэтому схема такая:
    iPhone-автоматизация (Команды) ежедневно отправляет шаги на
    ваш личный адрес-приёмник, а приложение забирает их оттуда.
@@ -109,7 +109,7 @@ async function receiveSteps(silent, request) {
     save({ immediate: true });
     updateStepsDisplay(added > 0);
     if (!silent) {
-      if (!latestDate) toast('Данных пока нет. Сверьте ключ в команде и в профиле.', 'info', 4500);
+      if (!latestDate) toast(c.source === 'garmin' ? 'Проверьте последнюю отправку в модуле «Атлет · Шаги».' : 'Данных пока нет. Сверьте ключ в команде и в профиле.', 'info', 4500);
       else if (latestDate !== to) toast(`Последние данные за ${latestDate}. За сегодня данных нет.`, 'info', 4500);
       else toast(added ? `Обновлено дней: ${added}` : 'На приёмнике столько же шагов за сегодня', added ? 'success' : 'info');
     }
@@ -162,12 +162,18 @@ function updateStepsDisplay(changed = false) {
 export async function autoSyncSteps({ force = false } = {}) {
   const c = syncConfig();
   if (!c.enabled || !c.url) return;
-  if (!force && c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
+  const interval = c.source === 'garmin' ? 15 * SYNC_INTERVAL : SYNC_INTERVAL;
+  if (!force && c.lastAttempt && Date.now() - c.lastAttempt < interval) return 0;
   return syncSteps({ silent: true, force });
 }
 
 export function stepsSyncStatus() {
   const c = state.settings.stepsSync || state.stepsSync;
+  if (c?.source === 'garmin') {
+    if (!c.enabled) return 'Приём шагов выключен';
+    if (c.lastError) return c.lastError + '. Сохранённые шаги не изменены.';
+    if (!c.lastDataDate) return 'Ждём первую передачу из модуля «Атлет · Шаги»';
+  }
   if (!c || !c.enabled) return 'Apple «Фитнес»: подключите шаги через «Команды»';
   if (c.lastError) return `${c.lastError}. Показаны сохранённые шаги.`;
   if (!c.lastSync || !c.lastDataDate) return 'Apple «Фитнес»: ожидается первая отправка с iPhone';
@@ -185,6 +191,47 @@ export function stepsShortcutUrl(receiver, token) {
   url.searchParams.delete('from');
   url.searchParams.set('token', token);
   return `${url.href}&date=ДАТА&steps=ШАГИ`;
+}
+
+export function openGarminSync() {
+  const c = syncConfig();
+  const valid = c.url === DEFAULT_STEPS_URL && /^[a-zA-Z0-9_-]{9,128}$/.test(c.token);
+  const sh = sheet({ title: 'Garmin на Android', body: `
+    <div style="display:grid;gap:14px;line-height:1.45">
+      <strong>1. Свяжите модуль с этим дневником</strong>
+      <div>Установите «Атлет · Шаги». Скопируйте личный адрес и вставьте в первое поле модуля. Не пересылайте адрес другим людям.</div>
+      ${valid ? `<button class="btn btn--primary" data-pair>Скопировать адрес</button>
+        <input hidden readonly aria-label="Адрес для модуля" data-address class="input">` :
+        '<div>Для модуля нужен стандартный приёмник «Атлета». Текущие настройки сохранены.</div>'}
+      <strong>2. Включите синхронизацию в модуле</strong>
+      <div>Ключ Garmin вводите только в модуле. На приёмник поступают дата и итог шагов за каждый из последних 7 дней. Не отправляйте шаги с iPhone на тот же адрес.</div>
+      <p class="hint-box" data-ss-status>${escapeHtml(c.source === 'garmin' ? stepsSyncStatus() : 'После первой отправки вернитесь сюда и проверьте шаги.')}</p>
+      ${valid ? '<button class="btn btn--soft" data-verify>Проверить шаги</button>' : ''}
+      <small>Для остановки откройте «Атлет · Шаги» и нажмите «Отключить».</small>
+    </div>` });
+  if (!valid) return;
+  const enable = () => setSyncConfig({ enabled: true, source: 'garmin' });
+  sh.el.querySelector('[data-pair]').onclick = async () => {
+    const address = DEFAULT_STEPS_URL + '?token=' + c.token;
+    enable();
+    try {
+      await navigator.clipboard.writeText(address);
+      toast('Адрес скопирован. Вставьте его в «Атлет · Шаги».');
+    } catch {
+      const field = sh.el.querySelector('[data-address]');
+      field.hidden = false;
+      field.value = address;
+      field.select();
+      toast('Скопируйте выделенный адрес');
+    }
+    updateStepsDisplay();
+  };
+  sh.el.querySelector('[data-verify]').onclick = async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try { enable(); await syncSteps({ silent: false, force: true }); }
+    finally { button.disabled = false; }
+  };
 }
 
 /* ---------- настройка ---------- */
@@ -239,6 +286,7 @@ export function openStepsSyncSheet() {
   const readConfig = () => {
     try {
       setSyncConfig({
+        source: 'iphone',
         enabled: !!sh.el.querySelector('[data-ss-enabled]').checked,
         url: sh.el.querySelector('[data-ss-url]').value.trim(),
       });

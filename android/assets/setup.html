@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Атлет · Шаги</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101214;color:#f5f6f7;font:16px/1.45 system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:26px 20px 36px}header{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:1.5px;font-size:13px;color:#c0f354}
+h1{font-size:29px;letter-spacing:-.7px;line-height:1.18;margin:24px 0 8px}p{font-size:14px;color:#b9bec5;margin:6px 0 14px}
+section{padding:18px 0;border-top:1px solid #303436}label{display:block;font-weight:650}input[type=password],button{display:block;width:100%;margin-top:10px;border-radius:14px;padding:13px 10px;font:inherit;color:inherit;background:#24282b;border:0}
+input[type=password]{border:1px solid #45494e;background:#191c1e;padding:12px}
+button{font-weight:650}button:active{opacity:.7}button:disabled{opacity:.5}.primary{background:#c0f354;color:#141809}.link{background:none;color:#c0f354;text-align:left;padding:6px 0;margin-top:3px;font-size:15px}
+.consent{font-weight:400;font-size:14px;display:flex;gap:10px;margin-bottom:16px;color:#d4d7da}input[type=checkbox]{width:21px;height:21px;flex-shrink:0;margin:1px 0;accent-color:#c0f354}
+#note{color:#ffcb83}#sent{font-size:17px;font-weight:600;color:#c0f354}.danger{color:#ffab9f}small{color:#b9bec5} [hidden]{display:none!important}
+</style></head>
+<body><main>
+<header><svg width="35" height="23" viewBox="0 0 35 23" aria-hidden="true"><path d="M1 13H9L14 3L21 20L26 10H34" stroke="currentColor" fill="none" stroke-width="3" stroke-linejoin="round"/></svg>АТЛЕТ · ШАГИ</header>
+<h1 id="title">Подключить Garmin</h1>
+<p id="note" role="status"></p>
+<div id="active" hidden>
+<p>Android проверяет шаги примерно каждые 30 минут, даже если модуль закрыт. В режиме экономии батареи возможны задержки.</p>
+<section><small>Последняя подтверждённая отправка</small><p id="sent"></p>
+<button class="primary" onclick="Steps.open(false)">Открыть «Атлет» ↗</button>
+<button onclick="Steps.check()">Проверить сейчас</button></section>
+<section><p>Если истёк ключ, отключите модуль и подключите его снова. Записанные шаги сохранятся.</p>
+<button id="off" class="danger" onclick="by('confirm').hidden=false;this.hidden=true">Отключить</button>
+<div id="confirm" hidden>Удалить ключи с телефона и остановить передачу?
+<button class="danger" onclick="Steps.stop()">Удалить и остановить</button>
+<button onclick="by('off').hidden=false;by('confirm').hidden=true">Отмена</button></div></section>
+</div>
+<div id="setup">
+<p>Один раз свяжите часы со своим дневником. Сначала синхронизируйте часы в Garmin Connect.</p>
+<section><label for="pair">1. Адрес из «Атлета»</label>
+<p>В профиле откройте «Шаги Garmin» → «Android». В старой версии выберите «Шаги Apple „Фитнес“». Нажмите «Скопировать адрес».</p>
+<button class="link" onclick="Steps.open(false)">Открыть «Атлет» ↗</button>
+<input type="password" id="pair" autocomplete="off" placeholder="Вставьте адрес целиком"></section>
+<section><label for="key">2. Личный ключ Garmin</label>
+<p>Войдите в Garmin, выберите Create Key и срок до года. Скопируйте ключ сразу. Никому его не пересылайте.</p>
+<button class="link" onclick="Steps.open(true)">Создать ключ в Garmin ↗</button>
+<input type="password" id="key" autocomplete="off" placeholder="Personal API Key"></section>
+<label class="consent"><input type="checkbox" id="consent">Разрешаю передачу дат и итогов шагов за 7 дней на приёмник «Атлета» в Cloudflare под моим кодом. Итоги за эти даты заменятся. Ключ Garmin остаётся на телефоне.</label>
+<button class="primary" id="start">Включить синхронизацию</button>
+</div>
+</main><script>
+const by=id=>document.getElementById(id);
+function showState(active,busy,note,sent){
+ by('title').textContent=active?'Шаги Garmin':'Подключить Garmin';
+ by('note').textContent=busy?'Проверяем подключение…':note;
+ by('setup').hidden=active; by('active').hidden=!active;
+ by('sent').textContent=sent||'Пока нет подтверждения';
+ if(active){by('pair').value='';by('key').value='';by('consent').checked=false}
+ by('confirm').hidden=true;by('off').hidden=false;
+ document.querySelectorAll('button,input').forEach(el=>el.disabled=busy);
+}
+by('start').onclick=()=>{
+ const address=by('pair').value.trim(),key=by('key').value.trim();
+ const error=!address?'Вставьте адрес из своего профиля.':!key?'Вставьте личный ключ Garmin.':!by('consent').checked?'Для отправки шагов нужно ваше согласие.':'';
+ window.scrollTo(0,0); by('note').textContent=error;
+ if(!error) Steps.start(address,key);
+};
+</script></body></html>
