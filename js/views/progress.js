@@ -145,11 +145,15 @@ export default function renderProgress() {
       </details>
     </div>
 
-    <div class="section-title"><h2>Прогресс по мышцам</h2></div>
+    <div class="section-title"><h2>Прогресс по мышцам</h2><button class="link" data-action="character">Персонаж</button></div>
     <div class="pad">
       <div class="card card--pad bodymap-card">
+        ${state.settings.character ? `<div class="segmented" data-figure-mode>
+          <button data-figure="character" aria-pressed="${!state.settings.classicMap}" class="${state.settings.classicMap?'':'is-on'}">Мой персонаж</button>
+          <button data-figure="classic" aria-pressed="${!!state.settings.classicMap}" class="${state.settings.classicMap?'is-on':''}">Анатомия</button>
+        </div>` : ''}
         <div class="anatomy-wrap">
-          ${anatomy360Html(mMap, 'goal')}
+          ${anatomy360Html(mMap, 'goal', state.settings.classicMap ? null : state.settings.character)}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
@@ -311,7 +315,21 @@ export default function renderProgress() {
                   <button class="btn btn--icon btn--soft" data-action="open-photo" aria-label="Добавить фото">${icon('camera', 19)}</button>`,
       }) + `<div class="view">${body}</div>`,
     mount() {
-      mountAnatomy360();
+      mountAnatomy360(document,mMap);
+      for (const button of document.querySelectorAll('[data-figure]')) {
+        button.addEventListener('click', () => {
+          const classic = button.dataset.figure === 'classic';
+          state.settings.classicMap = classic;
+          save();
+          const card = button.closest('.bodymap-card');
+          card.querySelectorAll('[data-figure]').forEach(b => {
+            b.classList.toggle('is-on', b === button);
+            b.setAttribute('aria-pressed',String(b===button));
+          });
+          card.querySelector('.anatomy-wrap').innerHTML = anatomy360Html(mMap, 'goal', classic ? null : state.settings.character);
+          mountAnatomy360(card,mMap);
+        });
+      }
       autoSyncSteps();
       for (const panel of document.querySelectorAll('[data-progress-panel]')) {
         panel.addEventListener('toggle', () => {

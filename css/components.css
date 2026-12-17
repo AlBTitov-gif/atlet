@@ -701,6 +701,7 @@ html.has-sheet .toasts {
 }
 [data-theme="light"] .toast {
   background: rgba(20, 24, 30, 0.94);
+  color: var(--text-inv);
 }
 .toast svg {
   width: 17px;

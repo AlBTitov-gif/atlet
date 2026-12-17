@@ -5,10 +5,15 @@ import { state, save } from '../store.js';
 import { icon } from '../icons.js';
 import { escapeHtml, num, isoDate, fmtDate, fmtVolume, plural, uid, parseDate, startOfDay } from '../utils.js';
 import { sheet, toast, refresh, confirmDialog } from '../ui.js';
-import { parseHistoryText, buildWorkouts, importWorkouts, importMeasurements, matchExercise, adoptUnknown } from '../importer.js';
+import { parseHistoryText, buildWorkouts, importWorkouts, importReadingDays, matchExercise, adoptUnknown } from '../importer.js';
 import { workoutVolume, exerciseName, exerciseGroup } from '../analytics.js';
 
-const MEASURE_LABELS = { weight: 'вес', waist: 'талия', chest: 'грудь', hips: 'бёдра', biceps: 'бицепс', neck: 'шея', thigh: 'бедро', calf: 'голень', bodyfat: 'жир %' };
+const MEASURE_LABELS = {
+  height:'рост', weight:'вес', waist:'талия', chest:'грудь', hips:'бёдра', biceps:'бицепс',
+  neck:'шея', thigh:'бедро', calf:'голень', bodyfat:'жир %', shoulders:'ширина плеч',
+  forearm:'предплечье', armLength:'длина руки', inseam:'длина ноги',
+  belly:'живот', wrist:'запястье', ankle:'щиколотка',
+};
 
 export const IMPORT_EXAMPLE = `12.11.2026
 Жим штанги лёжа 60x10, 65x8, 65x8
@@ -71,7 +76,7 @@ export function openImporter() {
       <div data-im-pane="text">
         <div class="hint-box" style="margin-bottom:10px">
           ${icon('info', 16)}
-          <span>Можно вставить текст, переписанный со скриншотов, или CSV. Формат: дата, затем упражнение и подходы «вес×повторы».</span>
+          <span>Укажите дату, затем упражнение и подходы «вес×повторы». Можно вставить только замеры, по одному в строке. Например, «Рост 180» и «Длина руки 60».</span>
         </div>
         <textarea class="textarea" data-im-text rows="10" placeholder="${escapeHtml(IMPORT_EXAMPLE)}" spellcheck="false" style="min-height:220px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.55"></textarea>
         <button class="btn btn--ghost btn--sm btn--block" data-im-example style="margin-top:6px">Показать пример формата</button>
@@ -104,8 +109,19 @@ export function openImporter() {
     runBtn.disabled = true;
     let workouts = parsed ? buildWorkouts(parsed) : [];
     if (fileList) workouts = fileList;
+    const days=parsed?.measurementDays||[];
+    const summary=days.map(({date,values})=>{
+      const measurements=Object.entries(values).map(([k,v])=>MEASURE_LABELS[k]+' '+v).join(', ');
+      return `<div class="hint-box" style="margin-top:8px">${icon('ruler',16)}
+        <span><b>${fmtDate(date)} ${date.slice(0,4)}</b><br>${measurements}</span></div>`;
+    }).join('');
 
     if (!workouts.length) {
+      if(days.length) {
+        previewEl.innerHTML=summary;
+        runBtn.disabled=false;
+        return;
+      }
       previewEl.innerHTML = parsed && parsed.problems.length
         ? `<div class="hint-box" style="border-color:rgba(255,182,72,.35)">${icon('alert', 16)}<span>Не удалось разобрать. Проверьте формат: ${escapeHtml(parsed.problems.slice(0, 3).join('; '))}</span></div>`
         : '';
@@ -115,7 +131,6 @@ export function openImporter() {
     const totalSets = workouts.reduce((a, w) => a + w.items.reduce((b, i) => b + i.sets.length, 0), 0);
     const volume = workouts.reduce((a, w) => a + workoutVolume(w), 0);
     const problems = parsed?.problems || [];
-    const measures = parsed?.measurements || {};
 
     previewEl.innerHTML = `
       <div class="card card--pad" style="background:var(--surface-2)">
@@ -146,7 +161,7 @@ export function openImporter() {
             : ''
         }
       </div>
-      ${Object.keys(measures).length ? `<div class="hint-box" style="margin-top:8px">${icon('ruler', 16)}<span>Замеры: ${Object.entries(measures).map(([k, v]) => MEASURE_LABELS[k] + ' ' + v).join(', ')}</span></div>` : ''}
+      ${summary}
       <label class="row" style="gap:8px;margin-top:10px;font-size:13px;color:var(--text-2)">
         <input type="checkbox" data-im-replace style="width:18px;height:18px;accent-color:var(--accent)"> Заменить историю (а не добавить)
       </label>`;
@@ -154,6 +169,7 @@ export function openImporter() {
   };
 
   textEl.addEventListener('input', () => {
+    fileList = null;
     const text = textEl.value.trim();
     if (!text) {
       parsed = null;
@@ -176,6 +192,11 @@ export function openImporter() {
       for (const x of sh.el.querySelectorAll('[data-im-tab]')) x.classList.toggle('is-on', x === b);
       sh.el.querySelector('[data-im-pane="text"]').classList.toggle('hidden', mode !== 'text');
       sh.el.querySelector('[data-im-pane="file"]').classList.toggle('hidden', mode !== 'file');
+      fileList=null;
+      parsed=mode==='text' && textEl.value.trim()?parseHistoryText(textEl.value):null;
+      fileStatus.textContent='';
+      sh.el.querySelector('#im-file').value='';
+      renderPreview();
     });
   }
 
@@ -183,6 +204,9 @@ export function openImporter() {
     const file = e.target.files?.[0];
     if (!file) return;
     const text = await file.text();
+    if(mode!=='file' || file!==e.target.files?.[0]) return;
+    parsed=null;
+    fileList=null;
     fileStatus.textContent = `${file.name} · ${Math.round(file.size / 1024)} КБ`;
     if (file.name.toLowerCase().endsWith('.json')) {
       try {
@@ -216,7 +240,8 @@ export function openImporter() {
         w.name = workoutNameByGroups(w);
       }
     }
-    if (!list.length) return;
+    const days=parsed?.measurementDays || [];
+    if (!list.length && !days.length) return;
     const replaceEl = sh.el.querySelector('[data-im-replace]');
     const replace = !!replaceEl?.checked;
     if (replace) {
@@ -227,10 +252,11 @@ export function openImporter() {
       });
       if (!ok) return;
     }
-    const n = importWorkouts(list, { replace });
-    const ml = parsed?.measurements ? importMeasurements(parsed.measurements, parsed.workouts?.[0]?.date) : 0;
+    const n = list.length?importWorkouts(list, { replace }):0;
+    const ml = days.length?importReadingDays(days):0;
+    if(days.length && !ml && !list.length) return toast('Не удалось сохранить замеры. Проверьте даты и свободное место.','danger');
     sh.close('import');
-    toast(`Импортировано тренировок: ${n}${ml ? ', замеры' : ''}`);
+    toast(n?`Импортировано тренировок: ${n}${ml ? ', замеры' : ''}`:'Замеры импортированы');
     refresh();
   });
 
