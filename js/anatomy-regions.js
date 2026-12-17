@@ -21,10 +21,17 @@ const splitContours = {
 
 const MASK_PRIORITY = ['shoulders', 'arms_lo', 'arms_up', 'chest', 'back', 'core', 'glutes', 'legs_up', 'legs_lo'];
 
+// Standalone files have an opaque origin in some browsers. Embed the classic
+// view as well, so switching from the 3D figure never needs a local web server.
+export function anatomyImage(name) {
+  const inline=typeof document==='undefined'?null:document.getElementById('character-asset-'+name);
+  return inline?.textContent?'data:image/webp;base64,'+inline.textContent:'assets/anatomy/'+name;
+}
+
 export function muscleMaskStyle(angle, layer) {
   const n = String(angle).padStart(3, '0');
   const previous = MASK_PRIORITY.slice(0, MASK_PRIORITY.indexOf(layer.mask));
-  const images = [layer.mask, ...previous].map(mask => `url(assets/anatomy/${n}-${mask}.png)`).join(',');
+  const images = [layer.mask, ...previous].map(mask => `var(--anatomy-${n}-${mask},url(assets/anatomy/${n}-${mask}.png))`).join(',');
   const standard = previous.length ? ['subtract', ...previous.map(() => 'add')].join(',') : 'add';
   const webkit = previous.length ? ['source-out', ...previous.map(() => 'source-over')].join(',') : 'source-over';
   return `-webkit-mask-image:${images};-webkit-mask-composite:${webkit};mask-image:${images};mask-composite:${standard};`;
