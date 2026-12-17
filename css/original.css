@@ -32,6 +32,21 @@
   font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.25;padding-bottom:3px}
 .oc-stage figcaption>span {display:block}
 .oc-stage [data-after],.oc-history {display:block;color:var(--ink);font-weight:600;line-height:26px;height:26px}
+.oc-selection,.oc-reference {display:flex;align-items:center;gap:8px}
+.oc-selection {justify-content:center}
+.oc-layout button[data-pin],.oc-layout button[data-restore] {
+  flex:none;font:inherit;font-weight:600;background:none;color:var(--accent);border:0;
+  white-space:nowrap;min-height:26px;padding:0 2px;border-radius:4px
+}
+.oc-layout button[data-pin] {padding-left:8px;border-left:1px solid var(--line);border-radius:0}
+.oc-inspect button[data-pin] {display:none}
+.oc-reference {font-size:12px;line-height:1.35;color:var(--quiet);margin-top:8px;
+  justify-content:space-between;border-top:1px solid var(--line);padding-top:7px}
+@media (hover:hover) {.oc-layout :is([data-pin],[data-restore]):hover {text-decoration:underline}}
+@media(max-width:370px),(max-width:680px) and (max-height:440px) {
+  .oc-selection {gap:4px}
+  .oc-layout button[data-pin] {min-height:23px;padding-left:4px}
+}
 .oc-history,.oc-light-picker {position:relative;overflow:hidden}
 .oc-history:has(select:not([hidden])) {color:var(--accent)}
 .oc-history:has(select:not([hidden])) span::after,.oc-light-picker span::after {content:"";display:inline-block;width:6px;height:6px;

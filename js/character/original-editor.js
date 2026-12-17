@@ -64,7 +64,7 @@ export function mountOriginalEditor(root,options={}) {
   let lastAuto=user.followWeight?user:null;
   let frame=0,mode='off',paired=false;
   const byProfile=originalSettings({source:'profile'});
-  let previous=null;
+  let previous=null,reference=null;
   const measurements=()=>follow?figureMeasurements(byProfile,options.profile):figureMeasurements(user);
   let queued=0,sequence=0;
   const samples={chest:92,back:76,shoulders:35,biceps:82,triceps:47,forearms:22,
@@ -89,7 +89,7 @@ export function mountOriginalEditor(root,options={}) {
           <div class="oc-drawing"><canvas data-base width="480" height="800" aria-label="Оригинал"></canvas></div>
           <figcaption>
             <label class="oc-history">
-              <span data-before>Оригинал</span>
+              <span data-before aria-live="polite">Оригинал</span>
               <select data-history hidden aria-label="С чем сравнить фигуру"><option value="">Оригинал</option></select>
             </label>
             <span data-baseline></span>
@@ -97,7 +97,13 @@ export function mountOriginalEditor(root,options={}) {
         </figure>
         <figure>
           <div class="oc-drawing"><canvas data-figure-out width="480" height="800" aria-label="Выбранная фигура"></canvas></div>
-          <figcaption hidden><span data-after></span><span data-current></span></figcaption>
+          <figcaption hidden>
+            <div class="oc-selection">
+              <span data-after></span>
+              <button type="button" data-pin aria-label="Закрепить эту фигуру слева для сравнения" title="Закрепить эту фигуру слева для сравнения">Закрепить</button>
+            </div>
+            <span data-current></span>
+          </figcaption>
         </figure>
       </div>
       <div class="oc-stepper">
@@ -111,6 +117,10 @@ export function mountOriginalEditor(root,options={}) {
         <h2>Телосложение</h2>
         <button type="button" data-to-colors aria-label="Настроить цвета">Цвета</button>
         <button type="button" data-reset aria-label="Сбросить всю фигуру">Сбросить</button>
+      </div>
+      <div class="oc-reference" hidden>
+        <span>Образец действует до закрытия.</span>
+        <button type="button" data-restore>Вернуть образец</button>
       </div>
       <div class="oc-presets">${items(['thin','slim','regular','fit','central','lower','broad','full'],'bodyshape',plateNames)}</div>
       <button type="button" class="oc-keep" role="switch" aria-checked="false" data-keep-size
@@ -198,9 +208,21 @@ export function mountOriginalEditor(root,options={}) {
   for(const date of options.dates||[]) history.add(new Option(plateDate(date),date));
   history.hidden=history.options.length<2;
   history.addEventListener('change',()=>{
-    previous=history.value?options.atDay(history.value):null;
+    previous=history.value && history.value!=='reference'?options.atDay(history.value):null;
     queue();
   });
+  function pin() {
+    // All edits replace their draft. Hold the exact settings, sizes and
+    // colours for this comparison only, including a manual alternative.
+    if(!reference) history.add(new Option('Образец','reference'),1);
+    reference={
+      sizes:measurements(),settings:styled(follow?byProfile:user),
+      readings:follow?readings:null,follow,user,lastAuto,look,keepSize
+    };
+    history.hidden=false;
+    history.value='reference';
+    previous=null;
+  }
   const msg=one('.oc-note');
   const status=msg.textContent;
   const readings=options.profile?.values||{};
@@ -271,9 +293,13 @@ export function mountOriginalEditor(root,options={}) {
       const id=sequence;
       const heat=mode==='off'?null:muscleHeat(mode==='groups'?options.load||samples:Object.fromEntries(MUSCLES.map(key=>[key,Number(mode)])),'goal');
       const sizes=measurements();
-      const before=paired && previous?figureMeasurements(byProfile,previous):baseSizes;
+      const sample=paired && history.value==='reference'?reference:null;
+      const before=sample?.sizes || (paired && previous?figureMeasurements(byProfile,previous):baseSizes);
       const jobs=[drawOriginal(current,sizes,styled(follow?byProfile:user),frame,heat)];
-      if(paired) jobs.push(drawOriginal(ref,before,previous?styled(byProfile):base,frame,heat));
+      if(paired) {
+        const settings=sample?.settings || (previous?styled(byProfile):base);
+        jobs.push(drawOriginal(ref,before,settings,frame,heat));
+      }
       try {
         await Promise.all(jobs);
         if(id!==sequence) return;
@@ -283,13 +309,18 @@ export function mountOriginalEditor(root,options={}) {
           const height=Math.max(before.height,sizes.height);
           ref.style.setProperty('--oc-scale',before.height/height);
           current.style.setProperty('--oc-scale',sizes.height/height);
-          const title=previous?plateDate(history.value):'Оригинал';
+          const title=sample?'Образец':previous?plateDate(history.value):'Оригинал';
           one('[data-before]').textContent=title;
-          one('[data-baseline]').textContent=plateSummary(before,previous?.values);
+          one('[data-baseline]').textContent=plateSummary(before,sample?.readings || previous?.values);
           one('[data-after]').textContent=follow?'Сейчас':'Вариант';
           one('[data-current]').textContent=plateSummary(sizes,follow?readings:null);
           ref.setAttribute('aria-label',previous?'Фигура на '+title:title);
         } else current.style.removeProperty('--oc-scale');
+        one('.oc-reference').hidden=!sample;
+        const pinButton=one('[data-pin]');
+        pinButton.textContent=sample?'Заменить':'Закрепить';
+        pinButton.title=sample?'Заменить образец фигурой справа':'Закрепить эту фигуру слева для сравнения';
+        pinButton.setAttribute('aria-label',pinButton.title);
         one('.oc-shared-heat').hidden=!(paired && previous && heat);
         one('.oc-angle').textContent=plateViews[frame]+' · '+frame*45+'°';
         for(const b of root.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed',String(Number(b.dataset.view)===frame));
@@ -369,7 +400,12 @@ export function mountOriginalEditor(root,options={}) {
     if(d.part) return region(d.part);
     if(d.rotate) return turn(Number(d.rotate));
     if('view' in d) frame=Number(d.view);
-    else if('keepSize' in d) keepSize=!keepSize;
+    else if('pin' in d) pin();
+    else if('restore' in d) {
+      if(!reference) return;
+      ({follow,user,lastAuto,look,keepSize}=reference);
+      refreshColors();
+    } else if('keepSize' in d) keepSize=!keepSize;
     else if(d.bodyshape) {
       user=originalPreset(d.bodyshape,keepSize?measurements():null);
       follow=false;lastAuto=null;

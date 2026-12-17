@@ -105,6 +105,29 @@ async function checkOriginal(p,button,saved) {
   assert.equal(await size('waist'),'137.6');
   await change('[data-free-mode]');
   assert.equal(await size('waist'),'82');
+  // Compare two templates at a common height and weight. Pinning is
+  // temporary and retains the original colours independently of edits.
+  await change('[data-keep-size]');
+  await change('[data-bodyshape=central]');
+  const waist=await size('waist');
+  assert.equal(await size('height'),'180');
+  assert.equal(await size('weight'),'83');
+  assert.ok(Number(waist)>90);
+  await change('[data-pair]');
+  await change('[data-pin]');
+  const reference=p.locator('[data-base]');
+  const former=await sample(reference,198,197);
+  await change('[data-bodyshape=fit]');
+  await tone('deep');
+  assert.equal(await size('waist'),'82');
+  assert.deepEqual(await sample(reference,198,197),former);
+  assert.notDeepEqual(await sample(p.locator('[data-figure-out]'),198,197),former);
+  await change('[data-restore]');
+  assert.equal(await size('waist'),waist);
+  assert.deepEqual(await sample(p.locator('[data-figure-out]'),198,197),former);
+  await change('[data-pair]');
+  await change('[data-reset]');
+  assert.equal(await p.locator('[data-keep-size]').getAttribute('aria-checked'),'false');
   await change('[data-use-me]');
   await change('[data-pair]');
   await draw(()=>p.locator('[data-history]').selectOption('2025-03-03'));
@@ -125,6 +148,8 @@ async function checkOriginal(p,button,saved) {
   await p.locator('#original-male-editor').waitFor({state:'detached'});
   const data=await saved();
   assert.equal(data.settings.originalMale.source,'profile');
+  assert.ok(!('reference' in data.settings.originalMale));
+  assert.equal(data.settings.originalMale.keepSize,undefined);
   assert.deepEqual(data.settings.originalMale.look,{skin:'tan',hair:'chestnut',shorts:'navy'});
   const avatar=p.locator('canvas.oc-avatar[data-original-view="0"]');
   await avatar.waitFor();
