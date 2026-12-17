@@ -156,7 +156,7 @@ function studioPhoto({c,record,hasMetadata,hasPhotos}) {
         <button class="btn btn--soft btn--block" data-side-file>${icon('camera',18)} ${calibrated?'Заменить фото в профиль':'Добавить фото в профиль'}</button>
         ${calibrated?`<p>Профиль уточнён по второму снимку.</p>
           <button class="look-link" data-clear-side>Вернуть расчёт по одному фото</button>`:
-          '<p>По фото анфас глубина лица приблизительная. Уточните форму носа, губ и подбородка по снимку строго сбоку. Держите голову ровно.</p>'}
+          '<p>По фото анфас глубина лица приблизительная. Загрузите фото строго сбоку. Точки появятся автоматически, их можно поправить пальцем.</p>'}
       </div>
       ${studioRange('likeness','Сходство с фото',c.likeness)}`:''}
     <button class="btn btn--primary btn--block" data-file>${icon('camera',18)} ${ready?'Заменить фото':'Создать лицо по фото'}</button>
