@@ -23,6 +23,7 @@ const cssFiles = [
   'css/programs.css',
   'css/journal.css',
   'css/progress.css',
+  'css/character.css',
 ];
 const css = cssFiles.map((f) => `/* ${f} */\n` + read(f)).join('\n');
 
@@ -247,14 +248,29 @@ let bundle = '';
 for (const file of order) bundle += rewriteModule(meta.get(file));
 
 /* ---------- HTML ---------- */
+// The standalone editor must also work as a local file, without fetch or an
+// external model host. Embed only versioned render assets, never device data.
+const assets = fs.readdirSync('assets/character').filter(name=>/^[a-z0-9-]+\.(bin|webp)$/.test(name))
+  .sort().map(name=>'assets/character/'+name);
+const atlas=fs.readdirSync('assets/anatomy').sort();
+for(const name of atlas.filter(name=>/^\d{3}-body\.webp$/.test(name))) assets.push('assets/anatomy/'+name);
+const classicMasks=atlas.filter(name=>/^\d{3}-(arms_lo|arms_up|legs_lo|legs_up|shoulders|back|chest|glutes|core)\.png$/.test(name))
+  .map(name=>`--anatomy-${path.basename(name,'.png')}:url(data:image/png;base64,${fs.readFileSync('assets/anatomy/'+name).toString('base64')});`).join('\n');
+const licenses=['Apache-2.0','CC0-1.0'].map(name=>
+  `<script type="text/plain" id="license-${name}">${read('assets/licenses/'+name+'.txt')}</script>`
+).join('\n');
+const inlineCharacter = assets.map(filename=>{
+  const data = fs.readFileSync(filename).toString('base64');
+  return `<script type="application/octet-stream" id="character-asset-${path.basename(filename)}">${data}</script>`;
+}).join('\n');
 let html = read('index.html');
 html = html
   .replace(/<link rel="stylesheet"[^>]*>\s*/g, '')
   .replace(/<link rel="manifest"[^>]*>\s*/g, '')
   .replace(/<script type="module" src="js\/main\.js"><\/script>/, '')
   .replace(/<script src="js\/app-update\.js[^\"]*"><\/script>/, '')
-  .replace('</head>', () => `<style>\n${css}\n</style>\n</head>`)
-  .replace('</body>', () => `<script>\n${bundle}\n</script>\n</body>`);
+  .replace('</head>', () => `<style>\n${css}\n:root {\n${classicMasks}\n}\n</style>\n</head>`)
+  .replace('</body>', () => `${licenses}\n${inlineCharacter}\n<script>\n${bundle}\n</script>\n</body>`);
 
 const iconB64 = fs.readFileSync('icons/icon-180.png').toString('base64');
 const iconData = `data:image/png;base64,${iconB64}`;

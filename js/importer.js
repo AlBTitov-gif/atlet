@@ -2,6 +2,7 @@
    Импорт истории тренировок из текста / CSV / скриншотов
    ============================================================ */
 import { state, save } from './store.js';
+import { addReadingDays } from './measurements.js';
 import { uid, num, isoDate, parseDate, startOfDay } from './utils.js';
 import { baseExercises } from './exercises.js';
 import { e1rm } from './utils.js';
@@ -137,9 +138,17 @@ const DATE_TEXT_RE = /^(\d{1,2})\s+(янв|фев|мар|апр|ма[йя]|ию�
 const MONTHS = { янв: 1, фев: 2, мар: 3, апр: 4, май: 5, мая: 5, июн: 6, июл: 7, авг: 8, сен: 9, окт: 10, ноя: 11, дек: 12 };
 const SET_RE = /(?:^|[\s,;])(\d+(?:[.,]\d+)?)\s*(?:кг|kg|x|×|\*)\s*(\d+)(?:\s*(?:х|раз|повт\.?))?(?=[\s,;]|$)/gi;
 const REPS_ONLY_RE = /^(?:[^\d,;]+?)\s*((?:\d+\s*[,;]\s*)+\d+)$/;
-const MEASURE_RE = /(вес|талия|грудь|бёдра|бедра|бицепс|шея|бедро|голень|жир|hips|waist|chest|weight)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|см|cm|%)?/i;
+const MEASURE_RE = /(рост|вес|талия|живот|грудь|бёдра|бедра|бицепс|шея|бедро|голень|жир|ширина\s+плеч|предплечье|запястье|щиколотка|лодыжка|длина\s+руки|длина\s+ноги|hips|waist|belly|abdomen|wrist|ankle|chest|weight|height|shoulders|forearm|inseam|arm\s*length)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|см|cm|%)?/i;
 
 const MEASURE_KEYS = {
+  рост:'height', height:'height',
+  'ширина плеч':'shoulders', shoulders:'shoulders',
+  предплечье:'forearm', forearm:'forearm',
+  запястье:'wrist', wrist:'wrist',
+  щиколотка:'ankle', лодыжка:'ankle', ankle:'ankle',
+  живот:'belly', belly:'belly', abdomen:'belly',
+  'длина руки':'armLength', 'arm length':'armLength', armlength:'armLength',
+  'длина ноги':'inseam', inseam:'inseam',
   вес: 'weight', weight: 'weight',
   талия: 'waist', waist: 'waist',
   грудь: 'chest', chest: 'chest',
@@ -162,7 +171,7 @@ export function parseMeasurements(text) {
     const key = MEASURE_KEYS[normalizeName(m[1])];
     if (!key) continue;
     const v = num(m[2]);
-    if (v > 0) out[key] = v;
+    if (v > 0 && v < 1000) out[key] = v;
   }
   return out;
 }
@@ -184,6 +193,7 @@ export function parseHistoryText(text) {
 
   const workouts = [];
   const unknown = [];
+  const readings = new Map();
   let current = null;
   const problems = [];
 
@@ -247,7 +257,12 @@ export function parseHistoryText(text) {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (isMeasureLine(line)) continue; // строки замеров не упражнения
+    if (isMeasureLine(line)) {
+      const date=current?.date||isoDate();
+      const values=parseMeasurements(line);
+      if(Object.keys(values).length) readings.set(date,{...readings.get(date),...values});
+      continue;
+    }
 
     // строка только с датой (возможно «дата: 12.11.2026»)
     const onlyDate = line.match(/^(?:дата|date)[:\s]*/i) ? dateFromLine(line) : null;
@@ -327,14 +342,15 @@ export function parseHistoryText(text) {
     }
   }
 
-  const measurements = parseMeasurements(text);
+  const measurementDays = Array.from(readings,([date,values])=>({date,values}));
 
   return {
     unknown,
     workouts: workouts
       .map((w) => ({ ...w, items: w.items.filter((it) => it.sets.length) }))
       .filter((w) => w.items.length),
-    measurements,
+    measurements:Object.assign({},...readings.values()),
+    measurementDays,
     problems,
   };
 }
@@ -437,19 +453,21 @@ export function adoptUnknown(parsed) {
 
 /** Добавляет замеры (вес/обхваты), по одной записи на дату */
 export function importMeasurements(measures, dateIso = isoDate(new Date())) {
-  if (!measures || !Object.keys(measures).length) return 0;
-  const clean = {};
-  for (const [k, v] of Object.entries(measures)) {
-    const n = num(v);
-    if (n > 0 && n < 1000) clean[k] = n;
+  return importReadingDays([{date:dateIso,values:measures}]);
+}
+
+export function importReadingDays(days) {
+  const fields=new Set(Object.values(MEASURE_KEYS));
+  const entries=[];
+  for(const {date,values} of days) {
+    if(!ISO_RE.test(date) || !Number.isFinite(Date.parse(date)) ||
+       new Date(date).toISOString().slice(0,10)!==date) continue;
+    const clean = {};
+    for (const [k, v] of Object.entries(values||{})) {
+      const n = num(v);
+      if (fields.has(k) && n > 0 && n < 1000) clean[k] = n;
+    }
+    if(Object.keys(clean).length) entries.push({date,values:clean});
   }
-  if (!Object.keys(clean).length) return 0;
-  const list = state.measurements || [];
-  const existing = list.find((m) => m.date === dateIso);
-  if (existing) Object.assign(existing, clean, { updatedAt: Date.now() });
-  else list.push({ id: uid('m'), date: dateIso, ...clean, createdAt: Date.now() });
-  state.measurements = list.sort((a, b) => (a.date < b.date ? -1 : 1));
-  if (clean.weight) state.settings.weight = clean.weight;
-  save({ immediate: true });
-  return 1;
+  return entries.length && addReadingDays(entries) ? entries.length : 0;
 }
