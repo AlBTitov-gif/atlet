@@ -1,3 +1,4 @@
+import { faceMaterial } from './face-material.js';
 import { athleteVertex, athleteFragment } from './materials.js';
 import { vertexFloats, studioPalette } from './palette.js';
 import { drawSoftwareAthlete } from './studio-cpu.js';
@@ -21,8 +22,9 @@ export function meshBuffers(mesh, positions, local=null, visibility=null, photo=
     if(local) {
       for(let j=0;j<4;j++) attributes[base+8+j]=local[t+j];
       attributes[base+12]=mesh.parts[t]/255;
-      attributes[base+13]=zones[index*2];
-      attributes[base+15]=zones[index*2+1];
+      attributes[base+13]=zones[p];
+      attributes[base+25]=zones[p+1];
+      attributes[base+15]=zones[p+2];
     }
     attributes[base+14]=visibility?visibility[index]/255:1;
   }
@@ -67,7 +69,7 @@ function createStudioGL() {
       gl.bindBuffer(gl.ARRAY_BUFFER,slot.vertex);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,slot.element);
       let offset=0;
-      [3,3,2,4,4,3,3,3].forEach((size,i)=>{
+      [3,3,2,4,4,3,3,3,1].forEach((size,i)=>{
         gl.enableVertexAttribArray(i);
         gl.vertexAttribPointer(i,size,gl.FLOAT,false,vertexFloats*4,offset);
         offset+=size*4;
@@ -151,11 +153,11 @@ function createStudioGL() {
     const palette=studioPalette(scene,view);
     for(const key of ['female','tone','definition','hem','likeness']) gl.uniform1f(uniform(key),palette[key]);
     for(const key of ['kit','beard','sunglasses','eyeTint','shoes']) gl.uniform1i(uniform(key),palette[key]);
-    for(const key of ['leftIris','rightIris','skin','hair','iris','shirt','shortsColor','faceTone']) {
+    for(const key of ['leftIris','rightIris','skin','hair','iris','shirt','shortsColor']) {
       gl.uniform3fv(uniform(key),palette[key]);
     }
     gl.uniform1f(uniform('mapOpacity'),view.heat?1:0);
-    if(palette.heat) gl.uniform4fv(uniform('heat[0]'),palette.heat);
+    if(palette.heat) gl.uniform4fv(uniform('loads[0]'),palette.heat);
     texture(1,8,face?.image||null);
     texture(2,9,scene.detail);
     texture(3,10,scene.facialHair);
@@ -187,6 +189,10 @@ export function releaseComparison() {
 }
 
 export function drawAthlete(target, scene, view) {
+  if(scene.face && scene.amount>0) {
+    const image=faceMaterial(scene.face,scene.c.skin);
+    scene={...scene,face:{...scene.face,image}};
+  }
   if(studioGL!==null) {
     try {
       if(!studioGL || studioGL.lost()) studioGL=createStudioGL();

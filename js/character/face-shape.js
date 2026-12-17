@@ -67,7 +67,17 @@ function faceMask(x,y,z,outline) {
     const dx=b.x-a.x,dy=b.y-a.y;
     d=Math.min(d,((x-a.x)*dy-(y-a.y)*dx)/Math.max(.001,Math.sqrt(dx*dx+dy*dy)));
   }
-  return soft(-.24,1.41,d)*soft(-5,-1.7,z);
+  // Spread the join over the temples, forehead and jaw. Retain the actual
+  // eyebrows, eyes, nose and lips instead of fading their outer corners.
+  const ax=Math.abs(x);
+  const eyes=soft(1.22,.81,Math.hypot((ax-3.1)/2.3,(y-.65)/2.18));
+  const mouth=soft(1.28,.8,Math.hypot(x/3.2,(y+6.9)/2.25));
+  const nose=soft(1.25,.84,Math.hypot(x/2.1,(y+3.45)/3.43));
+  const chin=soft(1.25,.78,Math.hypot(x/3.09,(y+8.8)/2.39));
+  const feature=Math.max(eyes,mouth,nose,chin*.72);
+  const skin=soft(.08,3.63,d)*soft(-5.4,-1.15,z);
+  const detail=soft(.06,1.27,d)*soft(-5,-1.9,z);
+  return skin*.89*(1-feature)+detail*feature;
 }
 
 export async function prepareHead(c,face,transform,memo) {

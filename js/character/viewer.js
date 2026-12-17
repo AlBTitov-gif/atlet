@@ -65,7 +65,10 @@ export function createFigureView(canvas,options={}) {
     if(!canvas.isConnected || stopped || !scene) return;
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w || !h) return;
-    const ratio=Math.min(2.5,Math.max(1.6,window.devicePixelRatio || 1),1450/Math.max(w,h));
+    const dpr=window.devicePixelRatio || 1;
+    const ratio=options.heat
+      ? Math.min(3,Math.max(2,dpr),1800/Math.max(w,h))
+      : Math.min(2.5,Math.max(1.6,dpr),1450/Math.max(w,h));
     const width=Math.round(w*ratio),height=Math.round(h*ratio);
     if(canvas.width!==width || canvas.height!==height) {
       canvas.width=width;

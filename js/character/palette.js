@@ -1,8 +1,8 @@
-import { MUSCLES } from '../muscles.js';
+import { loadBands } from './load-zones.js';
 import { muscleDefinition } from '../character.js';
 import { hairAsset } from './hair.js';
 
-export const vertexFloats=25;
+export const vertexFloats=26;
 const hairLight = { crop:.22,wave:.108,bob:.134,bun:.246,long:.14,curls:.034,part:.25,
   pixie:.60,braid:.092,buzz:.154 };
 function rgbFloat(hex) {
@@ -23,9 +23,10 @@ export function studioPalette(scene,view) {
     for(let i=1;i<=4;i++) r+=Math.hypot(points[(id+i)*3]-x,points[(id+i)*3+1]-y);
     return [x,y,Math.max(.001,r*.25)];
   }
+  const definition=muscleDefinition(c,sizes)/100;
   return {
     female:Number(c.model==='f'),tone:hairLight[hairAsset(c.hair)]||.2,
-    definition:muscleDefinition(c,sizes)/100,
+    definition:view.heat ? .45+.55*definition : definition,
     hem:{shorts:.435,bike:.345,tights:.068}[c.bottoms],
     kit:{sport:0,tank:1,tee:2,stripe:3}[c.kit],
     beard:{none:0,stubble:1,full:2,moustache:3,circle:4}[c.beard],
@@ -34,7 +35,7 @@ export function studioPalette(scene,view) {
     leftIris:iris(468),rightIris:iris(473),
     skin:rgbFloat(c.skin),hair:rgbFloat(c.hairColor),iris:rgbFloat(c.eyes),
     shirt:rgbFloat(c.shirt),shortsColor:rgbFloat(c.shorts),
-    faceTone:rgbFloat(face?.tone||c.skin),likeness:face?scene.amount:0,
-    heat:view.heat?MUSCLES.flatMap(id=>trainingTint(view.heat[id])):null,
+    likeness:face?scene.amount:0,
+    heat:view.heat?loadBands.flatMap(id=>trainingTint(view.heat[id])):null,
   };
 }

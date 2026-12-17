@@ -11316,7 +11316,17 @@ function faceMask(x,y,z,outline) {
     const dx=b.x-a.x,dy=b.y-a.y;
     d=Math.min(d,((x-a.x)*dy-(y-a.y)*dx)/Math.max(.001,Math.sqrt(dx*dx+dy*dy)));
   }
-  return soft(-.24,1.41,d)*soft(-5,-1.7,z);
+  // Spread the join over the temples, forehead and jaw. Retain the actual
+  // eyebrows, eyes, nose and lips instead of fading their outer corners.
+  const ax=Math.abs(x);
+  const eyes=soft(1.22,.81,Math.hypot((ax-3.1)/2.3,(y-.65)/2.18));
+  const mouth=soft(1.28,.8,Math.hypot(x/3.2,(y+6.9)/2.25));
+  const nose=soft(1.25,.84,Math.hypot(x/2.1,(y+3.45)/3.43));
+  const chin=soft(1.25,.78,Math.hypot(x/3.09,(y+8.8)/2.39));
+  const feature=Math.max(eyes,mouth,nose,chin*.72);
+  const skin=soft(.08,3.63,d)*soft(-5.4,-1.15,z);
+  const detail=soft(.06,1.27,d)*soft(-5,-1.9,z);
+  return skin*.89*(1-feature)+detail*feature;
 }
 
 async function prepareHead(c,face,transform,memo) {
@@ -11730,6 +11740,131 @@ function portraitTile(image,side) {
   return canvas;
 }
 
+/* ===== js\character\face-material.js ===== */
+// Turn a fitted crop into a diffuse material. Lighting in the camera image
+// should not stay fixed on one cheek when the head turns in the studio.
+const faceMaterials=new WeakMap();
+function channels(hex) {
+  return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+}
+function smoothBand(a,b,v) {
+  const x=Math.max(0,Math.min(1,(v-a)/(b-a)));
+  return x*x*(3-2*x);
+}
+
+// Estimate the slow variation of illumination and colour cast on a coarse
+// grid. Dark eyebrows, beard and bright highlights should not brighten or
+// discolour the surrounding skin. The measured tone serves as a weak prior.
+function faceLighting(pixels,side,span,tone) {
+  const count=side*side;
+  const weight=new Float32Array(count);
+  const mean=.29*tone[0]+.57*tone[1]+.14*tone[2];
+  const sigma=Math.max(1.5,span*side*.108);
+  const radius=Math.ceil(sigma*2.7);
+  const kernel=Array.from({length:radius+1},(_,x)=>Math.exp(-.5*(x/sigma)**2));
+  for(let i=0;i<count;i++) {
+    const p=i*4,r=pixels[p],g=pixels[p+1],b=pixels[p+2];
+    const value=(.29*r+.57*g+.14*b)/Math.max(1,mean);
+    const cast=(Math.abs(r-tone[0]*value)+Math.abs(b-tone[2]*value))/Math.max(45,g);
+    weight[i]=smoothBand(.35,.76,value)*smoothBand(1.72,1.25,value)*smoothBand(.69,.15,cast);
+  }
+  // Separable convolution of weighted RGB and confidence, normalized once.
+  const horizontal=new Float32Array(count*4);
+  const light=new Float32Array(count*3);
+  const prior=sigma*sigma*.14;
+  for(let y=0;y<side;y++) for(let x=0;x<side;x++) {
+    const o=(y*side+x)*4;
+    for(let i=Math.max(0,x-radius);i<=Math.min(side-1,x+radius);i++) {
+      const j=y*side+i,k=weight[j]*kernel[Math.abs(x-i)];
+      for(let c=0;c<3;c++) horizontal[o+c]+=k*pixels[j*4+c];
+      horizontal[o+3]+=k;
+    }
+  }
+  for(let y=0;y<side;y++) for(let x=0;x<side;x++) {
+    const o=(y*side+x)*3;
+    let total=prior;
+    for(let j=Math.max(0,y-radius);j<=Math.min(side-1,y+radius);j++) {
+      const i=(j*side+x)*4,k=kernel[Math.abs(y-j)];
+      for(let c=0;c<3;c++) light[o+c]+=k*horizontal[i+c];
+      total+=k*horizontal[i+3];
+    }
+    for(let c=0;c<3;c++) light[o+c]=(light[o+c]+tone[c]*prior)/total;
+  }
+  return light;
+}
+
+function eyeZone(points,id,outer,inner) {
+  const dx=points[outer*3]-points[inner*3],dy=points[outer*3+1]-points[inner*3+1];
+  const width=Math.max(.02,Math.hypot(dx,dy));
+  return {x:points[id*3],y:points[id*3+1],rx:width*.62,ry:width*.31};
+}
+
+function balanceFace(pixels,width,height,points,tone,target,light,side) {
+  const left=eyeZone(points,468,33,133),right=eyeZone(points,473,263,362);
+  const mid=(left.x+right.x)*.5;
+  const mouthX=(points[61*3]+points[291*3])*.5,mouthY=points[13*3+1];
+  const mouthWidth=Math.max(.02,points[291*3]-points[61*3]);
+  const delta=new Float32Array(3);
+  for(let y=0;y<height;y++) {
+    const v=(y+.5)/height;
+    const gy=Math.max(0,Math.min(side-1.001,v*side-.5)),iy=Math.floor(gy),ty=gy-iy;
+    for(let x=0;x<width;x++) {
+      const u=(x+.5)/width;
+      const e=u<mid?left:right;
+      const eye=smoothBand(1,.43,((u-e.x)/e.rx)**2+((v-e.y)/e.ry)**2);
+      const lips=smoothBand(.42,.13,((u-mouthX)**2+5*(v-mouthY)**2)/(mouthWidth**2));
+      const gx=Math.max(0,Math.min(side-1.001,u*side-.5)),ix=Math.floor(gx),tx=gx-ix;
+      const o=(iy*side+ix)*3,p=(y*width+x)*4;
+      for(let c=0;c<3;c++) {
+        const a=o+c,b=a+side*3;
+        const local=(light[a]*(1-tx)+light[a+3]*tx)*(1-ty)+(light[b]*(1-tx)+light[b+3]*tx)*ty;
+        const ref=Math.max(12,.87*local+.13*tone[c]);
+        delta[c]=pixels[p+c]/ref-1;
+      }
+      // Preserve pore and hair detail while damping yellow/blue camera casts.
+      // Keep more of the original chroma around the lips.
+      const level=.29*delta[0]+.57*delta[1]+.14*delta[2];
+      const chroma=.61+.37*lips;
+      for(let c=0;c<3;c++) {
+        const original=pixels[p+c];
+        const diff=level+(delta[c]-level)*chroma;
+        const contrast=diff<0?target[c]*.98:Math.min(target[c],(276-target[c])*1.34);
+        const corrected=target[c]*.99+diff*contrast;
+        pixels[p+c]=corrected+(original-corrected)*eye;
+      }
+    }
+  }
+}
+
+function faceMaterial(face,skin) {
+  const {image,points}=face;
+  // A comparison can show the same portrait with two different skin tones.
+  // Cache only those two, so rotation does not rebalance every single frame.
+  const key=face.tone+skin;
+  const materials=faceMaterials.get(image) || new Map();
+  if(materials.has(key)) return materials.get(key);
+  const tone=channels(face.tone);
+  const canvas=document.createElement('canvas'),side=56;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  canvas.width=canvas.height=side;
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(image,0,0,side,side);
+  const sample=ctx.getImageData(0,0,side,side);
+  const light=faceLighting(sample.data,side,points[454*3]-points[234*3],tone);
+  const ratio=Math.min(1,768/Math.max(image.width,image.height));
+  const width=Math.max(1,Math.round(image.width*ratio)),height=Math.max(1,Math.round(image.height*ratio));
+  canvas.width=width;
+  canvas.height=height;
+  ctx.drawImage(image,0,0,width,height);
+  const frame=ctx.getImageData(0,0,width,height);
+  balanceFace(frame.data,width,height,points,tone,channels(skin),light,side);
+  ctx.putImageData(frame,0,0);
+  if(materials.size>=2) materials.delete(materials.keys().next().value);
+  materials.set(key,canvas);
+  faceMaterials.set(image,materials);
+  return canvas;
+}
+
 /* ===== js\character\materials.js ===== */
 // Orthographic studio camera. Preserve anatomical coordinates for the surface
 // classification, while lighting the deformed geometry in view space.
@@ -11743,11 +11878,11 @@ layout(location=4) in vec4 part;
 layout(location=5) in vec3 face;
 layout(location=6) in vec3 detail;
 layout(location=7) in vec3 natural;
+layout(location=8) in float posterior;
+out float rearBand;
 uniform vec4 camera;
 uniform vec2 rotation;
 uniform float pivot;
-uniform vec4 heat[11];
-out vec4 loadColor;
 out vec3 n;
 out vec3 detailUV;
 out vec3 naturalUV;
@@ -11766,8 +11901,7 @@ void main() {
   naturalUV = natural;
   p = local;
   zone = part;
-  loadColor = heat[int(part.y)];
-  loadColor.a *= part.w;
+  rearBand = posterior;
   photo = face;
   tex = vec2(uv.x,1.-uv.y);
 }`;
@@ -11778,8 +11912,9 @@ in vec3 n;
 in vec3 detailUV;
 in vec3 naturalUV;
 in vec4 p;     // original x, relative height, original z, arm-axis distance
-in vec4 zone;  // arm influence, training region, ambient visibility, region weight
-in vec4 loadColor;
+in vec4 zone;  // arm influence, anatomical band, ambient visibility, depth from bone
+in float rearBand;
+uniform vec4 loads[14];
 in vec3 photo; // portrait u,v, seam weight
 in vec2 tex;
 out vec4 color;
@@ -11807,7 +11942,6 @@ uniform vec3 hair;
 uniform vec3 iris;
 uniform vec3 shirt;
 uniform vec3 shortsColor;
-uniform vec3 faceTone;
 
 float sat(float v){return clamp(v,0.,1.);}
 float hash(vec2 v) {
@@ -11861,7 +11995,7 @@ vec3 relief(vec3 albedo,float dressed,out float coverage) {
   float weight=smoothstep(.03,.53,abs(facing))*smoothstep(.016,.052,y)*(1.-smoothstep(.798,.845,y));
   if(weight<.002) return albedo;
   vec2 uv=vec2(facing>0.?detailUV.x:1.-detailUV.x,detailUV.y);
-  vec3 ref=texture(bodyDetail,uv).rgb;
+  vec3 ref=texture(bodyDetail,uv,-.47*mapOpacity).rgb;
   vec3 blurred=textureLod(bodyDetail,uv,3.55).rgb;
   float l=dot(ref,vec3(.29,.57,.14));
   float localLight=dot(blurred,vec3(.29,.57,.14));
@@ -11969,19 +12103,49 @@ vec3 applyBeard(vec3 base) {
 
 vec3 photoColor() {
   vec3 rgb=texture(portrait,photo.xy).rgb;
+  if(eyeTint==0) return rgb;
   float a=distance(photo.xy,leftIris.xy)/max(.001,leftIris.z);
   float b=distance(photo.xy,rightIris.xy)/max(.001,rightIris.z);
   float d=min(a,b);
-  vec3 tint=clamp(skin/max(faceTone,vec3(.095)),.31,2.38);
-  if(d<1.6) {
-    float l=dot(rgb,vec3(.31,.53,.16));
-    if(eyeTint==1) {
-      float mask=smoothstep(.22,.41,d)*(1.-smoothstep(.79,.99,d))*(1.-smoothstep(.64,.82,l));
-      rgb=mix(rgb,iris*(.34+1.85*l),mask*.89);
-    }
-    tint=mix(vec3(1.),tint,smoothstep(.98,1.6,d));
-  }
-  return rgb*tint;
+  float l=dot(rgb,vec3(.31,.53,.16));
+  float mask=smoothstep(.22,.41,d)*(1.-smoothstep(.79,.99,d))*(1.-smoothstep(.64,.82,l));
+  rgb=mix(rgb,iris*(.34+1.85*l),mask*.89);
+  return rgb;
+}
+
+vec4 loadBand(float coord, int offset) {
+  float band=clamp(coord,0.,6.);
+  int i=min(5,int(band));
+  float aa=clamp(.65*fwidth(band),.04,.13);
+  float split=smoothstep(.5-aa,.5+aa,band-float(i));
+  return mix(loads[i+offset],loads[i+offset+1],split);
+}
+
+// Preserve the luminance of the lit surface as in the original colour
+// blend mode. Boundaries follow the body, even on a rotated, posed limb.
+vec3 trainingColor(vec3 lit, float relative, float dressed, vec3 light) {
+  vec4 ink=mix(loadBand(rearBand,7),loadBand(zone.y,0),smoothstep(-.46,.46,zone.w));
+  float x=abs(p.x);
+  float neck=mix(.857,.814+.0035*x,smoothstep(-3.,4.,zone.w));
+  float mask=smoothstep(.061,.069,p.y)*(1.-smoothstep(neck-.004,neck+.004,p.y))
+             *(1.-smoothstep(1.97,2.025,p.w));
+  // Keep the front of the shorts. On the back, show the gluteal group.
+  float belt=kit==0 ? .562+.015*female+.005*smoothstep(0.,16.,x) : .546;
+  float shorts=smoothstep(.433,.436,p.y)*(1.-smoothstep(belt-.001,belt+.001,p.y));
+  float keep=max(smoothstep(-2.,-.8,zone.w),smoothstep(belt-.027,belt-.023,p.y));
+  mask*=1.-shorts*keep*(1.-smoothstep(.15,.55,zone.x));
+  float brightness=dot(light,vec3(.3,.59,.11));
+  // Retain a little extra local contrast at phone scale.
+  relative=1.+1.28*(relative-1.);
+  float shade=clamp(.684*relative*brightness,.13,.93);
+  shade=mix(shade,.61*brightness,dressed);
+  float target=.84*shade+.16*dot(ink.rgb,vec3(.3,.59,.11));
+  vec3 chroma=ink.rgb-dot(ink.rgb,vec3(.3,.59,.11));
+  float low=min(min(chroma.r,chroma.g),chroma.b);
+  float high=max(max(chroma.r,chroma.g),chroma.b);
+  float limit=min(target/max(.001,-low),(1.-target)/max(.001,high));
+  vec3 dyed=vec3(target)+chroma*min(1.05,limit);
+  return mix(lit,dyed,mask*ink.a*1.1);
 }
 
 void main(){
@@ -12007,10 +12171,6 @@ void main(){
     if(p.y>.845) base=applyBeard(base);
     gloss=mix(.054,.026,dressed);
     if(dressed>.1) base*=1.+.085*(hash(floor(tex*2450.))-.5);
-    if(mapOpacity>0.) {
-      float weight=loadColor.a*smoothstep(.02,.48,zone.w)*mapOpacity;
-      base=mix(base,loadColor.rgb,weight);
-    }
   } else if(piece==1) {
     if(sampleColor.a<.5) discard;
     float l=dot(sampleColor.rgb,vec3(.299,.587,.114));
@@ -12027,14 +12187,14 @@ void main(){
     float density=piece==2?1.38:1.04;
     alpha=sat(sampleColor.a*density);
     if(piece==4) alpha*=photo.z;
-    if(alpha<.075) discard;
     float l=dot(sampleColor.rgb,vec3(.299,.587,.114));
     float bright=dot(hair,vec3(.33,.51,.16));
     float fibers=clamp(.25+.68*l/max(.024,tone),.22,1.9);
     base=hair*mix(fibers,.72*sqrt(fibers),smoothstep(.38,.84,bright));
     if(piece==4) base=mix(base,hair*(.76+.64*hash(floor(tex*1236.))),photo.x);
-    if(piece==2) {base=hair*.74;alpha*=1.-likeness*.85;}
-    if(piece==3) {base=hair*.32;alpha*=1.-likeness*.66;}
+    if(piece==2) {base=hair*.74;alpha*=1.-likeness;}
+    if(piece==3) {base=hair*.32;alpha*=1.-likeness;}
+    if(alpha<.075) discard;
     visibility=.96;
     gloss=.067;
   } else if(piece==7) {
@@ -12058,7 +12218,7 @@ void main(){
   light+=max(0.,N.y)*.055+max(0.,-N.y)*vec3(.092,.069,.061);
   light*=.40+.60*visibility;
   light=mix(light,vec3(.924)+.55*(light-vec3(.91)),bodyCoverage);
-  light=mix(light,vec3(.97)+.23*(light-vec3(.92)),overlay*.92);
+  light=mix(light,vec3(.94),overlay*(piece==1 ? .65 : .34));
   if(piece==0 && dressed<.02) {
     float dark=1.-smoothstep(.26,.64,dot(skin,vec3(.3,.55,.15)));
     light+=dark*.092*diffuse;
@@ -12069,8 +12229,73 @@ void main(){
   rendered+=vec3(.095,.12,.17)*edge*max(0.,.67+N.y);
   if(piece==4) rendered+=.04*pow(sat(N.y*.95+N.z*.42),12.);
   if(piece==6) rendered+=vec3(.12,.17,.22)*smoothstep(.12,.42,N.x+.42*N.y);
+  if(piece==0 && mapOpacity>0. && p.y<.89) {
+    float relative=dot(base,vec3(.29,.57,.14))/max(.12,dot(skin,vec3(.29,.57,.14)));
+    rendered=trainingColor(rendered,relative,dressed,light);
+  }
   color=vec4(clamp(rendered,0.,1.),alpha);
 }`;
+
+/* ===== js\character\load-zones.js ===== */
+// Paired bands along the surface, from ankle to wrist. A cross-section
+// selects the front or the back of each band. No averaging of percentages
+// between adjacent muscles (that would invent a yellow group at 0/100).
+const loadBands=[
+  'calves','quads','core','chest','shoulders','biceps','forearms',
+  'calves','hamstrings','glutes','back','shoulders','triceps','forearms',
+];
+
+function span(v) { return Math.min(1,Math.max(0,.5+v)); }
+function between(a,b,t) { return a+(b-a)*t; }
+
+// Store continuous coordinates, not vertex colours. Boundaries lie halfway
+// between consecutive integers. The renderer resolves them per pixel after
+// interpolation, so even large triangles get a narrow, antialiased edge.
+function muscleZones(surface,local,{joints,base}) {
+  const {shoulder,elbow,knee,size}=joints;
+  const result=new Float32Array(local.length/4*3);
+  for(let i=0;i<local.length;i+=4) {
+    const x=Math.abs(local[i]),y=local[i+1],z=local[i+2],along=local[i+3];
+    if(y>.9) continue;
+    const arm=surface.parts[i]/255;
+    const lateral=x/shoulder[0];
+    const hip=span((y-.46)/.13);
+    const middle=between(size.thigh[3],size.hips[3],hip);
+    const trunk=between(size.waist[3],size.chest[3],span((y-.686)/.13));
+    let depth=z-between(middle,trunk,span((y-.554)/.13));
+    const thigh=(x-size.thigh[1])/(size.thigh[0]*.165);
+    // Independent anterior and posterior borders meet on the flank.
+    // The pec line and the gluteal fold are at different heights.
+    const fold=Math.min(.49,.43+.024*thigh*thigh+.009*thigh);
+    const pec=(base===166 ? .695 : .707)+.075*(Math.min(.86,lateral)-.416)**2;
+    const lower=span((y-knee[1]/base-.008*thigh*thigh)/.09);
+    let front=lower+span((y-.5-.026*lateral)/.075)+span((y-pec)/.075);
+    let back=lower+span((y-fold)/.075)+span((y-.552-.011*lateral)/.075);
+    if(arm>0 || y>.705) {
+      // Continue around the cap without a hard change of coordinate
+      // system at the armpit. The inner edge curves into the chest.
+      const border=.83-2.37*(y-.759)+6*(y-.777)**2;
+      const cap=span((lateral-border)/.23)*span((y-.718)/.047);
+      const limb=span((arm-.41)/.37);
+      const shoulderEdge=.745-.013*span((lateral-1.11)/.34);
+      const upper=span((shoulderEdge-y)/.066);
+      const armBand=4+upper+span((along-.971)/.28);
+      const armWeight=limb*span((.758-y)/.04);
+      // The lateral cap is always a shoulder. The chest field must never
+      // wrap around a wide arm when the source pose changes with weight.
+      front=between(front+cap,armBand,armWeight);
+      back=between(back+cap,armBand,armWeight);
+      front=Math.max(front,4*limb);
+      back=Math.max(back,4*limb);
+      depth=between(depth,z-between(shoulder[2],elbow[2],along)-.36,limb);
+    }
+    const j=i/4*3;
+    result[j]=front;
+    result[j+1]=back;
+    result[j+2]=depth;
+  }
+  return result;
+}
 
 /* ===== js\character\hair.js ===== */
 
@@ -12178,7 +12403,7 @@ function fitStrands(c,transform,positions,channels) {
 
 
 
-const vertexFloats=25;
+const vertexFloats=26;
 const hairLight = { crop:.22,wave:.108,bob:.134,bun:.246,long:.14,curls:.034,part:.25,
   pixie:.60,braid:.092,buzz:.154 };
 function rgbFloat(hex) {
@@ -12199,9 +12424,10 @@ function studioPalette(scene,view) {
     for(let i=1;i<=4;i++) r+=Math.hypot(points[(id+i)*3]-x,points[(id+i)*3+1]-y);
     return [x,y,Math.max(.001,r*.25)];
   }
+  const definition=muscleDefinition(c,sizes)/100;
   return {
     female:Number(c.model==='f'),tone:hairLight[hairAsset(c.hair)]||.2,
-    definition:muscleDefinition(c,sizes)/100,
+    definition:view.heat ? .45+.55*definition : definition,
     hem:{shorts:.435,bike:.345,tights:.068}[c.bottoms],
     kit:{sport:0,tank:1,tee:2,stripe:3}[c.kit],
     beard:{none:0,stubble:1,full:2,moustache:3,circle:4}[c.beard],
@@ -12210,8 +12436,8 @@ function studioPalette(scene,view) {
     leftIris:iris(468),rightIris:iris(473),
     skin:rgbFloat(c.skin),hair:rgbFloat(c.hairColor),iris:rgbFloat(c.eyes),
     shirt:rgbFloat(c.shirt),shortsColor:rgbFloat(c.shorts),
-    faceTone:rgbFloat(face?.tone||c.skin),likeness:face?scene.amount:0,
-    heat:view.heat?MUSCLES.flatMap(id=>trainingTint(view.heat[id])):null,
+    likeness:face?scene.amount:0,
+    heat:view.heat?loadBands.flatMap(id=>trainingTint(view.heat[id])):null,
   };
 }
 
@@ -12248,6 +12474,21 @@ function irisWeight(p,u,v) {
   return unitColor((d-.22)*6)*unitColor((1-d)*6);
 }
 
+function loadChannel(heat,start,split,channel) {
+  return heat[start+channel]*(1-split)+heat[start+4+channel]*split;
+}
+
+function inkAt(heat,frontBand,backBand,depth,out) {
+  const fi=Math.max(0,Math.min(5,Math.floor(frontBand)));
+  const bi=Math.max(0,Math.min(5,Math.floor(backBand)));
+  const ft=unitColor((frontBand-fi-.435)/.13);
+  const bt=unitColor((backBand-bi-.435)/.13);
+  const side=unitColor(.5+depth/.92);
+  for(let i=0;i<4;i++) {
+    out[i]=loadChannel(heat,fi*4,ft,i)*side+loadChannel(heat,bi*4+28,bt,i)*(1-side);
+  }
+}
+
 function rasterPiece(part,scene,view,frame,depth,style) {
   const {indices,attributes}=part.mesh, piece=part.piece;
   const bitmap=materialPixels(part.image), portrait=materialPixels(scene.face?.image);
@@ -12258,11 +12499,11 @@ function rasterPiece(part,scene,view,frame,depth,style) {
   const {width,height,data}=frame;
   const cos=Math.cos(view.angle*Math.PI/180),sin=-Math.sin(view.angle*Math.PI/180);
   const scale=height/view.span;
-  const {skin,hair,iris,shirt,shortsColor,faceTone,likeness,female,heat}=style;
+  const {skin,hair,iris,shirt,shortsColor,likeness,female,heat}=style;
   const neutral=female?[.817,.637,.532]:[.864,.659,.548];
-  const tint=skin.map((v,k)=>Math.min(2.38,Math.max(.31,v/Math.max(.095,faceTone[k]))));
   const bright=unitColor((hair[0]*.33+hair[1]*.51+hair[2]*.16-.38)/.46);
   const points=new Float32Array(attributes);
+  const ink=new Float32Array(4);
   // Positions, vertex lighting, UVs, local coordinates and article cut.
   for(let i=0;i<points.length;i+=vertexFloats) {
     const x=attributes[i],z=attributes[i+2]-view.pivot;
@@ -12279,13 +12520,6 @@ function rasterPiece(part,scene,view,frame,depth,style) {
     const visibility=Math.max(.13,attributes[i+14]);
     points[i+3]=(.34+.61*light+.17*fill+.063*Math.abs(ny))*(.4+.6*visibility);
     points[i+4]=.185*rim**3+.08*edge*Math.max(0,.67+ny)+.05*unitColor(-.31*nx+.43*ny+.849*nz)**34;
-    if(heat && piece===0) {
-      const k=attributes[i+13]*4,weight=attributes[i+15]*heat[k+3];
-      points[i+13]=heat[k]*weight;
-      points[i+14]=heat[k+1]*weight;
-      points[i+15]=heat[k+2]*weight;
-      points[i+16]=weight;
-    }
   }
   for(let t=0;t<indices.length;t+=3) {
     const a=indices[t]*vertexFloats,b=indices[t+1]*vertexFloats,c=indices[t+2]*vertexFloats;
@@ -12311,7 +12545,7 @@ function rasterPiece(part,scene,view,frame,depth,style) {
         const ty=1-(w*points[a+7]+u*points[b+7]+v*points[c+7]);
         const pos=bitmap?pixelOffset(bitmap,tx,ty):0;
         const out=index*4;
-        let r,g,blue,alpha=1;
+        let r,g,blue,alpha=1,dressed=false;
         if(piece===0 || piece===1) {
           const X=w*points[a+8]+u*points[b+8]+v*points[c+8],x=Math.abs(X);
           const y=w*points[a+9]+u*points[b+9]+v*points[c+9];
@@ -12325,10 +12559,12 @@ function rasterPiece(part,scene,view,frame,depth,style) {
             const cut=style.kit===0?.684:.546;
             const sleeve=style.kit===2?(length<.46 || arm<.42):(arm<.33 && x<12.5+83*(.834-y));
             if((style.kit || female) && y>cut && y<collar && (sleeve || (female && y<.79 && arm<.18))) {
+              dressed=true;
               const color=style.kit===3 && Math.abs(y-X*.0019-.737)<.027?shortsColor:shirt;
               const edge=y>collar-.008 || y<cut+.015?.67:1;
               r=color[0]*edge;g=color[1]*edge;blue=color[2]*edge;
             } else if(arm<.51 && y>style.hem && y<end) {
+              dressed=true;
               const color=x>12 && Math.abs(z-2.1)<1?shirt:shortsColor;
               const edge=y>end-.024?.58:1;
               r=color[0]*edge;g=color[1]*edge;blue=color[2]*edge;
@@ -12386,10 +12622,10 @@ function rasterPiece(part,scene,view,frame,depth,style) {
             const l=face[k+1]/255;
             const mask=style.eyeTint?Math.max(irisWeight(style.leftIris,s,q),irisWeight(style.rightIris,s,q))*unitColor((.8-l)*5):0;
             const mix=(1-mask)*weight/255;
-            r=(1-weight)*r+mix*face[k]*tint[0]+iris[0]*mask*weight*(.34+1.85*l);
-            g=(1-weight)*g+mix*face[k+1]*tint[1]+iris[1]*mask*weight*(.34+1.85*l);
-            blue=(1-weight)*blue+mix*face[k+2]*tint[2]+iris[2]*mask*weight*(.34+1.85*l);
-            light+=(.97-light)*weight*.82;
+            r=(1-weight)*r+mix*face[k]+iris[0]*mask*weight*(.34+1.85*l);
+            g=(1-weight)*g+mix*face[k+1]+iris[1]*mask*weight*(.34+1.85*l);
+            blue=(1-weight)*blue+mix*face[k+2]+iris[2]*mask*weight*(.34+1.85*l);
+            light+=(.94-light)*weight*(piece===1 ? .65 : .34);
           }
           if(piece===0 && style.beard && y>.858 && y<.939 && z+female*3.86>5) {
             const h=(y-(female?.9336:.9381))*(female?166:178);
@@ -12405,17 +12641,30 @@ function rasterPiece(part,scene,view,frame,depth,style) {
             g+=(hair[1]*(.4+l)-g)*amount;
             blue+=(hair[2]*(.4+l)-blue)*amount;
           }
-          if(heat && !piece) {
-            const strength=1-(w*points[a+16]+u*points[b+16]+v*points[c+16]);
-            r=r*strength+w*points[a+13]+u*points[b+13]+v*points[c+13];
-            g=g*strength+w*points[a+14]+u*points[b+14]+v*points[c+14];
-            blue=blue*strength+w*points[a+15]+u*points[b+15]+v*points[c+15];
+          if(heat && !piece && y<.89) {
+            const band=w*points[a+13]+u*points[b+13]+v*points[c+13];
+            const side=w*points[a+15]+u*points[b+15]+v*points[c+15];
+            const along=w*points[a+11]+u*points[b+11]+v*points[c+11];
+            const relative=(r*.29+g*.57+blue*.14)/Math.max(.12,.29*skin[0]+.57*skin[1]+.14*skin[2]);
+            const shade=dressed ? .61*light : Math.min(.93,Math.max(.13,.684*(1+1.28*(relative-1))*light));
+            const neck=.857+(.814+.0035*x-.857)*unitColor((side+3)/7);
+            const belt=style.kit===0 ? .562+.015*female+.005*unitColor(x/16) : .546;
+            const shorts=y>.435 && y<belt && arm<.4 ? Math.max(unitColor((side+2)/1.2),unitColor((y-belt+.027)/.004)) : 0;
+            const mask=unitColor((y-.061)/.008)*unitColor(.5+(neck-y)/.008)*unitColor((2.025-along)/.055)*(1-shorts);
+            const rear=w*points[a+25]+u*points[b+25]+v*points[c+25];
+            inkAt(heat,band,rear,side,ink);
+            const R=ink[0],G=ink[1],B=ink[2],opacity=ink[3]*1.1*mask;
+            const lum=.3*R+.59*G+.11*B,target=.84*shade+.16*lum;
+            const limit=Math.min(1.05,target/Math.max(.001,lum-Math.min(R,G,B)),(1-target)/Math.max(.001,Math.max(R,G,B)-lum));
+            r+=(target+(R-lum)*limit-r*light)*opacity/light;
+            g+=(target+(G-lum)*limit-g*light)*opacity/light;
+            blue+=(target+(B-lum)*limit-blue*light)*opacity/light;
           }
         } else if(piece<=4) {
           if(texture[pos+3]<89) continue;
           const fibers=Math.min(1.9,.25+.68*texture[pos+1]/(255*style.tone));
           let lit=piece===4?fibers*(1-bright)+.72*Math.sqrt(fibers)*bright:piece===2?.74:.32;
-          if(piece<4) alpha=.95-likeness*.75;
+          if(piece<4) {alpha=.95*(1-likeness);if(alpha<.075) continue;}
           else {
             alpha=w*attributes[a+18]+u*attributes[b+18]+v*attributes[c+18];
             if(alpha<.16) continue;
@@ -12785,6 +13034,7 @@ function buildBody(c,sizes,body,surface,referencePose=false) {
 
 
 
+
 function meshBuffers(mesh, positions, local=null, visibility=null, photo=null,zones=null,detail=null,natural=null) {
   const count=mesh.vertex.length;
   const attributes=new Float32Array(count*vertexFloats);
@@ -12803,8 +13053,9 @@ function meshBuffers(mesh, positions, local=null, visibility=null, photo=null,zo
     if(local) {
       for(let j=0;j<4;j++) attributes[base+8+j]=local[t+j];
       attributes[base+12]=mesh.parts[t]/255;
-      attributes[base+13]=zones[index*2];
-      attributes[base+15]=zones[index*2+1];
+      attributes[base+13]=zones[p];
+      attributes[base+25]=zones[p+1];
+      attributes[base+15]=zones[p+2];
     }
     attributes[base+14]=visibility?visibility[index]/255:1;
   }
@@ -12849,7 +13100,7 @@ function createStudioGL() {
       gl.bindBuffer(gl.ARRAY_BUFFER,slot.vertex);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,slot.element);
       let offset=0;
-      [3,3,2,4,4,3,3,3].forEach((size,i)=>{
+      [3,3,2,4,4,3,3,3,1].forEach((size,i)=>{
         gl.enableVertexAttribArray(i);
         gl.vertexAttribPointer(i,size,gl.FLOAT,false,vertexFloats*4,offset);
         offset+=size*4;
@@ -12933,11 +13184,11 @@ function createStudioGL() {
     const palette=studioPalette(scene,view);
     for(const key of ['female','tone','definition','hem','likeness']) gl.uniform1f(uniform(key),palette[key]);
     for(const key of ['kit','beard','sunglasses','eyeTint','shoes']) gl.uniform1i(uniform(key),palette[key]);
-    for(const key of ['leftIris','rightIris','skin','hair','iris','shirt','shortsColor','faceTone']) {
+    for(const key of ['leftIris','rightIris','skin','hair','iris','shirt','shortsColor']) {
       gl.uniform3fv(uniform(key),palette[key]);
     }
     gl.uniform1f(uniform('mapOpacity'),view.heat?1:0);
-    if(palette.heat) gl.uniform4fv(uniform('heat[0]'),palette.heat);
+    if(palette.heat) gl.uniform4fv(uniform('loads[0]'),palette.heat);
     texture(1,8,face?.image||null);
     texture(2,9,scene.detail);
     texture(3,10,scene.facialHair);
@@ -12969,6 +13220,10 @@ function releaseComparison() {
 }
 
 function drawAthlete(target, scene, view) {
+  if(scene.face && scene.amount>0) {
+    const image=faceMaterial(scene.face,scene.c.skin);
+    scene={...scene,face:{...scene.face,image}};
+  }
   if(studioGL!==null) {
     try {
       if(!studioGL || studioGL.lost()) studioGL=createStudioGL();
@@ -13051,100 +13306,6 @@ function makeEyewear(c,transform) {
     positions:new Float32Array(pos), vertex:Uint16Array.from({length:pos.length/3},(_,i)=>i),
     tri:new Uint16Array(tri), uv:new Uint16Array(pos.length/3*2),
   }));
-}
-
-/* ===== js\character\load-zones.js ===== */
-
-
-// Define the training regions in the unscaled anatomical pose. A vertex keeps
-// its group as the user changes body proportions or rotates the camera.
-// No muscle colours or workout values are stored on disk.
-const loadIndex=Object.fromEntries(MUSCLES.map((name,i)=>[name,i]));
-const saturation=v=>Math.min(1,Math.max(0,v));
-function taper(a,b,v) {
-  const x=saturation((v-a)/(b-a));
-  return x*x*(3-2*x);
-}
-
-function muscleZones(surface,local,transform) {
-  const {joints,base}=transform;
-  const {shoulder,elbow,wrist,size}=joints;
-  const result=new Float32Array(local.length/2);
-  const female=base===166;
-  for(let i=0;i<local.length;i+=4) {
-    const x=Math.abs(local[i]),y=local[i+1],z=local[i+2],along=local[i+3];
-    if(y<.08 || y>.863) continue;
-    const arm=surface.parts[i]/255;
-    const shoulderX=x/shoulder[0];
-    const mid=along<1?shoulder[2]+(elbow[2]-shoulder[2])*along:elbow[2]+(wrist[2]-elbow[2])*(along-1);
-    let id,weight=0;
-    const deltoid=taper(.76,.822,y)*taper(.62,1.05,shoulderX);
-    if(arm>.34 || deltoid>.04) {
-      const out=taper(.77,1.31,shoulderX);
-      const cap=.105+out*.30;
-      const front=(z-mid)/4;
-      if(along<cap) {
-        id='shoulders';
-        weight=Math.max(deltoid,taper(.26,.64,arm))*taper(cap+.017,cap-.083,along);
-      } else if(along<.965) {
-        id=front>0?'biceps':'triceps';
-        const start=Math.max(cap,.19-.09*Math.abs(front));
-        weight=taper(start-.022,start+.09,along)*taper(.965,.84,along)*taper(.02,.43,Math.abs(front));
-      } else {
-        id='forearms';
-        weight=taper(.96,1.09,along)*taper(1.93,1.54,along);
-      }
-    } else if(y>.552) {
-      const front=z-(size.waist[3]+(size.chest[3]-size.waist[3])*taper(.62,.75,y));
-      const sep=taper(.55,4,Math.abs(front));
-      if(front<0) {
-        id='back';
-        const upper=.864-Math.min(.063,.075*shoulderX);
-        const lower=.565+.063*shoulderX;
-        weight=taper(lower,lower+.041,y)*taper(upper,upper-.028,y)*sep*taper(.16,1.15,x);
-      } else {
-        const half=size.chest[0]*.165;
-        const u=x/half;
-        const chestBottom=(female?.70:.711)+.029*(u-.5)**2+.013*taper(.62,1,u);
-        if(y>chestBottom) {
-          id='chest';
-          const upper=(female?.805:.812)-.069*(u-.45)**2;
-          weight=taper(chestBottom,chestBottom+.014,y)*taper(upper,upper-.018,y)*
-                 taper(1.06,.78,u)*taper(.15,1,x)*sep;
-        } else {
-          id='core';
-          const width=size.waist[0]*(.161+.016*taper(.63,.705,y));
-          const radius=x/width;
-          const lower=(female?.572:.558)+.049*radius**1.6;
-          weight=taper(lower,lower+.021,y)*taper(chestBottom,chestBottom-.012,y)*
-                 taper(1.03,.86,radius)*sep;
-        }
-      }
-    } else if(y>.293) {
-      const front=z-(size.thigh[3]+(size.hips[3]-size.thigh[3])*taper(.385,.51,y));
-      const u=(x-size.thigh[1])/(size.thigh[0]*.165);
-      const glute=.425+.026*u*u+.012*u;
-      if(front<0 && y>glute) {
-        id='glutes';
-        weight=taper(glute,glute+.019,y)*taper(.55-.013*u*u,.5-.006*u*u,y)*
-          taper(-.3,-4.5,front)*taper(.12,1.57,x);
-      } else {
-        id=front>0?'quads':'hamstrings';
-        const lower=(front>0?.302:.299)+.017*u*u;
-        const top=front>0?.49+.045*u-.015*u*u:glute;
-        weight=taper(lower,lower+.025,y)*taper(top,top-.036,y)*taper(.05,3.8,Math.abs(front));
-      }
-    } else {
-      id='calves';
-      const front=z-size.calf[3];
-      const u=Math.abs(x-size.calf[1])/(size.calf[0]*.168);
-      const lower=.10+.034*u;
-      weight=taper(lower,lower+.061,y)*taper(.277-.014*u,.25-.02*u,y)*taper(7.4,1.45,front);
-    }
-    result[i/2]=loadIndex[id];
-    result[i/2+1]=weight;
-  }
-  return result;
 }
 
 /* ===== js\character\detail-map.js ===== */
@@ -13696,7 +13857,10 @@ function createFigureView(canvas,options={}) {
     if(!canvas.isConnected || stopped || !scene) return;
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w || !h) return;
-    const ratio=Math.min(2.5,Math.max(1.6,window.devicePixelRatio || 1),1450/Math.max(w,h));
+    const dpr=window.devicePixelRatio || 1;
+    const ratio=options.heat
+      ? Math.min(3,Math.max(2,dpr),1800/Math.max(w,h))
+      : Math.min(2.5,Math.max(1.6,dpr),1450/Math.max(w,h));
     const width=Math.round(w*ratio),height=Math.round(h*ratio);
     if(canvas.width!==width || canvas.height!==height) {
       canvas.width=width;
@@ -15630,7 +15794,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.11.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.11.1 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -15791,7 +15955,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.11.0',
+    sub: 'Дневник тренировок v2.11.1',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
