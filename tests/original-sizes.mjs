@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { characterOptions,figureMeasurements,figureFields } from '../js/character.js';
-import { originalSettings,copyOriginalMeasurements,editOriginalSize } from '../js/character/original-sizes.js';
+import { originalSettings,originalPreset,copyOriginalMeasurements,editOriginalSize } from '../js/character/original-sizes.js';
 import { migrate } from '../js/store.js';
 
 const edit=editOriginalSize;
@@ -40,6 +40,37 @@ for(const [key,target] of [['weight',120],['height',216]]) {
   for(let n=1;n<=count;n++) step=edit(step,key,origin[key]+n/10);
   assert.deepEqual(read(step),read(edit(base,key,target)),'keyboard and direct entry must give the same figure');
 }
+// The fixed height and weight are inputs to eight separate templates.
+// A local correction and a save/load cycle must not replace the rest
+// with neutral estimates or pull measurements out of the diary.
+for(const [height,weight] of [[180,84],[184.5,102.2],[165,65.5]]) {
+  const variants=[];
+  for(const name of Object.keys(characterOptions.build)) {
+    assert.deepEqual(originalPreset(name),originalSettings({build:name}));
+    const c=originalPreset(name,{height,weight,waist:160,biceps:60,bodyfat:42});
+    const v=read(c);
+    assert.equal(v.weight,weight);
+    assert.equal(v.height,height);
+    assert.deepEqual(v,read({...originalPreset(name),dimensions:{height,weight}}));
+    assert.deepEqual(read(restore(c)),v);
+    const saved=restore({...c,keepSize:true});
+    assert.equal(saved.keepSize,true);
+    const changed=edit(saved,'calf',32.2);
+    assert.equal(changed.keepSize,true);
+    assert.deepEqual(read(changed),{...v,calf:32.2,ankle:read(changed).ankle});
+    const heavier=edit(restore(changed),'weight',weight+10);
+    assert.equal(read(heavier).calf,32.2);
+    const released=edit(heavier,'calf',null);
+    assert.deepEqual(read(released),read(originalPreset(name,{height,weight:weight+10})));
+    assert.deepEqual(read(edit(restore(released),'weight',null)),v);
+    variants.push([v.chest,v.biceps,v.waist,v.hips,v.thigh].join('/'));
+  }
+  assert.equal(new Set(variants).size,8);
+}
+assert.equal(restore({source:'profile',keepSize:true}).keepSize,true);
+assert.equal(restore({keepSize:'no',fitted:'false'}).keepSize,undefined);
+assert.equal(restore({fitted:1}).fitted,undefined);
+
 const heavier=edit(base,'weight',99);
 const before=read(heavier);
 for(const [key,partner] of [['waist','belly'],['belly','waist'],['forearm','wrist'],['calf','ankle']]) {

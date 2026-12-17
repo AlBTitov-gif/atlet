@@ -4024,6 +4024,17 @@ html.timer-alert .rest-pill {
 .oc-presets button,.oc-heat button {font-size:13px;white-space:nowrap;padding:9px 5px}
 .oc-heat {display:flex;flex-flow:row wrap;gap:6px;margin:10px 0 0}
 .oc-heat button {flex:auto;padding-inline:8px}
+.oc-presets:has(+.oc-keep) {margin-bottom:2px}
+.oc-layout .oc-keep {display:flex;align-items:center;gap:8px;min-height:40px;width:100%;margin-bottom:6px;
+  padding:4px 0;background:none;border:0;color:var(--quiet);font-size:13px;text-align:left}
+.oc-keep [data-keep-values] {margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
+.oc-keep::after {content:"";flex:none;width:32px;height:20px;border-radius:20px;
+  background:radial-gradient(circle at 10px 50%,#dce2ea 6.5px,transparent 7.5px),#3b4452}
+.oc-layout .oc-keep[aria-checked=true] {color:var(--accent)}
+.oc-keep[aria-checked=true]::after {
+  background:radial-gradient(circle at 22px 50%,#1a230f 6.5px,transparent 7.5px),var(--accent)}
+@media (hover:hover) {.oc-layout .oc-keep:hover span:first-child {text-decoration:underline}}
+@media(max-width:370px) {.oc-layout .oc-keep {font-size:12px;gap:5px}}
 .oc-modes {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;
   padding:3px;border:1px solid var(--line);border-radius:14px;background:#0d1218}
 .oc-modes:has([data-use-me]) {grid-template-columns:minmax(0,.92fr) minmax(0,1fr) minmax(0,1.18fr)}
@@ -5669,9 +5680,11 @@ function originalLook(raw) {
   return Object.keys(look).length?look:undefined;
 }
 
-function withOriginalColors(settings,raw) {
+function withOriginalOptions(settings,raw) {
   const look=originalLook(raw?.look);
-  return look?{...settings,look}:settings;
+  if(raw?.keepSize===true) settings.keepSize=true;
+  if(look) settings.look=look;
+  return settings;
 }
 
 const originalKeys=Object.keys(figureFields);
@@ -5683,6 +5696,7 @@ function manualOriginal(raw) {
   const {build,dimensions,linked}=c;
   const free={model:'m',source:'free',build,dimensions,linked};
   if(c.definition!=null) free.definition=c.definition;
+  if(raw?.fitted===true) free.fitted=true;
   const origin=characterSettings({dimensions:raw?.origin}).dimensions;
   if(originalKeys.every(k=>origin[k])) free.origin=origin;
   else if(linked.length && originalKeys.every(k=>dimensions[k])) {
@@ -5708,10 +5722,21 @@ function freeOriginal(raw) {
 }
 
 function originalSettings(raw) {
-  if(raw?.source!=='profile') return withOriginalColors(freeOriginal(raw),raw);
-  const measured={model:'m',source:'profile',autoBuild:true};
-  if(raw.free?.source==='free') measured.free=freeOriginal(raw.free);
-  return withOriginalColors(measured,raw);
+  const profile=raw?.source==='profile';
+  const c=profile?{model:'m',source:'profile',autoBuild:true}:freeOriginal(raw);
+  if(profile && raw.free?.source==='free') c.free=freeOriginal(raw.free);
+  return withOriginalOptions(c,raw);
+}
+
+// Fitting a template to a pair of numbers must preserve its own distribution
+// of mass. Only "Рост и вес" follows the neutral weight curve. In particular,
+// two different presets at the same height and weight should stay distinct.
+function originalPreset(build,sizes) {
+  const c=manualOriginal({build});
+  if(!sizes) return c;
+  const {height,weight}=sizes;
+  const origin=figureMeasurements({...c,dimensions:{height,weight}});
+  return {...c,fitted:true,origin,dimensions:{...origin},linked:[...originalKeys]};
 }
 
 function copyOriginalMeasurements(sizes,profile,definition) {
@@ -5737,7 +5762,7 @@ const originalPairs=[
 ];
 
 function editOriginalSize(raw,key,value) {
-  const free=withOriginalColors(freeOriginal(raw),raw);
+  const free=withOriginalOptions(freeOriginal(raw),raw);
   const release=value===null;
   if(!release && !Number.isFinite(value)) return free;
   if(key==='definition') {
@@ -5757,7 +5782,7 @@ function editOriginalSize(raw,key,value) {
     // Touching a local measurement starts from the actual displayed
     // estimate. A wrist edit must never reset the rest to a preset.
     const manual=copyOriginalMeasurements(figureMeasurements(free),{values:free.dimensions},free.definition);
-    return editOriginalSize(withOriginalColors(manual,raw),key,value);
+    return editOriginalSize(withOriginalOptions(manual,raw),key,value);
   }
   const origin=free.origin || figureMeasurements({model:'m',source:'free',build:free.build});
   const fixed={};
@@ -5769,7 +5794,10 @@ function editOriginalSize(raw,key,value) {
     const [,lo,hi]=figureFields[key];
     fixed[key]=Math.round(10*Math.max(lo,Math.min(hi,value)))/10;
   }
-  const sizes=scaledOriginal(origin,fixed.height||origin.height,fixed.weight||origin.weight);
+  const height=fixed.height||origin.height,weight=fixed.weight||origin.weight;
+  const sizes=free.fitted?
+    figureMeasurements({model:'m',source:'free',build:free.build,dimensions:{height,weight}}):
+    scaledOriginal(origin,height,weight);
   for(const [name,related,factor] of originalPairs) {
     if(!fixed[name] && fixed[related]) sizes[name]+=factor*(fixed[related]-sizes[related]);
   }
@@ -17308,9 +17336,8 @@ function studioPlateRange(key) {
 function mountOriginalEditor(root,options={}) {
   const base=originalSettings();
   const baseSizes=figureMeasurements(base);
-  const preset=build=>originalSettings({build});
-  const {look:savedLook,...saved}=originalSettings(options.saved);
-  let look=savedLook;
+  const {look:savedLook,keepSize:savedLock,...saved}=originalSettings(options.saved);
+  let look=savedLook,keepSize=!!savedLock;
   const styled=c=>look?{...c,look}:c;
   let follow=saved.source==='profile' && !!options.profile;
   let user=saved.source==='profile'?saved.free||base:saved;
@@ -17366,6 +17393,10 @@ function mountOriginalEditor(root,options={}) {
         <button type="button" data-reset aria-label="Сбросить всю фигуру">Сбросить</button>
       </div>
       <div class="oc-presets">${items(['thin','slim','regular','fit','central','lower','broad','full'],'bodyshape',plateNames)}</div>
+      <button type="button" class="oc-keep" role="switch" aria-checked="false" data-keep-size
+        aria-label="Сохранять рост и вес при смене телосложения">
+        <span>Сохранять рост и вес</span><span data-keep-values></span>
+      </button>
       <div class="oc-modes" role="group" aria-label="Источник размеров">
         <button type="button" data-free-mode>Вручную</button>
         <button type="button" data-mass-mode>Рост и вес</button>
@@ -17480,11 +17511,14 @@ function mountOriginalEditor(root,options={}) {
     const sizes=measurements();
     const auto=!follow && !!user.followWeight;
     const start=auto?figureMeasurements(user.manual):null;
+    one('[data-keep-size]').setAttribute('aria-checked',String(keepSize));
+    one('[data-keep-values]').textContent=plateSummary(sizes,follow?readings:null);
     one('[data-use-me]')?.setAttribute('aria-pressed',String(follow));
     one('[data-free-mode]').setAttribute('aria-pressed',String(!follow && !auto));
     one('[data-mass-mode]').setAttribute('aria-pressed',String(auto));
     if(follow) hint.textContent=known?`Учтено ${known} из ${total} замеров.${known<total?' Остальные рассчитаны.':''}`:
       'Добавьте замеры в «Прогрессе», и фигура изменится автоматически.';
+    else if(keepSize && !auto) hint.textContent='При выборе телосложения рост и вес сохранятся. Остальные размеры пересчитаются.';
     else if(auto) hint.textContent='Укажите рост и вес. Правка других замеров включит ручной режим.';
     else hint.textContent=options.profile?'Здесь можно менять фигуру независимо от дневника.':
       'Выберите телосложение и уточните размеры.';
@@ -17502,7 +17536,8 @@ function mountOriginalEditor(root,options={}) {
       if(follow) note.textContent=!readings[key]?'Расчёт':date?plateDate(date):'Профиль';
       else if(auto) note.textContent='Расчёт';
     }
-    const template=!follow && !auto && user.definition==null?figureMeasurements(preset(user.build)):null;
+    const template=!follow && !auto && user.definition==null?
+      figureMeasurements(originalPreset(user.build,user.fitted?sizes:null)):null;
     const selected=template && Object.keys(template).every(k=>template[k]===sizes[k])?user.build:'';
     for(const button of root.querySelectorAll('[data-bodyshape]')) button.setAttribute('aria-pressed',String(selected===button.dataset.bodyshape));
   }
@@ -17614,9 +17649,13 @@ function mountOriginalEditor(root,options={}) {
     if(d.part) return region(d.part);
     if(d.rotate) return turn(Number(d.rotate));
     if('view' in d) frame=Number(d.view);
-    else if(d.bodyshape || 'reset' in d) {
-      follow=false;lastAuto=null;user=preset(d.bodyshape||'fit');
-      if(!d.bodyshape) {frame=0;light('off');history.value='';previous=null;look=undefined;refreshColors();}
+    else if('keepSize' in d) keepSize=!keepSize;
+    else if(d.bodyshape) {
+      user=originalPreset(d.bodyshape,keepSize?measurements():null);
+      follow=false;lastAuto=null;
+    } else if('reset' in d) {
+      follow=false;lastAuto=null;user=base;keepSize=false;
+      frame=0;light('off');history.value='';previous=null;look=undefined;refreshColors();
     } else if('sample' in d) light(d.sample);
     else if('pair' in d) {
       paired=!paired;
@@ -17639,7 +17678,8 @@ function mountOriginalEditor(root,options={}) {
     const field=document.activeElement;
     // Safari may leave the numeric field focused when a button is tapped.
     if(root.contains(field) && field.matches('[data-size]')) field.blur();
-    options.save(styled(follow?{...byProfile,free:user}:user));
+    const c=styled(follow?{...byProfile,free:user}:user);
+    options.save(keepSize?{...c,keepSize:true}:c);
   });
   light(mode);refreshColors();refreshFields();queue();
 }

@@ -21,9 +21,11 @@ export function originalLook(raw) {
   return Object.keys(look).length?look:undefined;
 }
 
-function withOriginalColors(settings,raw) {
+function withOriginalOptions(settings,raw) {
   const look=originalLook(raw?.look);
-  return look?{...settings,look}:settings;
+  if(raw?.keepSize===true) settings.keepSize=true;
+  if(look) settings.look=look;
+  return settings;
 }
 
 const originalKeys=Object.keys(figureFields);
@@ -35,6 +37,7 @@ function manualOriginal(raw) {
   const {build,dimensions,linked}=c;
   const free={model:'m',source:'free',build,dimensions,linked};
   if(c.definition!=null) free.definition=c.definition;
+  if(raw?.fitted===true) free.fitted=true;
   const origin=characterSettings({dimensions:raw?.origin}).dimensions;
   if(originalKeys.every(k=>origin[k])) free.origin=origin;
   else if(linked.length && originalKeys.every(k=>dimensions[k])) {
@@ -60,10 +63,21 @@ function freeOriginal(raw) {
 }
 
 export function originalSettings(raw) {
-  if(raw?.source!=='profile') return withOriginalColors(freeOriginal(raw),raw);
-  const measured={model:'m',source:'profile',autoBuild:true};
-  if(raw.free?.source==='free') measured.free=freeOriginal(raw.free);
-  return withOriginalColors(measured,raw);
+  const profile=raw?.source==='profile';
+  const c=profile?{model:'m',source:'profile',autoBuild:true}:freeOriginal(raw);
+  if(profile && raw.free?.source==='free') c.free=freeOriginal(raw.free);
+  return withOriginalOptions(c,raw);
+}
+
+// Fitting a template to a pair of numbers must preserve its own distribution
+// of mass. Only "Рост и вес" follows the neutral weight curve. In particular,
+// two different presets at the same height and weight should stay distinct.
+export function originalPreset(build,sizes) {
+  const c=manualOriginal({build});
+  if(!sizes) return c;
+  const {height,weight}=sizes;
+  const origin=figureMeasurements({...c,dimensions:{height,weight}});
+  return {...c,fitted:true,origin,dimensions:{...origin},linked:[...originalKeys]};
 }
 
 export function copyOriginalMeasurements(sizes,profile,definition) {
@@ -89,7 +103,7 @@ const originalPairs=[
 ];
 
 export function editOriginalSize(raw,key,value) {
-  const free=withOriginalColors(freeOriginal(raw),raw);
+  const free=withOriginalOptions(freeOriginal(raw),raw);
   const release=value===null;
   if(!release && !Number.isFinite(value)) return free;
   if(key==='definition') {
@@ -109,7 +123,7 @@ export function editOriginalSize(raw,key,value) {
     // Touching a local measurement starts from the actual displayed
     // estimate. A wrist edit must never reset the rest to a preset.
     const manual=copyOriginalMeasurements(figureMeasurements(free),{values:free.dimensions},free.definition);
-    return editOriginalSize(withOriginalColors(manual,raw),key,value);
+    return editOriginalSize(withOriginalOptions(manual,raw),key,value);
   }
   const origin=free.origin || figureMeasurements({model:'m',source:'free',build:free.build});
   const fixed={};
@@ -121,7 +135,10 @@ export function editOriginalSize(raw,key,value) {
     const [,lo,hi]=figureFields[key];
     fixed[key]=Math.round(10*Math.max(lo,Math.min(hi,value)))/10;
   }
-  const sizes=scaledOriginal(origin,fixed.height||origin.height,fixed.weight||origin.weight);
+  const height=fixed.height||origin.height,weight=fixed.weight||origin.weight;
+  const sizes=free.fitted?
+    figureMeasurements({model:'m',source:'free',build:free.build,dimensions:{height,weight}}):
+    scaledOriginal(origin,height,weight);
   for(const [name,related,factor] of originalPairs) {
     if(!fixed[name] && fixed[related]) sizes[name]+=factor*(fixed[related]-sizes[related]);
   }
