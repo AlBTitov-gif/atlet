@@ -109,21 +109,21 @@ export function photosForExport(photos) {
   });
 }
 
-export async function saveImportBackup(json) {
+export async function saveImportBackup(json, slot = 'before-import') {
   const db = await openPhotoDatabase();
   await new Promise((resolve, reject) => {
     const tx = db.transaction('backups', 'readwrite');
-    tx.objectStore('backups').put(json, 'before-import');
+    tx.objectStore('backups').put(json, slot);
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error('Не удалось создать копию перед импортом'));
   });
 }
 
-export async function readImportBackup() {
+export async function readImportBackup(slot = 'before-import') {
   const db = await openPhotoDatabase();
   return new Promise((resolve, reject) => {
-    const req = db.transaction('backups').objectStore('backups').get('before-import');
+    const req = db.transaction('backups').objectStore('backups').get(slot);
     req.onsuccess = () => resolve(req.result || null);
     req.onerror = () => reject(req.error);
   });

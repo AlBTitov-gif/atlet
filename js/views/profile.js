@@ -16,6 +16,7 @@ import { restTimer, applySettings } from '../timer.js';
 import { openMeasureSheet, openMeasureHistory, viewAllPhotos } from './measure.js';
 import { seedDemo } from '../seed.js';
 import { allExercises } from '../analytics.js';
+import { disconnectCloud } from '../cloud-sync.js';
 
 let installOpen = false;
 
@@ -152,6 +153,11 @@ export default function renderProfile() {
     <div class="section-title"><h2>Данные</h2></div>
     <div class="pad">
       <div class="list">
+        <button class="list__row" data-action="cloud-sync">
+          <span class="list__icon list__icon--accent">${icon('bolt',18)}</span>
+          <span class="grow"><span class="list__label" style="display:block">Синхронизация</span>
+            <span class="list__sub" data-cloud-status></span></span>${icon('chevronRight',18,'list__chev')}
+        </button>
         <button class="list__row" data-action="export-data">
           <span class="list__icon">${icon('download', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Экспорт резервной копии</span>
@@ -220,12 +226,12 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.12.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.13.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
       <div class="tiny" style="text-align:center;margin-top:14px;line-height:1.5">
-        История и фото хранятся на устройстве.<br>Шаги передаются через ваш приёмник.<br>Никаких подписок и рекламы.
+        История и фото хранятся на устройстве.<br>При подключении синхронизации зашифрованная копия также хранится в вашем облаке.
       </div>
     </div>`;
 
@@ -381,12 +387,12 @@ export function installHelpSheet() {
 export function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.12.0',
+    sub: 'Дневник тренировок v2.13.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
       <div class="tiny" style="line-height:1.7">
-        • Работает офлайн, данные в вашем телефоне<br>
+        • Работает офлайн, данные на устройстве<br>
         • Экспорт и импорт резервной копии<br>
         • Расчёт 1ПМ по формуле Эпли<br>
         • Готовые программы: масса, сила, тонус, похудение
@@ -541,6 +547,7 @@ export async function doReset() {
     ok: 'Удалить всё',
   });
   if (!ok) return;
+  disconnectCloud();
   await resetAll();
   applySettings(state.settings);
   toast('Данные удалены');
