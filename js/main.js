@@ -896,9 +896,11 @@ let reloadingForUpdate = false;
 window.addEventListener('atlet-before-update', e => {
   if (!save({ immediate: true })) { e.preventDefault(); return; }
   restTimer.save();
-  // The studio may contain a private photo that has not been accepted yet.
-  // Never save it implicitly or discard the draft on an automatic reload.
-  if(document.getElementById('character-studio')) { e.preventDefault(); return; }
+  // Keep the user's unsaved fitting or portrait until the editor closes.
+  // An automatic update must neither commit it nor reload over the draft.
+  if(document.getElementById('character-studio') || document.getElementById('original-male-editor')) {
+    e.preventDefault(); return;
+  }
   reloadingForUpdate = true;
 });
 

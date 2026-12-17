@@ -105,6 +105,11 @@ export function mountOriginalEditor(root,options={}) {
         </button>
       </div>
       <div class="oc-stage" tabindex="0" role="group" aria-label="Ракурс персонажа">
+        <div class="oc-recovery" hidden>
+          <div role="status"></div>
+          <button type="button" data-retry>Повторить</button>
+          <button type="button" data-plain hidden>Без цвета</button>
+        </div>
         <figure hidden>
           <div class="oc-drawing"><canvas data-base width="480" height="800" aria-label="Оригинал"></canvas></div>
           <figcaption>
@@ -202,6 +207,7 @@ export function mountOriginalEditor(root,options={}) {
   const one=sel=>root.querySelector(sel);
   const stage=one('.oc-stage');
   const current=one('[data-figure-out]'),ref=one('[data-base]');
+  const recovery=one('.oc-recovery');
   const model=one('.oc-model'),dialog=one('.oc-inspect');
   const expand=one('[data-expand]'),picker=one('[data-light]');
   const slot=document.createElement('div');
@@ -370,18 +376,29 @@ export function mountOriginalEditor(root,options={}) {
         } else current.style.removeProperty('--oc-scale');
         compareSizes(before,sizes,sample);
         const pinButton=one('[data-pin]');
-        pinButton.textContent=sample?'Заменить':'Закрепить';
-        pinButton.title=sample?'Заменить образец фигурой справа':'Закрепить эту фигуру слева для сравнения';
+        pinButton.parentElement.classList.toggle('has-sample',!!reference);
+        pinButton.textContent=reference?'← Обновить образец':'Закрепить';
+        pinButton.title=reference?'Обновить образец по фигуре справа':'Закрепить эту фигуру слева для сравнения';
         pinButton.setAttribute('aria-label',pinButton.title);
         one('.oc-shared-heat').hidden=!(paired && previous && heat);
-        one('.oc-angle').textContent=plateViews[frame]+' · '+frame*45+'°';
-        for(const b of root.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed',String(Number(b.dataset.view)===frame));
+        if(recovery.contains(document.activeElement)) stage.focus({preventScroll:true});
+        recovery.hidden=true;
         msg.textContent=note;
         root.dataset.rendered=String(sequence);
       } catch {
-        if(id===sequence) msg.textContent='Не удалось открыть выбранный ракурс. Повторите попытку.';
+        if(id!==sequence) return;
+        // A missing plate or mask must never leave the old pair on screen
+        // under the new angle, heat percentage or comparison date.
+        recovery.hidden=false;
+        recovery.querySelector('[role=status]').textContent=heat?
+          'Не удалось показать ракурс с подсветкой.':'Не удалось загрузить ракурс.';
+        one('[data-plain]').hidden=!heat;
       } finally {
-        if(id===sequence) current.setAttribute('aria-busy','false');
+        if(id===sequence) {
+          one('.oc-angle').textContent=plateViews[frame]+' · '+frame*45+'°';
+          for(const b of root.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed',String(Number(b.dataset.view)===frame));
+          current.setAttribute('aria-busy','false');
+        }
       }
     });
   }
@@ -443,6 +460,8 @@ export function mountOriginalEditor(root,options={}) {
     const button=e.target.closest('button');
     if(!button || !root.contains(button)) return;
     const d=button.dataset;
+    if('retry' in d) return queue();
+    if('plain' in d) {light('off');queue();return;}
     if(d.toSize) return focusSize(d.toSize);
     if('differences' in d) {
       differencePanel.hidden=!differencePanel.hidden;

@@ -3988,6 +3988,11 @@ html.timer-alert .rest-pill {
 .oc-stage {position:relative;display:flex;align-items:center;justify-content:center;gap:2%;padding:0 2%;
   height:min(74dvh,740px);cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .oc-stage:active {cursor:grabbing}
+.oc-recovery {position:absolute;inset:0;display:flex;align-items:center;justify-content:center;align-content:center;
+  gap:8px;flex-wrap:wrap;font-size:13px;font-weight:600;text-align:center;cursor:auto}
+.oc-recovery [role=status] {width:100%}
+.oc-recovery button {min-height:34px;padding:7px 12px}
+.oc-recovery:not([hidden])~figure {visibility:hidden}
 .oc-stage figure {flex:1;min-width:0;height:100%;margin:0;display:flex;align-items:center;flex-direction:column;justify-content:center}
 .oc-drawing {width:100%;min-height:0;flex:1;display:grid;place-items:center;container-type:size}
 .oc-stage canvas {display:block;max-height:100%;width:100%;height:auto;object-fit:contain;min-height:0;min-width:0;
@@ -4004,6 +4009,8 @@ html.timer-alert .rest-pill {
   white-space:nowrap;min-height:26px;padding:0 2px;border-radius:4px
 }
 .oc-layout button[data-pin] {padding-left:8px;border-left:1px solid var(--line);border-radius:0}
+.oc-layout>.oc-model .oc-selection.has-sample [data-after] {display:none}
+.oc-layout .has-sample button[data-pin] {border-left:0;padding-inline:0}
 .oc-inspect button[data-pin] {display:none}
 .oc-reference {font-size:12px;line-height:1.35;color:var(--quiet);margin-top:8px;
   justify-content:space-between;border-top:1px solid var(--line);padding-top:7px}
@@ -15161,8 +15168,15 @@ const plateW=480, plateH=800;
 const baseMale=figureMeasurements({source:'free',model:'m',build:'fit'});
 const clampPlate=(x,a,b)=>Math.max(a,Math.min(x,b));
 function easePlate(a,b,x) {
-  if(a===b) return x>=b?1:0;
-  const t=clampPlate((x-a)/(b-a),0,1);
+  if(a<b) {
+    if(x<=a) return 0;
+    if(x>=b) return 1;
+  } else {
+    if(a===b) return x>=b?1:0;
+    if(x<=b) return 1;
+    if(x>=a) return 0;
+  }
+  const t=(x-a)/(b-a);
   return t*t*(3-2*t);
 }
 function rowValue(y,knots,col=1) {
@@ -17466,6 +17480,11 @@ function mountOriginalEditor(root,options={}) {
         </button>
       </div>
       <div class="oc-stage" tabindex="0" role="group" aria-label="Ракурс персонажа">
+        <div class="oc-recovery" hidden>
+          <div role="status"></div>
+          <button type="button" data-retry>Повторить</button>
+          <button type="button" data-plain hidden>Без цвета</button>
+        </div>
         <figure hidden>
           <div class="oc-drawing"><canvas data-base width="480" height="800" aria-label="Оригинал"></canvas></div>
           <figcaption>
@@ -17563,6 +17582,7 @@ function mountOriginalEditor(root,options={}) {
   const one=sel=>root.querySelector(sel);
   const stage=one('.oc-stage');
   const current=one('[data-figure-out]'),ref=one('[data-base]');
+  const recovery=one('.oc-recovery');
   const model=one('.oc-model'),dialog=one('.oc-inspect');
   const expand=one('[data-expand]'),picker=one('[data-light]');
   const slot=document.createElement('div');
@@ -17731,18 +17751,29 @@ function mountOriginalEditor(root,options={}) {
         } else current.style.removeProperty('--oc-scale');
         compareSizes(before,sizes,sample);
         const pinButton=one('[data-pin]');
-        pinButton.textContent=sample?'Заменить':'Закрепить';
-        pinButton.title=sample?'Заменить образец фигурой справа':'Закрепить эту фигуру слева для сравнения';
+        pinButton.parentElement.classList.toggle('has-sample',!!reference);
+        pinButton.textContent=reference?'← Обновить образец':'Закрепить';
+        pinButton.title=reference?'Обновить образец по фигуре справа':'Закрепить эту фигуру слева для сравнения';
         pinButton.setAttribute('aria-label',pinButton.title);
         one('.oc-shared-heat').hidden=!(paired && previous && heat);
-        one('.oc-angle').textContent=plateViews[frame]+' · '+frame*45+'°';
-        for(const b of root.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed',String(Number(b.dataset.view)===frame));
+        if(recovery.contains(document.activeElement)) stage.focus({preventScroll:true});
+        recovery.hidden=true;
         msg.textContent=note;
         root.dataset.rendered=String(sequence);
       } catch {
-        if(id===sequence) msg.textContent='Не удалось открыть выбранный ракурс. Повторите попытку.';
+        if(id!==sequence) return;
+        // A missing plate or mask must never leave the old pair on screen
+        // under the new angle, heat percentage or comparison date.
+        recovery.hidden=false;
+        recovery.querySelector('[role=status]').textContent=heat?
+          'Не удалось показать ракурс с подсветкой.':'Не удалось загрузить ракурс.';
+        one('[data-plain]').hidden=!heat;
       } finally {
-        if(id===sequence) current.setAttribute('aria-busy','false');
+        if(id===sequence) {
+          one('.oc-angle').textContent=plateViews[frame]+' · '+frame*45+'°';
+          for(const b of root.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed',String(Number(b.dataset.view)===frame));
+          current.setAttribute('aria-busy','false');
+        }
       }
     });
   }
@@ -17804,6 +17835,8 @@ function mountOriginalEditor(root,options={}) {
     const button=e.target.closest('button');
     if(!button || !root.contains(button)) return;
     const d=button.dataset;
+    if('retry' in d) return queue();
+    if('plain' in d) {light('off');queue();return;}
     if(d.toSize) return focusSize(d.toSize);
     if('differences' in d) {
       differencePanel.hidden=!differencePanel.hidden;
@@ -17890,7 +17923,7 @@ function savedOriginal() {
 
 function openOriginalMale(load) {
   if(!malePlateAvailable() || document.getElementById('original-male-editor')) return;
-  const modal=sheet({title:'Мужская фигура',body:'<div data-original-editor></div>',id:'original-male-editor'});
+  const modal=sheet({title:'Мужская фигура',closeOnMask:false,body:'<div data-original-editor></div>',id:'original-male-editor'});
   const apply=document.createElement('button');
   apply.type='button';
   apply.className='oc-apply';
@@ -18680,7 +18713,7 @@ function openMuscleSheet(muscle) {
           <div class="mprog__status" style="--tone:${color}">${status}</div>
           <div class="mprog__sub">${subtitle}</div>
           <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}" ${period === 'all' ? 'hidden' : ''}>
-            Тренировки · ${prev?.sessions??0} → ${cur.sessions}
+            Всего тренировок <span class="nowrap">${prev?.sessions??0} → ${cur.sessions}</span>
           </div>
         </div>
       </div>
@@ -24021,9 +24054,11 @@ let reloadingForUpdate = false;
 window.addEventListener('atlet-before-update', e => {
   if (!save({ immediate: true })) { e.preventDefault(); return; }
   restTimer.save();
-  // The studio may contain a private photo that has not been accepted yet.
-  // Never save it implicitly or discard the draft on an automatic reload.
-  if(document.getElementById('character-studio')) { e.preventDefault(); return; }
+  // Keep the user's unsaved fitting or portrait until the editor closes.
+  // An automatic update must neither commit it nor reload over the draft.
+  if(document.getElementById('character-studio') || document.getElementById('original-male-editor')) {
+    e.preventDefault(); return;
+  }
   reloadingForUpdate = true;
 });
 

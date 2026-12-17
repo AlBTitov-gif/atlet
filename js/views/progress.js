@@ -500,7 +500,7 @@ export function openMuscleSheet(muscle) {
           <div class="mprog__status" style="--tone:${color}">${status}</div>
           <div class="mprog__sub">${subtitle}</div>
           <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}" ${period === 'all' ? 'hidden' : ''}>
-            Тренировки · ${prev?.sessions??0} → ${cur.sessions}
+            Всего тренировок <span class="nowrap">${prev?.sessions??0} → ${cur.sessions}</span>
           </div>
         </div>
       </div>

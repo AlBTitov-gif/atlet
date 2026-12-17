@@ -7,8 +7,15 @@ const plateW=480, plateH=800;
 const baseMale=figureMeasurements({source:'free',model:'m',build:'fit'});
 const clampPlate=(x,a,b)=>Math.max(a,Math.min(x,b));
 function easePlate(a,b,x) {
-  if(a===b) return x>=b?1:0;
-  const t=clampPlate((x-a)/(b-a),0,1);
+  if(a<b) {
+    if(x<=a) return 0;
+    if(x>=b) return 1;
+  } else {
+    if(a===b) return x>=b?1:0;
+    if(x<=b) return 1;
+    if(x>=a) return 0;
+  }
+  const t=(x-a)/(b-a);
   return t*t*(3-2*t);
 }
 function rowValue(y,knots,col=1) {

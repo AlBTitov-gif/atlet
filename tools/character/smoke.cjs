@@ -49,6 +49,7 @@ async function checkOriginal(p,button,saved) {
   // Wait through the synthetic click following pointerup on a phone.
   await p.waitForTimeout(300);
   assert.equal(await detail.locator('.sheet__title').innerText(),'Грудь');
+  assert.match(await detail.locator('.mprog__delta').innerText(),/Всего тренировок/);
   await detail.locator('.mprog__compare summary').click();
   await detail.locator('.mprog__compare[aria-busy=false]').waitFor();
   assert.equal(await detail.locator('canvas[data-load-view]').count(),2);
@@ -67,6 +68,17 @@ async function checkOriginal(p,button,saved) {
   await button('[data-tab=profile]');
   await button('.oc-link');
   await p.locator('[data-original-editor][data-rendered]').waitFor();
+  if(new URL(p.url()).protocol==='http:') {
+    // Drop one local request only. Never present an old drawing under
+    // the new angle. A retry should keep the rest of the draft intact.
+    await p.route('**/assets/anatomy/135-body.webp',r=>r.abort(),{times:1});
+    await button('[data-view="3"]');
+    await editor.locator('.oc-recovery').waitFor();
+    assert.equal(await editor.locator('[data-figure-out]').isVisible(),false);
+    await change('[data-retry]');
+    assert.equal(await editor.locator('[data-figure-out]').isVisible(),true);
+    assert.equal(await editor.locator('[data-figure-out]').getAttribute('data-original-view'),'135');
+  }
   for(let k=0;k<8;k++) {
     await rotate(k);
     const file=String(45*k).padStart(3,'0')+'-body.webp';
@@ -119,6 +131,12 @@ async function checkOriginal(p,button,saved) {
   assert.ok(Number(waist)>90);
   await change('[data-pair]');
   await change('[data-pin]');
+  assert.match(await editor.locator('[data-pin]').innerText(),/Обновить образец/);
+  const allowUpdate=()=>p.evaluate(()=>window.dispatchEvent(new Event('atlet-before-update',{cancelable:true})));
+  assert.equal(await allowUpdate(),false);
+  await p.locator('#original-male-editor .sheet__mask').dispatchEvent('click');
+  assert.equal(await editor.isVisible(),true);
+  assert.equal((await saved()).settings.originalMale,undefined);
   const reference=p.locator('[data-base]');
   const former=await sample(reference,198,197);
   await change('[data-bodyshape=fit]');
@@ -157,6 +175,7 @@ async function checkOriginal(p,button,saved) {
   await change('[data-tone=shorts][data-shade=navy]');
   await button('#original-male-editor [data-apply]');
   await p.locator('#original-male-editor').waitFor({state:'detached'});
+  assert.equal(await allowUpdate(),true);
   const data=await saved();
   assert.equal(data.settings.originalMale.source,'profile');
   assert.ok(!('reference' in data.settings.originalMale));

@@ -22,7 +22,7 @@ export function savedOriginal() {
 
 export function openOriginalMale(load) {
   if(!malePlateAvailable() || document.getElementById('original-male-editor')) return;
-  const modal=sheet({title:'Мужская фигура',body:'<div data-original-editor></div>',id:'original-male-editor'});
+  const modal=sheet({title:'Мужская фигура',closeOnMask:false,body:'<div data-original-editor></div>',id:'original-male-editor'});
   const apply=document.createElement('button');
   apply.type='button';
   apply.className='oc-apply';

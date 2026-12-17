@@ -23,6 +23,11 @@
 .oc-stage {position:relative;display:flex;align-items:center;justify-content:center;gap:2%;padding:0 2%;
   height:min(74dvh,740px);cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .oc-stage:active {cursor:grabbing}
+.oc-recovery {position:absolute;inset:0;display:flex;align-items:center;justify-content:center;align-content:center;
+  gap:8px;flex-wrap:wrap;font-size:13px;font-weight:600;text-align:center;cursor:auto}
+.oc-recovery [role=status] {width:100%}
+.oc-recovery button {min-height:34px;padding:7px 12px}
+.oc-recovery:not([hidden])~figure {visibility:hidden}
 .oc-stage figure {flex:1;min-width:0;height:100%;margin:0;display:flex;align-items:center;flex-direction:column;justify-content:center}
 .oc-drawing {width:100%;min-height:0;flex:1;display:grid;place-items:center;container-type:size}
 .oc-stage canvas {display:block;max-height:100%;width:100%;height:auto;object-fit:contain;min-height:0;min-width:0;
@@ -39,6 +44,8 @@
   white-space:nowrap;min-height:26px;padding:0 2px;border-radius:4px
 }
 .oc-layout button[data-pin] {padding-left:8px;border-left:1px solid var(--line);border-radius:0}
+.oc-layout>.oc-model .oc-selection.has-sample [data-after] {display:none}
+.oc-layout .has-sample button[data-pin] {border-left:0;padding-inline:0}
 .oc-inspect button[data-pin] {display:none}
 .oc-reference {font-size:12px;line-height:1.35;color:var(--quiet);margin-top:8px;
   justify-content:space-between;border-top:1px solid var(--line);padding-top:7px}
