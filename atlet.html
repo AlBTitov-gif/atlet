@@ -3319,8 +3319,8 @@ html.timer-alert .rest-pill {
   font-weight: 700;
 }
 .mprog__ring span {
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--text-2);
 }
 .mprog__info {
   min-width: 0;
@@ -3329,16 +3329,17 @@ html.timer-alert .rest-pill {
   font-size: 16px;
   font-weight: 650;
 }
-.mprog__sub {
-  font-size: 12px;
-  color: var(--text-3);
-  margin-top: 3px;
+.mprog__sub,
+.mprog__delta,
+.mprog ~ .hint-box,
+.mprog__exercises .hint-box {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
 }
-.mprog__delta {
-  font-size: 12px;
-  color: var(--text-3);
-  margin-top: 6px;
-}
+.mprog__sub {margin-top: 3px}
+.mprog__delta {margin-top: 6px}
+.mprog__totals .metric__l {color: var(--text-2)}
 .mprog__delta.is-up {
   color: var(--accent);
 }
