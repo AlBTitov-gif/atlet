@@ -30,6 +30,21 @@ function irisWeight(p,u,v) {
   return unitColor((d-.22)*6)*unitColor((1-d)*6);
 }
 
+function loadChannel(heat,start,split,channel) {
+  return heat[start+channel]*(1-split)+heat[start+4+channel]*split;
+}
+
+function inkAt(heat,frontBand,backBand,depth,out) {
+  const fi=Math.max(0,Math.min(5,Math.floor(frontBand)));
+  const bi=Math.max(0,Math.min(5,Math.floor(backBand)));
+  const ft=unitColor((frontBand-fi-.435)/.13);
+  const bt=unitColor((backBand-bi-.435)/.13);
+  const side=unitColor(.5+depth/.92);
+  for(let i=0;i<4;i++) {
+    out[i]=loadChannel(heat,fi*4,ft,i)*side+loadChannel(heat,bi*4+28,bt,i)*(1-side);
+  }
+}
+
 function rasterPiece(part,scene,view,frame,depth,style) {
   const {indices,attributes}=part.mesh, piece=part.piece;
   const bitmap=materialPixels(part.image), portrait=materialPixels(scene.face?.image);
@@ -40,11 +55,11 @@ function rasterPiece(part,scene,view,frame,depth,style) {
   const {width,height,data}=frame;
   const cos=Math.cos(view.angle*Math.PI/180),sin=-Math.sin(view.angle*Math.PI/180);
   const scale=height/view.span;
-  const {skin,hair,iris,shirt,shortsColor,faceTone,likeness,female,heat}=style;
+  const {skin,hair,iris,shirt,shortsColor,likeness,female,heat}=style;
   const neutral=female?[.817,.637,.532]:[.864,.659,.548];
-  const tint=skin.map((v,k)=>Math.min(2.38,Math.max(.31,v/Math.max(.095,faceTone[k]))));
   const bright=unitColor((hair[0]*.33+hair[1]*.51+hair[2]*.16-.38)/.46);
   const points=new Float32Array(attributes);
+  const ink=new Float32Array(4);
   // Positions, vertex lighting, UVs, local coordinates and article cut.
   for(let i=0;i<points.length;i+=vertexFloats) {
     const x=attributes[i],z=attributes[i+2]-view.pivot;
@@ -61,13 +76,6 @@ function rasterPiece(part,scene,view,frame,depth,style) {
     const visibility=Math.max(.13,attributes[i+14]);
     points[i+3]=(.34+.61*light+.17*fill+.063*Math.abs(ny))*(.4+.6*visibility);
     points[i+4]=.185*rim**3+.08*edge*Math.max(0,.67+ny)+.05*unitColor(-.31*nx+.43*ny+.849*nz)**34;
-    if(heat && piece===0) {
-      const k=attributes[i+13]*4,weight=attributes[i+15]*heat[k+3];
-      points[i+13]=heat[k]*weight;
-      points[i+14]=heat[k+1]*weight;
-      points[i+15]=heat[k+2]*weight;
-      points[i+16]=weight;
-    }
   }
   for(let t=0;t<indices.length;t+=3) {
     const a=indices[t]*vertexFloats,b=indices[t+1]*vertexFloats,c=indices[t+2]*vertexFloats;
@@ -93,7 +101,7 @@ function rasterPiece(part,scene,view,frame,depth,style) {
         const ty=1-(w*points[a+7]+u*points[b+7]+v*points[c+7]);
         const pos=bitmap?pixelOffset(bitmap,tx,ty):0;
         const out=index*4;
-        let r,g,blue,alpha=1;
+        let r,g,blue,alpha=1,dressed=false;
         if(piece===0 || piece===1) {
           const X=w*points[a+8]+u*points[b+8]+v*points[c+8],x=Math.abs(X);
           const y=w*points[a+9]+u*points[b+9]+v*points[c+9];
@@ -107,10 +115,12 @@ function rasterPiece(part,scene,view,frame,depth,style) {
             const cut=style.kit===0?.684:.546;
             const sleeve=style.kit===2?(length<.46 || arm<.42):(arm<.33 && x<12.5+83*(.834-y));
             if((style.kit || female) && y>cut && y<collar && (sleeve || (female && y<.79 && arm<.18))) {
+              dressed=true;
               const color=style.kit===3 && Math.abs(y-X*.0019-.737)<.027?shortsColor:shirt;
               const edge=y>collar-.008 || y<cut+.015?.67:1;
               r=color[0]*edge;g=color[1]*edge;blue=color[2]*edge;
             } else if(arm<.51 && y>style.hem && y<end) {
+              dressed=true;
               const color=x>12 && Math.abs(z-2.1)<1?shirt:shortsColor;
               const edge=y>end-.024?.58:1;
               r=color[0]*edge;g=color[1]*edge;blue=color[2]*edge;
@@ -168,10 +178,10 @@ function rasterPiece(part,scene,view,frame,depth,style) {
             const l=face[k+1]/255;
             const mask=style.eyeTint?Math.max(irisWeight(style.leftIris,s,q),irisWeight(style.rightIris,s,q))*unitColor((.8-l)*5):0;
             const mix=(1-mask)*weight/255;
-            r=(1-weight)*r+mix*face[k]*tint[0]+iris[0]*mask*weight*(.34+1.85*l);
-            g=(1-weight)*g+mix*face[k+1]*tint[1]+iris[1]*mask*weight*(.34+1.85*l);
-            blue=(1-weight)*blue+mix*face[k+2]*tint[2]+iris[2]*mask*weight*(.34+1.85*l);
-            light+=(.97-light)*weight*.82;
+            r=(1-weight)*r+mix*face[k]+iris[0]*mask*weight*(.34+1.85*l);
+            g=(1-weight)*g+mix*face[k+1]+iris[1]*mask*weight*(.34+1.85*l);
+            blue=(1-weight)*blue+mix*face[k+2]+iris[2]*mask*weight*(.34+1.85*l);
+            light+=(.94-light)*weight*(piece===1 ? .65 : .34);
           }
           if(piece===0 && style.beard && y>.858 && y<.939 && z+female*3.86>5) {
             const h=(y-(female?.9336:.9381))*(female?166:178);
@@ -187,17 +197,30 @@ function rasterPiece(part,scene,view,frame,depth,style) {
             g+=(hair[1]*(.4+l)-g)*amount;
             blue+=(hair[2]*(.4+l)-blue)*amount;
           }
-          if(heat && !piece) {
-            const strength=1-(w*points[a+16]+u*points[b+16]+v*points[c+16]);
-            r=r*strength+w*points[a+13]+u*points[b+13]+v*points[c+13];
-            g=g*strength+w*points[a+14]+u*points[b+14]+v*points[c+14];
-            blue=blue*strength+w*points[a+15]+u*points[b+15]+v*points[c+15];
+          if(heat && !piece && y<.89) {
+            const band=w*points[a+13]+u*points[b+13]+v*points[c+13];
+            const side=w*points[a+15]+u*points[b+15]+v*points[c+15];
+            const along=w*points[a+11]+u*points[b+11]+v*points[c+11];
+            const relative=(r*.29+g*.57+blue*.14)/Math.max(.12,.29*skin[0]+.57*skin[1]+.14*skin[2]);
+            const shade=dressed ? .61*light : Math.min(.93,Math.max(.13,.684*(1+1.28*(relative-1))*light));
+            const neck=.857+(.814+.0035*x-.857)*unitColor((side+3)/7);
+            const belt=style.kit===0 ? .562+.015*female+.005*unitColor(x/16) : .546;
+            const shorts=y>.435 && y<belt && arm<.4 ? Math.max(unitColor((side+2)/1.2),unitColor((y-belt+.027)/.004)) : 0;
+            const mask=unitColor((y-.061)/.008)*unitColor(.5+(neck-y)/.008)*unitColor((2.025-along)/.055)*(1-shorts);
+            const rear=w*points[a+25]+u*points[b+25]+v*points[c+25];
+            inkAt(heat,band,rear,side,ink);
+            const R=ink[0],G=ink[1],B=ink[2],opacity=ink[3]*1.1*mask;
+            const lum=.3*R+.59*G+.11*B,target=.84*shade+.16*lum;
+            const limit=Math.min(1.05,target/Math.max(.001,lum-Math.min(R,G,B)),(1-target)/Math.max(.001,Math.max(R,G,B)-lum));
+            r+=(target+(R-lum)*limit-r*light)*opacity/light;
+            g+=(target+(G-lum)*limit-g*light)*opacity/light;
+            blue+=(target+(B-lum)*limit-blue*light)*opacity/light;
           }
         } else if(piece<=4) {
           if(texture[pos+3]<89) continue;
           const fibers=Math.min(1.9,.25+.68*texture[pos+1]/(255*style.tone));
           let lit=piece===4?fibers*(1-bright)+.72*Math.sqrt(fibers)*bright:piece===2?.74:.32;
-          if(piece<4) alpha=.95-likeness*.75;
+          if(piece<4) {alpha=.95*(1-likeness);if(alpha<.075) continue;}
           else {
             alpha=w*attributes[a+18]+u*attributes[b+18]+v*attributes[c+18];
             if(alpha<.16) continue;

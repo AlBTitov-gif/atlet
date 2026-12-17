@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { characterOptions, characterSettings, figureFields } from '../js/character.js';
 import { comparisonCamera, makeAthlete, studioCamera } from '../js/character/scene.js';
+import { loadBands } from '../js/character/load-zones.js';
 import { studioPalette, vertexFloats } from '../js/character/palette.js';
 import { characterBinary, characterGeometry, characterImageUrl } from '../js/character/assets.js';
 import { runFaceGraph } from '../js/character/face-network.js';
@@ -94,19 +95,30 @@ const haircuts=Object.keys(characterOptions.hair);
 const heat=muscleHeat(Object.fromEntries(MUSCLES.map((k,i)=>[k,i*10])),'goal');
 function checkMesh(scene) {
   const zones=new Set();
-  for(const {mesh:{attributes:v,indices}} of scene.parts) {
+  for(const {piece,mesh:{attributes:v,indices}} of scene.parts) {
     const count=v.length/vertexFloats;
     assert.ok(count>0 && Number.isInteger(count));
     assert.ok(indices.length && indices.length%3===0);
     assert.ok(indices.every(i=>i<count));
     assert.ok(v.every(Number.isFinite));
     for(let i=0;i<v.length;i+=vertexFloats) {
-      if(v[i+15]>.4) zones.add(MUSCLES[v[i+13]]);
+      if(piece || v[i+9]>.815 || v[i+9]<.07 || v[i+11]>1.96) continue;
+      const front=v[i+13],rear=v[i+25],depth=v[i+15];
+      assert.ok(front>=0 && front<=6 && rear>=0 && rear<=6);
+      if(v[i+12]>.8) assert.ok(front>=4 && rear>=4,'torso colour on an arm');
+      if(v[i+9]<.21) assert.ok(front<.5 && rear<.5,'calf gap');
+      if(depth>.46) zones.add(loadBands[Math.round(front)]);
+      if(depth<-.46) zones.add(loadBands[7+Math.round(rear)]);
     }
   }
   assert.deepEqual(zones,new Set(MUSCLES));
   const palette=studioPalette(scene,{heat});
-  assert.equal(palette.heat.length,MUSCLES.length*4);
+  assert.equal(palette.heat.length,loadBands.length*4);
+  for(const [index,muscle] of loadBands.entries()) {
+    const tone=heat[muscle];
+    assert.deepEqual(palette.heat.slice(4*index,4*index+4),[
+      ...tone.color.match(/\d+/g).map(x=>Number(x)/255),Number(tone.opacity)]);
+  }
   assert.ok(palette.heat.every(Number.isFinite));
   assert.equal(studioPalette(scene,{}).heat,null);
   for(const zoom of ['body','torso','face']) {

@@ -10,11 +10,11 @@ layout(location=4) in vec4 part;
 layout(location=5) in vec3 face;
 layout(location=6) in vec3 detail;
 layout(location=7) in vec3 natural;
+layout(location=8) in float posterior;
+out float rearBand;
 uniform vec4 camera;
 uniform vec2 rotation;
 uniform float pivot;
-uniform vec4 heat[11];
-out vec4 loadColor;
 out vec3 n;
 out vec3 detailUV;
 out vec3 naturalUV;
@@ -33,8 +33,7 @@ void main() {
   naturalUV = natural;
   p = local;
   zone = part;
-  loadColor = heat[int(part.y)];
-  loadColor.a *= part.w;
+  rearBand = posterior;
   photo = face;
   tex = vec2(uv.x,1.-uv.y);
 }`;
@@ -45,8 +44,9 @@ in vec3 n;
 in vec3 detailUV;
 in vec3 naturalUV;
 in vec4 p;     // original x, relative height, original z, arm-axis distance
-in vec4 zone;  // arm influence, training region, ambient visibility, region weight
-in vec4 loadColor;
+in vec4 zone;  // arm influence, anatomical band, ambient visibility, depth from bone
+in float rearBand;
+uniform vec4 loads[14];
 in vec3 photo; // portrait u,v, seam weight
 in vec2 tex;
 out vec4 color;
@@ -74,7 +74,6 @@ uniform vec3 hair;
 uniform vec3 iris;
 uniform vec3 shirt;
 uniform vec3 shortsColor;
-uniform vec3 faceTone;
 
 float sat(float v){return clamp(v,0.,1.);}
 float hash(vec2 v) {
@@ -128,7 +127,7 @@ vec3 relief(vec3 albedo,float dressed,out float coverage) {
   float weight=smoothstep(.03,.53,abs(facing))*smoothstep(.016,.052,y)*(1.-smoothstep(.798,.845,y));
   if(weight<.002) return albedo;
   vec2 uv=vec2(facing>0.?detailUV.x:1.-detailUV.x,detailUV.y);
-  vec3 ref=texture(bodyDetail,uv).rgb;
+  vec3 ref=texture(bodyDetail,uv,-.47*mapOpacity).rgb;
   vec3 blurred=textureLod(bodyDetail,uv,3.55).rgb;
   float l=dot(ref,vec3(.29,.57,.14));
   float localLight=dot(blurred,vec3(.29,.57,.14));
@@ -236,19 +235,49 @@ vec3 applyBeard(vec3 base) {
 
 vec3 photoColor() {
   vec3 rgb=texture(portrait,photo.xy).rgb;
+  if(eyeTint==0) return rgb;
   float a=distance(photo.xy,leftIris.xy)/max(.001,leftIris.z);
   float b=distance(photo.xy,rightIris.xy)/max(.001,rightIris.z);
   float d=min(a,b);
-  vec3 tint=clamp(skin/max(faceTone,vec3(.095)),.31,2.38);
-  if(d<1.6) {
-    float l=dot(rgb,vec3(.31,.53,.16));
-    if(eyeTint==1) {
-      float mask=smoothstep(.22,.41,d)*(1.-smoothstep(.79,.99,d))*(1.-smoothstep(.64,.82,l));
-      rgb=mix(rgb,iris*(.34+1.85*l),mask*.89);
-    }
-    tint=mix(vec3(1.),tint,smoothstep(.98,1.6,d));
-  }
-  return rgb*tint;
+  float l=dot(rgb,vec3(.31,.53,.16));
+  float mask=smoothstep(.22,.41,d)*(1.-smoothstep(.79,.99,d))*(1.-smoothstep(.64,.82,l));
+  rgb=mix(rgb,iris*(.34+1.85*l),mask*.89);
+  return rgb;
+}
+
+vec4 loadBand(float coord, int offset) {
+  float band=clamp(coord,0.,6.);
+  int i=min(5,int(band));
+  float aa=clamp(.65*fwidth(band),.04,.13);
+  float split=smoothstep(.5-aa,.5+aa,band-float(i));
+  return mix(loads[i+offset],loads[i+offset+1],split);
+}
+
+// Preserve the luminance of the lit surface as in the original colour
+// blend mode. Boundaries follow the body, even on a rotated, posed limb.
+vec3 trainingColor(vec3 lit, float relative, float dressed, vec3 light) {
+  vec4 ink=mix(loadBand(rearBand,7),loadBand(zone.y,0),smoothstep(-.46,.46,zone.w));
+  float x=abs(p.x);
+  float neck=mix(.857,.814+.0035*x,smoothstep(-3.,4.,zone.w));
+  float mask=smoothstep(.061,.069,p.y)*(1.-smoothstep(neck-.004,neck+.004,p.y))
+             *(1.-smoothstep(1.97,2.025,p.w));
+  // Keep the front of the shorts. On the back, show the gluteal group.
+  float belt=kit==0 ? .562+.015*female+.005*smoothstep(0.,16.,x) : .546;
+  float shorts=smoothstep(.433,.436,p.y)*(1.-smoothstep(belt-.001,belt+.001,p.y));
+  float keep=max(smoothstep(-2.,-.8,zone.w),smoothstep(belt-.027,belt-.023,p.y));
+  mask*=1.-shorts*keep*(1.-smoothstep(.15,.55,zone.x));
+  float brightness=dot(light,vec3(.3,.59,.11));
+  // Retain a little extra local contrast at phone scale.
+  relative=1.+1.28*(relative-1.);
+  float shade=clamp(.684*relative*brightness,.13,.93);
+  shade=mix(shade,.61*brightness,dressed);
+  float target=.84*shade+.16*dot(ink.rgb,vec3(.3,.59,.11));
+  vec3 chroma=ink.rgb-dot(ink.rgb,vec3(.3,.59,.11));
+  float low=min(min(chroma.r,chroma.g),chroma.b);
+  float high=max(max(chroma.r,chroma.g),chroma.b);
+  float limit=min(target/max(.001,-low),(1.-target)/max(.001,high));
+  vec3 dyed=vec3(target)+chroma*min(1.05,limit);
+  return mix(lit,dyed,mask*ink.a*1.1);
 }
 
 void main(){
@@ -274,10 +303,6 @@ void main(){
     if(p.y>.845) base=applyBeard(base);
     gloss=mix(.054,.026,dressed);
     if(dressed>.1) base*=1.+.085*(hash(floor(tex*2450.))-.5);
-    if(mapOpacity>0.) {
-      float weight=loadColor.a*smoothstep(.02,.48,zone.w)*mapOpacity;
-      base=mix(base,loadColor.rgb,weight);
-    }
   } else if(piece==1) {
     if(sampleColor.a<.5) discard;
     float l=dot(sampleColor.rgb,vec3(.299,.587,.114));
@@ -294,14 +319,14 @@ void main(){
     float density=piece==2?1.38:1.04;
     alpha=sat(sampleColor.a*density);
     if(piece==4) alpha*=photo.z;
-    if(alpha<.075) discard;
     float l=dot(sampleColor.rgb,vec3(.299,.587,.114));
     float bright=dot(hair,vec3(.33,.51,.16));
     float fibers=clamp(.25+.68*l/max(.024,tone),.22,1.9);
     base=hair*mix(fibers,.72*sqrt(fibers),smoothstep(.38,.84,bright));
     if(piece==4) base=mix(base,hair*(.76+.64*hash(floor(tex*1236.))),photo.x);
-    if(piece==2) {base=hair*.74;alpha*=1.-likeness*.85;}
-    if(piece==3) {base=hair*.32;alpha*=1.-likeness*.66;}
+    if(piece==2) {base=hair*.74;alpha*=1.-likeness;}
+    if(piece==3) {base=hair*.32;alpha*=1.-likeness;}
+    if(alpha<.075) discard;
     visibility=.96;
     gloss=.067;
   } else if(piece==7) {
@@ -325,7 +350,7 @@ void main(){
   light+=max(0.,N.y)*.055+max(0.,-N.y)*vec3(.092,.069,.061);
   light*=.40+.60*visibility;
   light=mix(light,vec3(.924)+.55*(light-vec3(.91)),bodyCoverage);
-  light=mix(light,vec3(.97)+.23*(light-vec3(.92)),overlay*.92);
+  light=mix(light,vec3(.94),overlay*(piece==1 ? .65 : .34));
   if(piece==0 && dressed<.02) {
     float dark=1.-smoothstep(.26,.64,dot(skin,vec3(.3,.55,.15)));
     light+=dark*.092*diffuse;
@@ -336,5 +361,9 @@ void main(){
   rendered+=vec3(.095,.12,.17)*edge*max(0.,.67+N.y);
   if(piece==4) rendered+=.04*pow(sat(N.y*.95+N.z*.42),12.);
   if(piece==6) rendered+=vec3(.12,.17,.22)*smoothstep(.12,.42,N.x+.42*N.y);
+  if(piece==0 && mapOpacity>0. && p.y<.89) {
+    float relative=dot(base,vec3(.29,.57,.14))/max(.12,dot(skin,vec3(.29,.57,.14)));
+    rendered=trainingColor(rendered,relative,dressed,light);
+  }
   color=vec4(clamp(rendered,0.,1.),alpha);
 }`;
