@@ -56,12 +56,20 @@ export async function openCharacter() {
   await loadSavedPortraits(state.portrait,state.freePortrait).catch(()=>{});
   if(document.getElementById('character-studio')) return;
   const session=characterSession();
+  // The original male has its own editor. Open either 3D draft as female,
+  // preserving existing female settings and leaving storage alone on cancel.
+  for(const {c} of Object.values(session.drafts)) {
+    if(c.model==='f') continue;
+    if(c.hair===characterSettings(null,'m').hair) c.hair=characterSettings(null,'f').hair;
+    c.model='f';
+    c.beard='none';
+  }
   let active=session.active, draft=session.drafts[active];
   let tab='body',angle=0,zoom='body',until='',pending=false,expanded=false;
   let paired=false,reference=null,lens=defaultLens,side=0;
   let profile,current,dates,view,catalogModel,activeInput,sizeStart,mark='height',heightGuide=false;
   const sh=sheet({
-    title:'Персонаж', id:'character-studio', closeOnMask:false, body:studioLayout(),
+    title:'Женский персонаж', id:'character-studio', closeOnMask:false, body:studioLayout(),
     foot:`<button data-undo aria-label="Отменить изменение" title="Отменить">${undoIcon}</button>
       <button data-redo aria-label="Повторить изменение" title="Повторить">${undoIcon}</button>
       <button data-random aria-label="Случайный образ" title="Случайный образ">${icon('sparkles',19)}</button>
@@ -569,10 +577,6 @@ export async function openCharacter() {
     }
     else if(d.key) {
       if(d.key==='build') draft.c=applyFigurePreset(c,d.choice);
-      if(d.key==='model' && c.model!==d.choice) {
-        if(c.hair===characterSettings(null,c.model).hair) c.hair=characterSettings(null,d.choice).hair;
-        if(d.choice==='f') c.beard='none';
-      }
       if(d.key==='faceType') {
         c.usePortrait=false;
         c.tintEyes=false;

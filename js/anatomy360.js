@@ -165,7 +165,7 @@ export function mountAnatomy360(root = document,pct={},mode='goal',original=null
     shown=frame;
     const id=++request;
     plate.setAttribute('aria-busy','true');
-    const render=colors=>drawOriginal(plate,original.sizes,original.c,frame,colors).catch(()=>null);
+    const render=colors=>drawOriginal(plate,original,frame,colors).catch(()=>null);
     let ok=await render(lit?heat:null);
     if(request!==id) return;
     const missingMask=!ok && lit;

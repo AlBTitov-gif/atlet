@@ -5,7 +5,7 @@ import { debounce, uid } from './utils.js';
 import { photosForExport, storePhotos, saveImportBackup, clearPhotoStorage, discardPortrait, storedPortrait, validPortraitFit } from './photos.js';
 import { alignSportDuration } from './activity.js';
 import { characterSettings } from './character.js';
-import { originalSettings } from './character/original-sizes.js';
+import { originalSettings } from './character/original-look.js';
 import { checkedLabs } from './health.js';
 
 const KEY = 'atlet.state.v1';

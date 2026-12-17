@@ -151,7 +151,7 @@ export default function renderProgress() {
       </details>
     </div>
 
-    <div class="section-title"><h2>Прогресс по мышцам</h2>${original?'<button class="link" data-edit-original>Фигура</button>':'<button class="link" data-action="character">Персонаж</button>'}</div>
+    <div class="section-title"><h2>Прогресс по мышцам</h2>${original?'<button class="link" data-edit-original>Внешность</button>':'<button class="link" data-action="character">Персонаж</button>'}</div>
     <div class="pad">
       <div class="card card--pad bodymap-card">
         ${!original && state.settings.character ? `<div class="segmented" data-figure-mode>
@@ -419,7 +419,7 @@ function mountMuscleComparison(root,original,muscle,periods) {
     try {
       await Promise.all(views.map((canvas,i)=>{
         const palette=muscleHeat({[muscle]:periods[i].pct},'goal');
-        return drawOriginal(canvas,original.sizes,original.c,frame,{[muscle]:palette[muscle]});
+        return drawOriginal(canvas,original,frame,{[muscle]:palette[muscle]});
       }));
       done=true;
       details.classList.remove('is-unavailable');

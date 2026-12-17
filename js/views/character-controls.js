@@ -184,8 +184,7 @@ export function studioControls(options) {
     <div class="look-subheading"><b>Черты лица</b><button class="look-link" data-reset-features>Сбросить</button></div>
     ${Object.entries(faceFeatures).map(([key,title])=>studioRange(key,title,c.features[key],-100)).join('')}`;
   const hasMeasurements=free || Object.keys(profile.values).length>0;
-  return `${choices('model',c)}
-    ${free?`<div class="look-free-actions">
+  return `${free?`<div class="look-free-actions">
       <button class="look-row" data-character-tab="sizes">
         ${icon('ruler',18)}<span>Свои размеры<small data-sizes-caption>${sizeCaption(sizes,c,profile)}</small></span>${icon('chevronRight',15)}
       </button>${comparisonButton(options.paired)}

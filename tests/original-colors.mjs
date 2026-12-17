@@ -1,30 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { originalSettings,originalLook,originalTones,editOriginalSize } from '../js/character/original-sizes.js';
+import { originalSettings,originalLook,originalTones } from '../js/character/original-look.js';
 import { originalAppearance,originalInk } from '../js/character/original-colors.js';
-import { figureMeasurements } from '../js/character.js';
 import { migrate } from '../js/store.js';
 
 const look={skin:'tan',hair:'wheat',shorts:'navy'};
-const profile={source:'profile',model:'m',autoBuild:true};
-const auto=originalSettings({source:'free',followWeight:true,dimensions:{weight:110,height:180}});
 const restore=value=>migrate(JSON.parse(JSON.stringify({settings:{originalMale:value}}))).settings.originalMale;
 assert.equal(originalLook(null),undefined);
 assert.equal(originalLook({skin:'source',hair:'source',shorts:'source'}),undefined);
 assert.equal(originalLook({skin:'constructor',shorts:'__proto__',hair:['black']}),undefined);
 assert.deepEqual(originalLook({...look,photo:'discard',skin:'red'}),{hair:'wheat',shorts:'navy'});
-for(const setting of [originalSettings(),auto,{...profile,free:auto}]) {
-  const c=restore({...setting,look:{...look,portrait:'ignored'}});
-  assert.deepEqual(c,{...setting,look});
-  assert.deepEqual(figureMeasurements(c),figureMeasurements(setting));
-  assert.deepEqual(restore({...c,look:{skin:'source'}}),setting);
-  if(setting.source==='free') {
-    for(const key of ['weight','biceps','definition']) {
-      assert.deepEqual(restore(editOriginalSize(c,key,35)).look,look);
-    }
-  }
-}
-assert.deepEqual(restore({...profile,look,free:{...auto,look}}),{...profile,look,free:auto});
+assert.deepEqual(restore({source:'profile',look:{...look,photo:'discard'}}),{model:'m',look});
+assert.deepEqual(originalSettings({look:{skin:'source'}}),{model:'m'});
 
 // A fictional neutral image with a hair sample, two skin samples,
 // a training short, its seam and a black background. No external files.

@@ -1,4 +1,4 @@
-import { originalTones } from './original-sizes.js';
+import { originalTones } from './original-look.js';
 import { plateCurve,profileArmCoverage } from './original.js';
 
 // Lower hair contour in source coordinates. Reuse the same boundary for
@@ -98,7 +98,7 @@ function toneCloth(view,x,y,warm,r) {
 
 // Trace the two small regions once per plate. A single byte encodes the
 // fraction of hair or fabric vs skin. The original lighting and pose drive
-// this mask, even after changing skin tone, measurements or muscle heat.
+// this mask, even after changing skin tone or muscle heat.
 const toneMasks=new WeakMap();
 function toneMask(reference,frame) {
   const known=toneMasks.get(reference);
@@ -125,7 +125,7 @@ export function originalInk(i,opacity,customSkin) {
 }
 
 export function originalAppearance(image,reference,frame,look,map,heat) {
-  if(!look) return image;
+  if(!look?.skin && !look?.hair && !look?.shorts) return image;
   const skin=toneFormula('skin',look.skin),cloth=toneFormula('shorts',look.shorts);
   const hair=toneFormula('hair',look.hair);
   const out=new Uint8ClampedArray(image);

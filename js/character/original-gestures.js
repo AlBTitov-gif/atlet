@@ -1,7 +1,7 @@
 import { originalHit } from './original-canvas.js';
 
-// Both the editor and Progress use the same eight stops. The comparison
-// plate rotates with the current one but cannot open or change a reading.
+// Both the editor and Progress use the same eight stops. Only the map
+// in Progress opens a muscle sheet after a tap.
 export function originalGestures(stage,canvas,{current,rotate,select}) {
   let drag=null,point=null,interaction=0;
   const frame=n=>((n%8)+8)%8;

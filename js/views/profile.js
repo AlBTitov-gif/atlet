@@ -26,8 +26,6 @@ let installOpen = false;
 export default function renderProfile() {
   const s = state.settings;
   const original = malePlateAvailable();
-  const colors = s.originalMale?.look;
-  const colorHead = colors?.hair || colors?.skin;
   const stats = totalStats();
   const streak = currentStreak();
   const program = (state.programs || []).find((p) => p.id === state.activeProgramId);
@@ -38,7 +36,7 @@ export default function renderProfile() {
       <div class="card card--pad profile-head">
         <div class="row">
           <button class="avatar character-avatar" data-action="${original?'original-male':'character'}" aria-label="Настроить персонажа">${original && s.originalMale?
-            colorHead?'<canvas class="oc-avatar" width="480" height="800" aria-hidden="true"></canvas>':
+            s.originalMale.look?'<canvas class="oc-avatar" width="480" height="800" aria-hidden="true"></canvas>':
             `<img class="oc-avatar" src="${anatomyImage('000-body.webp')}" alt="">`:
             !original && s.character ? '<canvas aria-hidden="true"></canvas>' : escapeHtml(initialsOf(s.name))}</button>
           <div class="grow" style="min-width:0">
@@ -47,8 +45,13 @@ export default function renderProfile() {
           </div>
           <button class="btn btn--icon btn--soft" data-action="edit-profile" aria-label="Изменить профиль">${icon('edit', 18)}</button>
         </div>
-        ${original?`<button class="character-link oc-link" data-action="original-male">${icon('ruler',19)}<span class="grow">Мужская фигура</span><small>${s.originalMale?'Изменить':'Настроить'}</small>${icon('chevronRight',15)}</button>`:''}
-        <button class="character-link${original?' oc-secondary':''}" data-action="character">${icon('sparkles',19)}<span class="grow">${original?'Другие персонажи':'Мой персонаж'}</span><small>${original?'3D':s.character?'Изменить':'Создать'}</small>${icon('chevronRight',15)}</button>
+        <button class="character-link${original?' oc-link':''}" data-action="${original?'original-male':'character'}">
+          ${icon('sparkles',19)}<span class="grow">${original?'Внешность персонажа':'Мой персонаж'}</span>
+          <small>${(original?s.originalMale:s.character)?'Изменить':'Настроить'}</small>${icon('chevronRight',15)}
+        </button>
+        <button class="character-link oc-secondary" data-action="${original?'character':'original-male'}">
+          ${icon('user',19)}<span class="grow">${original?'Женский персонаж':'Мужской персонаж'}</span>${icon('chevronRight',15)}
+        </button>
         <div class="metrics" style="margin-top:14px">
           <div class="metric metric--accent"><div class="metric__v">${streak}</div><div class="metric__l">Дней подряд</div></div>
           <div class="metric"><div class="metric__v">${fmtVolume(stats.volume)}</div><div class="metric__l">Всего объём</div></div>
@@ -252,8 +255,7 @@ export default function renderProfile() {
       if(!avatar) return;
       const onError=()=>{if(avatar.isConnected) avatar.parentElement.textContent=initialsOf(s.name);};
       if(avatar.classList.contains('oc-avatar')) {
-        const {sizes,c}=savedOriginal();
-        drawOriginal(avatar,sizes,c,0).catch(onError);
+        drawOriginal(avatar,savedOriginal(),0).catch(onError);
       } else mountSavedFigure(avatar,{zoom:'face',onError});
     },
   };

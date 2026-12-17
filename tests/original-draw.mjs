@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { drawOriginal } from '../js/character/original-canvas.js';
-import { originalSettings } from '../js/character/original-sizes.js';
-import { figureMeasurements } from '../js/character.js';
+import { originalSettings } from '../js/character/original-look.js';
 
 // Delay the synthetic images independently. A slow direction must never
 // overwrite the most recent choice or reappear after an edit.
@@ -27,7 +26,7 @@ function surface() {
 globalThis.document={createElement:surface,getElementById:()=>null};
 
 const canvas=surface(),base=originalSettings();
-const draw=(frame,settings=base,target=canvas)=>drawOriginal(target,figureMeasurements(settings),settings,frame);
+const draw=(frame,settings=base,target=canvas)=>drawOriginal(target,settings,frame);
 const first=draw(0),later=draw(1);
 pending.get(45).resolve();
 assert.equal(await later,true);
@@ -39,19 +38,19 @@ assert.equal(await draw(0),true);
 assert.equal(canvas.dataset.originalView,'0');
 assert.equal(canvas.width,480);
 assert.equal(canvas.height,800);
-const full=originalSettings({build:'full'});
 const pendingBeforeEdit=draw(2);
-await draw(0,full);
+const hair={look:{hair:'ash'}};
+await draw(0,hair);
 const image=canvas.getContext().frame;
 assert.ok(image instanceof ImageData);
 pending.get(90).resolve();
 assert.equal(await pendingBeforeEdit,false);
 assert.equal(canvas.getContext().frame,image);
-await draw(1,full);
-await drawOriginal(canvas,{...figureMeasurements(full)},full,0);
-assert.equal(canvas.getContext().frame,image,'reuse a completed frame of the same size');
-await draw(0,{...full,definition:100});
-assert.notEqual(canvas.getContext().frame,image,'changing relief invalidates the last frame');
+await draw(1,hair);
+await draw(0,{...hair,dimensions:{waist:123},build:'full',definition:0});
+assert.equal(canvas.getContext().frame,image,'obsolete measurements do not change a cached image');
+await draw(0,{look:{hair:'black'}});
+assert.notEqual(canvas.getContext().frame,image,'a new hair colour invalidates the last frame');
 const tinted={...base,look:{skin:'deep',shorts:'blue'}};
 await draw(0,tinted);
 const colored=canvas.getContext().frame;

@@ -1,6 +1,7 @@
 import { anatomyImage,muscleLayers,MASK_PRIORITY } from '../anatomy-regions.js';
-import { originalLocator,originalPixels,originalSurface,originalDefinition,profileArmCoverage } from './original.js';
-import { originalLook } from './original-sizes.js';
+import { profileArmCoverage } from './original.js';
+import { drawHeadwear } from './original-style.js';
+import { originalLook } from './original-look.js';
 import { originalAppearance,originalInk } from './original-colors.js';
 import { originalContours } from './original-contours.js';
 
@@ -40,7 +41,7 @@ function originalSource(image) {
 
 // Priority and split contours are the same as the original eight-view map.
 // Cache the winning muscle at each pixel. This prevents a different colour
-// from showing through a neighbouring mask when the arm changes size.
+// from showing through a neighbouring mask.
 const plateMaps=new Map();
 async function originalMap(angle,number) {
   if(plateMaps.has(angle)) return plateMaps.get(angle);
@@ -93,8 +94,7 @@ export function calibrateOriginalMap(source,map,angle) {
 }
 
 // In both profiles the near arm covers the trunk and part of the thigh.
-// A few coarse legacy masks cross the arm outline. Use the same occlusion
-// as the geometry so those fragments cannot travel with the wrong layer.
+// Correct coarse masks that cross the arm outline.
 function refineProfile(source,zone,opacity,keys,mirrored) {
   const index=name=>keys.indexOf(name);
   const front=index('biceps'),back=index('triceps'),forearm=index('forearms');
@@ -144,7 +144,7 @@ function refineProfile(source,zone,opacity,keys,mirrored) {
 }
 
 // Stop the paint at a slanted wrist line and above each bare foot.
-// Coordinates are on the original illustrations, before changing shape.
+// Coordinates are on the original illustrations.
 const ankleCenters=[[165,305],[195,307],null,[196,314],[168,312]];
 const wristLines=[[68,405,354,.52],[110,384,353,.54],null,[96,400,351,.5],[68,412,358,.5]];
 function paintLimit(angle,x,y) {
@@ -216,8 +216,8 @@ function finishSkinMask(source,zone,opacity,angle) {
   }
 }
 
-// Composition is synchronous. Reuse two scratch canvases even during a
-// long slider drag. Only the finished, independent ImageData is retained.
+// Composition is synchronous. Reuse two scratch canvases even while
+// changing the preview. Only the finished, independent ImageData is retained.
 let tintTools;
 function originalTint(source,map,heat,bare,customSkin) {
   const {zone,opacity,keys}=map;
@@ -248,15 +248,13 @@ function originalTint(source,map,heat,bare,customSkin) {
   return ctx.getImageData(0,0,originalW,originalH).data;
 }
 
-// One body per canvas and at most one revolution of finished frames.
-// Returning to a view needs no new mask, colour blending or deformation.
-// Replacing a size drops the previous snapshot, including after a drag.
-export async function drawOriginal(canvas,sizes,settings,frame,heat=null) {
-  const look=originalLook(settings.look);
-  const shape=JSON.stringify([sizes,originalDefinition(settings,sizes),look]);
+// Only appearance and lighting vary. No diary or body data enters rendering.
+export async function drawOriginal(canvas,settings,frame,heat=null) {
+  const look=originalLook(settings?.look);
+  const styleKey=JSON.stringify(look);
   let job=plateJobs.get(canvas);
-  if(!job || job.shape!==shape) {
-    job={shape,views:new Map(),sequence:0};
+  if(!job || job.styleKey!==styleKey) {
+    job={styleKey,views:new Map(),sequence:0};
     plateJobs.set(canvas,job);
   }
   const id=++job.sequence;
@@ -270,11 +268,16 @@ export async function drawOriginal(canvas,sizes,settings,frame,heat=null) {
       const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),heat?originalMap(angle,number):null]);
       if(stale()) return false;
       const source=originalSource(image);
-      const surface=originalSurface(source,sizes,frame,settings);
-      const styled=originalAppearance(surface,source,frame,look,map,heat);
-      const shaded=map?originalTint(styled,map,heat,surface,look?.skin):styled;
-      const pixels=originalPixels(shaded,sizes,frame,surface);
+      const styled=originalAppearance(source,source,frame,look,map,heat);
+      const pixels=map?originalTint(styled,map,heat,source,look?.skin):styled;
       view=pixels===source?image:new ImageData(pixels,originalW,originalH);
+      if(look?.style || look?.glasses || look?.hat || look?.beard) {
+        const ctx=originalCanvas().getContext('2d',{willReadFrequently:true});
+        if(view instanceof ImageData) ctx.putImageData(view,0,0);
+        else ctx.drawImage(view,0,0);
+        drawHeadwear(ctx,frame,look);
+        view=ctx.canvas;
+      }
     } catch(error) {
       if(stale()) return false;
       throw error;
@@ -287,13 +290,13 @@ export async function drawOriginal(canvas,sizes,settings,frame,heat=null) {
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   if(view instanceof ImageData) ctx.putImageData(view,0,0);
   else ctx.drawImage(view,0,0);
-  job.visible={frame,sizes,settings};
+  job.visible={frame};
   canvas.dataset.originalView=String(angle);
   return true;
 }
 
 // A tap uses the currently displayed plate. Decode colour labels on demand
-// even in plain view. A later turn or size change invalidates a pending tap.
+// even in plain view. A later turn or style change invalidates a pending tap.
 export async function originalHit(canvas,clientX,clientY) {
   const box=canvas.getBoundingClientRect();
   const scale=Math.min(box.width/originalW,box.height/originalH);
@@ -303,15 +306,14 @@ export async function originalHit(canvas,clientX,clientY) {
   if(x<0 || x>=originalW || y<114 || y>705) return null;
   const view=plateJobs.get(canvas)?.visible;
   if(!view) return null;
-  const {frame,sizes,settings}=view;
+  const {frame}=view;
   const angle=45*frame,number=String(angle).padStart(3,'0');
   if(!view.pick) {
     const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),originalMap(angle,number)]);
     if(view!==plateJobs.get(canvas)?.visible) return null;
-    const source=originalSource(image),surface=originalSurface(source,sizes,frame,settings);
-    const locate=originalLocator(surface,sizes,frame);
+    const source=originalSource(image);
     view.pick=(x,y)=>{
-      const i=locate(x,y);
+      const i=y*originalW+x;
       if(i<0 || !map.zone[i] || map.opacity[i]<=20) return null;
       const j=4*i;
       if(source[j]<=55 || source[j]-source[j+2]<15) return null;
