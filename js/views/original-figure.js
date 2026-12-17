@@ -1,6 +1,7 @@
 import { state,save } from '../store.js';
 import { sheet,refresh,toast } from '../ui.js';
-import { characterSettings,figureMeasurements } from '../character.js';
+import { figureMeasurements } from '../character.js';
+import { originalSettings } from '../character/original-sizes.js';
 import { ownerMeasurements } from '../character/viewer.js';
 import { mountOriginalEditor } from '../character/original-editor.js';
 
@@ -12,7 +13,7 @@ export function malePlateAvailable() {
 export function savedOriginal() {
   if(!malePlateAvailable()) return null;
   const saved=state.settings.originalMale || {source:'free',build:'fit'};
-  const c=characterSettings({...saved,model:'m'});
+  const c=originalSettings(saved);
   // Untouched profiles start with the pre-editor CSS map. After saving
   // any build, use the same calibrated colour boundaries as the editor.
   const native=!state.settings.originalMale;
@@ -33,7 +34,7 @@ export function openOriginalMale(load) {
     profile:ownerMeasurements(),saved:state.settings.originalMale,load,
     save(value) {
       const previous=state.settings;
-      state.settings={...previous,originalMale:characterSettings(value)};
+      state.settings={...previous,originalMale:originalSettings(value)};
       if(!save({immediate:true})) {
         state.settings=previous;
         toast('Не удалось сохранить фигуру. Освободите место на устройстве.');

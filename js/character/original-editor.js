@@ -1,4 +1,5 @@
-import { characterSettings,figureFields,figureMeasurements,editFigureSize } from '../character.js';
+import { figureFields,figureMeasurements } from '../character.js';
+import { originalSettings,copyOriginalMeasurements,editOriginalSize } from './original-sizes.js';
 import { muscleHeat } from '../anatomy360.js';
 import { MUSCLES } from '../muscles.js';
 import { originalDefinition } from './original.js';
@@ -10,25 +11,35 @@ const plateFields={
   'Руки':['biceps','forearm','wrist','armLength'],
   'Ноги':['thigh','calf','ankle','inseam']
 };
+const plateHelp={
+  'Корпус':'Плечи измеряют по прямой между их внешними краями. Для талии укажите обхват в узком месте, для живота — на уровне пупка.',
+  'Руки':'Длину руки измеряют от плечевого сустава до запястья. Укажите обхват одной руки.',
+  'Ноги':'Длину ноги измеряют по внутренней стороне от паха до пола без обуви. Укажите обхват одной ноги.'
+};
 const plateNames={thin:'Худое',slim:'Стройное',regular:'Среднее',fit:'Исходное',central:'С животом',lower:'С бёдрами',broad:'Крупное',full:'Полное'};
 
 function studioPlateRange(key) {
   const [label,lo,hi,unit]=key==='definition'?['Рельеф мышц',0,100,'%']:figureFields[key];
-  return `<label class="oc-range"><span>${label}</span>
-    <input data-slider="${key}" type="range" min="${lo}" max="${hi}" step="${key==='definition'?1:.1}" aria-label="${label}">
-    <span class="oc-number"><input type="number" inputmode="decimal" data-size="${key}" min="${lo}" max="${hi}" step="0.1" aria-label="${label}, ${unit}">${unit}</span>
-  </label>`;
+  const step=key==='definition'?1:.1;
+  return `<div class="oc-range">
+    <div class="oc-field"><span>${label}</span>
+      <small data-origin="${key}" hidden></small>
+      <button type="button" data-release="${key}" aria-label="Вернуть исходное значение поля «${label}»" hidden>↺ Сбросить</button>
+    </div>
+    <input data-slider="${key}" type="range" min="${lo}" max="${hi}" step="${step}" aria-label="${label}">
+    <span class="oc-number"><input type="number" inputmode="decimal" data-size="${key}" min="${lo}" max="${hi}" step="${step}" aria-label="${label}, ${unit}">${unit}</span>
+  </div>`;
 }
 
 export function mountOriginalEditor(root,options={}) {
-  const base=characterSettings({source:'free',model:'m',build:'fit'});
+  const base=originalSettings();
   const baseSizes=figureMeasurements(base);
-  const preset=b=>characterSettings({...base,build:b});
-  let user=characterSettings({...options.saved,model:'m',source:'free'});
-  let follow=options.saved?.source==='profile' && !!options.profile;
-  let selected=options.saved && (follow || Object.keys(user.dimensions).length || user.definition!=null)?'':user.build;
+  const preset=build=>originalSettings({build});
+  const saved=originalSettings(options.saved);
+  let follow=saved.source==='profile' && !!options.profile;
+  let user=saved.source==='profile'?saved.free||base:saved;
   let frame=0,mode='off',paired=false;
-  const byProfile=characterSettings({source:'profile',model:'m',autoBuild:true});
+  const byProfile=originalSettings({source:'profile'});
   const measurements=()=>follow?figureMeasurements(byProfile,options.profile):figureMeasurements(user);
   let queued=0,sequence=0,active=false;
   const samples={chest:92,back:76,shoulders:35,biceps:82,triceps:47,forearms:22,
@@ -53,7 +64,10 @@ export function mountOriginalEditor(root,options={}) {
     <div class="oc-controls">
       <div class="oc-heading"><h2>Телосложение</h2><button type="button" data-reset>Сбросить</button></div>
       <div class="oc-presets">${items(['thin','slim','regular','fit','central','lower','broad','full'],'bodyshape',plateNames)}</div>
-      ${options.profile?'<button type="button" class="oc-me" data-use-me>По моим замерам</button>':''}
+      ${options.profile?`<div class="oc-modes" role="group" aria-label="Источник размеров">
+        <button type="button" data-free-mode>Вручную</button>
+        <button type="button" data-use-me>По моим замерам</button>
+      </div><p class="oc-explain"></p>`:''}
       <div class="oc-metrics">${studioPlateRange('height')}${studioPlateRange('weight')}${studioPlateRange('definition')}</div>
       <div class="oc-title">Подсветка мышц</div>
       <div class="oc-heat">
@@ -62,7 +76,7 @@ export function mountOriginalEditor(root,options={}) {
         ${[0,25,50,75,100].map(v=>`<button type="button" data-sample="${v}">${v}%</button>`).join('')}
       </div>
       <div class="oc-title">Замеры</div>
-      ${Object.entries(plateFields).map(([name,keys])=>`<details><summary>${name}</summary>${keys.map(studioPlateRange).join('')}</details>`).join('')}
+      ${Object.entries(plateFields).map(([name,keys])=>`<details><summary>${name}</summary><p class="oc-help">${plateHelp[name]}</p>${keys.map(studioPlateRange).join('')}</details>`).join('')}
       <p class="oc-note" role="status">${options.save?'Изменения фигуры не меняют записи в дневнике.':'Примерка на устройстве. После закрытия настройки сбросятся.'}</p>
     </div>
   </div>`;
@@ -71,20 +85,36 @@ export function mountOriginalEditor(root,options={}) {
   const current=one('[data-figure-out]'),ref=one('[data-base]');
   const msg=one('.oc-note');
   const status=msg.textContent;
-  const hasMeasurements=Object.keys(options.profile?.values||{}).length>0;
-  const followNote=hasMeasurements?'Фигура следует за замерами из дневника. Ручная правка создаст свободный вариант.':
-    'Замеров пока нет. После их добавления фигура изменится автоматически.';
+  const readings=options.profile?.values||{};
+  const known=Object.keys(readings).length;
+  const total=Object.keys(figureFields).length;
+  const followNote='Новые замеры меняют фигуру автоматически. Ручная правка создаст отдельный вариант.';
+  const fields=[...root.querySelectorAll('[data-slider]')].map(input=>{
+    const key=input.dataset.slider;
+    const field=input.closest('.oc-range');
+    return {input,key,number:field.querySelector('[data-size]'),note:field.querySelector('[data-origin]'),release:field.querySelector('[data-release]')};
+  });
+  const hint=one('.oc-explain');
   function refreshFields() {
     const sizes=measurements();
     one('[data-use-me]')?.setAttribute('aria-pressed',String(follow));
-    for(const input of root.querySelectorAll('[data-slider]')) {
-      const key=input.dataset.slider;
-      const number=one('[data-size="'+key+'"]');
+    one('[data-free-mode]')?.setAttribute('aria-pressed',String(!follow));
+    if(hint) hint.textContent=!follow?'Здесь можно менять фигуру независимо от дневника.':
+      known?`Учтено ${known} из ${total} замеров.${known<total?' Остальные рассчитаны.':''}`:
+      'Добавьте замеры в «Прогрессе», и фигура изменится автоматически.';
+    for(const {input,key,number,note,release} of fields) {
       const value=key==='definition'?originalDefinition(follow?byProfile:user,sizes):sizes[key];
       input.value=String(value);
       input.style.setProperty('--pos',100*(value-input.min)/(input.max-input.min)+'%');
       if(document.activeElement!==number) number.value=String(value);
+      const fixed=key==='definition'?user.definition!=null:user.dimensions[key] && !user.linked.includes(key);
+      release.hidden=follow || !fixed;
+      const date=options.profile?.dates?.[key];
+      note.hidden=!follow;
+      if(follow) note.textContent=!readings[key]?'Расчёт':date?date.split('-').reverse().join('.'):'Профиль';
     }
+    const template=!follow && user.definition==null?figureMeasurements(preset(user.build)):null;
+    const selected=template && Object.keys(template).every(k=>template[k]===sizes[k])?user.build:'';
     for(const button of root.querySelectorAll('[data-bodyshape]')) button.setAttribute('aria-pressed',String(selected===button.dataset.bodyshape));
   }
   function queue() {
@@ -109,25 +139,18 @@ export function mountOriginalEditor(root,options={}) {
       }
     });
   }
-  function change(key,n,origin=user) {
+  function change(key,n) {
     if(follow) {
       const sizes=measurements();
-      origin=characterSettings({...base,dimensions:sizes,
-        definition:sizes.bodyfat?originalDefinition(byProfile,sizes):undefined,
-        linked:Object.keys(sizes).filter(k=>!options.profile.values[k])});
+      user=copyOriginalMeasurements(sizes,options.profile,sizes.bodyfat?originalDefinition(byProfile,sizes):undefined);
       follow=false;
-      if(dragBase) dragBase=origin;
     }
-    user=key==='definition'?characterSettings({...origin,definition:n}):
-      editFigureSize(key==='height'||key==='weight'?{...origin,followWeight:true}:origin,key,n);
-    selected='';
+    user=editOriginalSize(user,key,n);
     refreshFields();queue();
   }
-  let dragBase=null;
-  for(const input of root.querySelectorAll('[data-slider]')) {
-    input.addEventListener('pointerdown',()=>{dragBase=user;});
-    input.addEventListener('input',()=>change(input.dataset.slider,Number(input.value),dragBase||user));
-    for(const event of ['pointerup','pointercancel','blur','change']) input.addEventListener(event,()=>{dragBase=null;});
+  for(const {input,key,release} of fields) {
+    input.addEventListener('input',()=>change(key,Number(input.value)));
+    release.addEventListener('click',()=>{change(key,null);input.focus({preventScroll:true});});
   }
   for(const input of root.querySelectorAll('[data-size]')) {
     input.addEventListener('change',()=>{
@@ -167,7 +190,7 @@ export function mountOriginalEditor(root,options={}) {
     if(d.rotate) return turn(Number(d.rotate));
     if('view' in d) frame=Number(d.view);
     else if(d.bodyshape || 'reset' in d) {
-      follow=false;selected=d.bodyshape||'fit';user=preset(selected);
+      follow=false;user=preset(d.bodyshape||'fit');
       if(!d.bodyshape) {frame=0;light('off');}
     } else if('sample' in d) light(d.sample);
     else if('pair' in d) {
@@ -175,9 +198,8 @@ export function mountOriginalEditor(root,options={}) {
       button.setAttribute('aria-pressed',String(paired));
       ref.parentElement.hidden=!paired;
       current.nextElementSibling.hidden=!paired;
-    } else if('useMe' in d) {
-      follow=!follow;
-      selected=follow || Object.keys(user.dimensions).length || user.definition!=null?'':user.build;
+    } else if('useMe' in d || 'freeMode' in d) {
+      follow='useMe' in d;
     } else return;
     refreshFields();queue();
   });
@@ -185,7 +207,7 @@ export function mountOriginalEditor(root,options={}) {
     const field=document.activeElement;
     // Safari may leave the numeric field focused when a button is tapped.
     if(root.contains(field) && field.matches('[data-size]')) field.blur();
-    options.save(follow?byProfile:user);
+    options.save(follow?{...byProfile,free:user}:user);
   });
   light(mode);refreshFields();queue();
 }

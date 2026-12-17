@@ -117,6 +117,7 @@ const CORE = [
   './js/views/character-controls.js',
   './js/views/character.js',
   './js/views/original-figure.js',
+  './js/character/original-sizes.js',
   './js/character/original.js',
   './js/character/original-editor.js',
   './js/character/original-canvas.js',
