@@ -51,7 +51,11 @@ for(const [height,weight] of [[180,84],[184.5,102.2],[165,65.5]]) {
     const v=read(c);
     assert.equal(v.weight,weight);
     assert.equal(v.height,height);
-    assert.deepEqual(v,read({...originalPreset(name),dimensions:{height,weight}}));
+    const plain=read({...originalPreset(name),dimensions:{height,weight}});
+    if(name==='thin') {
+      assert.ok(v.chest<plain.chest && v.shoulders<plain.shoulders);
+      assert.deepEqual({...v,chest:plain.chest,shoulders:plain.shoulders},plain);
+    } else assert.deepEqual(v,plain);
     assert.deepEqual(read(restore(c)),v);
     const saved=restore({...c,keepSize:true});
     assert.equal(saved.keepSize,true);
@@ -67,6 +71,12 @@ for(const [height,weight] of [[180,84],[184.5,102.2],[165,65.5]]) {
   }
   assert.equal(new Set(variants).size,8);
 }
+const narrow=originalPreset('thin',{height:180,weight:84});
+const slim=originalPreset('slim',{height:180,weight:84});
+assert.ok(read(slim).chest-read(narrow).chest>=7);
+assert.ok(read(slim).shoulders-read(narrow).shoulders>=3);
+assert.equal(read(edit(edit(narrow,'chest',101),'weight',98)).chest,101);
+assert.deepEqual(read(originalPreset('thin',{height:178,weight:53})),read(originalPreset('thin')));
 assert.equal(restore({source:'profile',keepSize:true}).keepSize,true);
 assert.equal(restore({keepSize:'no',fitted:'false'}).keepSize,undefined);
 assert.equal(restore({fitted:1}).fitted,undefined);

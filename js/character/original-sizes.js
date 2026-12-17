@@ -72,11 +72,27 @@ export function originalSettings(raw) {
 // Fitting a template to a pair of numbers must preserve its own distribution
 // of mass. Only "Рост и вес" follows the neutral weight curve. In particular,
 // two different presets at the same height and weight should stay distinct.
+function fittedMeasurements(build,height,weight) {
+  const template={model:'m',source:'free',build};
+  const sizes=figureMeasurements({...template,dimensions:{height,weight}});
+  if(build==='thin') {
+    // At higher weights the generic preset scale almost erases the
+    // narrower upper frame. Keep part of that difference, without
+    // changing the template at its own weight or any actual tape reading.
+    const start=figureMeasurements({...template,dimensions:{height}});
+    for(const [key,limit] of [['shoulders',1.8],['chest',6]]) {
+      const gain=Math.max(0,sizes[key]-start[key]);
+      sizes[key]=Math.round(10*(sizes[key]-Math.min(limit,.31*gain)))/10;
+    }
+  }
+  return sizes;
+}
+
 export function originalPreset(build,sizes) {
   const c=manualOriginal({build});
   if(!sizes) return c;
   const {height,weight}=sizes;
-  const origin=figureMeasurements({...c,dimensions:{height,weight}});
+  const origin=fittedMeasurements(c.build,height,weight);
   return {...c,fitted:true,origin,dimensions:{...origin},linked:[...originalKeys]};
 }
 
@@ -136,9 +152,7 @@ export function editOriginalSize(raw,key,value) {
     fixed[key]=Math.round(10*Math.max(lo,Math.min(hi,value)))/10;
   }
   const height=fixed.height||origin.height,weight=fixed.weight||origin.weight;
-  const sizes=free.fitted?
-    figureMeasurements({model:'m',source:'free',build:free.build,dimensions:{height,weight}}):
-    scaledOriginal(origin,height,weight);
+  const sizes=free.fitted?fittedMeasurements(free.build,height,weight):scaledOriginal(origin,height,weight);
   for(const [name,related,factor] of originalPairs) {
     if(!fixed[name] && fixed[related]) sizes[name]+=factor*(fixed[related]-sizes[related]);
   }
