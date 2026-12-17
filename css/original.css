@@ -183,7 +183,11 @@
 .oc-light-picker {display:flex;align-items:center;justify-content:center;color:var(--ink);border-color:var(--line);
   background:#161b22;min-height:45px;min-width:122px;border-radius:13px;white-space:nowrap}
 @supports (width:1cqw) {
- .oc-inspect[data-area=torso] {--oc-focus:33.25%;--oc-width:min(157cqw,129cqh)}
+ /* Frame the torso from the neck to the upper thighs. Clip in source
+    coordinates so the shorter figure never shows part of the face. */
+ .oc-inspect[data-area=torso] {--oc-focus:37.5%;--oc-width:min(157cqw,129cqh)}
+ .oc-inspect[data-area=torso] canvas {clip-path:inset(14.5% 0 39.5%)}
+ .oc-inspect[data-area=torso] .oc-paired {--oc-width:min(100cqw,129cqh)}
  .oc-inspect[data-area=legs] {--oc-focus:72%;--oc-width:min(187cqw,118cqh)}
  .oc-inspect:not([data-area=full]) canvas {
    position:absolute;left:50%;top:50%;width:var(--oc-width);height:auto;max-width:none;max-height:none;
@@ -194,6 +198,10 @@
 /* Show each detail across the width of a narrow phone. Two full-length
    figures always share a baseline, so height can still be compared. */
 @media (max-aspect-ratio:3/4) {
+ /* In a tall single view there is room for the whole head. */
+ .oc-inspect[data-area=torso] .oc-stage:not(.oc-paired) canvas {
+   --oc-width:min(161cqw,97cqh);--oc-focus:30%;clip-path:none
+ }
  .oc-inspect:not([data-area=full]) .oc-paired {flex-direction:column;gap:6px;padding-block:6px}
  .oc-inspect:not([data-area=full]) .oc-paired figure {min-height:0;width:100%}
  .oc-inspect:not([data-area=full]) .oc-paired figcaption {

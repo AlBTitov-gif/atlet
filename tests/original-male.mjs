@@ -107,6 +107,20 @@ for(const frame of [0,2]) {
   assert.ok(widths.at(-1)>1.11*widths.at(-2));
 }
 
+// A wider waist used to squeeze the near half of the forearm. Check the
+// visible span on the actual curved projection, not just its input ratio.
+const stripe=new Uint8ClampedArray(pixels.length);
+for(let y=258;y<=337;y++) for(let x=74;x<=125;x++) stripe[(480*y+x)*4]=200;
+let lastArea=0;
+for(const weight of [53,70,83,98,118,144]) {
+  const sizes=figureMeasurements({source:'profile',model:'m',autoBuild:true},{values:{height:180,weight}});
+  const out=originalPixels(stripe,sizes,0);
+  let area=0;
+  for(let y=293;y<=306;y++) for(let x=0;x<180;x++) if(out[(480*y+x)*4]>96) area++;
+  assert.ok(area>lastArea+14,'forearm gets wider at '+weight+' kg');
+  lastArea=area;
+}
+
 // Synthetic hand markers on both sides of the source. A short arm and
 // shorter inseam used to expose a second set of fingers below each palm.
 const short={...base,armLength:47,inseam:67};
@@ -139,6 +153,20 @@ for(const frame of [2,6]) {
   for(let y=272;y<=325;y++) {
     assert.ok(out[at(252,y)+1]>192,'forearm interrupted at row '+y+' in frame '+frame);
   }
+  // With the hand lifted well above the hem, no trace of the original
+  // thumb should be left on the cloth. Use grey fabric and a red thumb.
+  side.fill(0);
+  for(let y=230;y<470;y++) for(let x=200;x<302;x++) side.set([101,101,101,255],at(x,y));
+  for(let y=377;y<387;y++) for(let x=207;x<219;x++) side[at(x,y)]=255;
+  const hand=originalPixels(side,short,frame);
+  let count=0;
+  for(let y=300;y<490;y++) for(let x=160;x<322;x++) {
+    const k=at(x,y);
+    if(hand[k]-hand[k+1]<=8) continue;
+    assert.ok(y>=350 && y<=370,'stray thumb on shorts at '+x+', '+y);
+    count++;
+  }
+  assert.ok(count>50,'the lifted thumb is still visible');
 }
 
 // Deliberately leave holes in a synthetic muscle surrounded by a dark
