@@ -29,8 +29,8 @@ function studioLayout() {
       <canvas data-figure-preview role="img" aria-label="Объёмный персонаж. Тяните для поворота, меняйте масштаб двумя пальцами или клавишами плюс и минус." tabindex="0"></canvas>
       <div class="look-grip" role="slider" data-grip hidden tabindex="0"></div>
       <div class="look-pair" aria-live="polite" hidden>
-        <div><time data-earlier></time><b data-earlier-size></b></div>
-        <div>Сейчас<b data-now-size></b></div>
+        <div><time data-earlier></time><span data-first-label hidden>Исходная</span><b data-earlier-size></b></div>
+        <div><span data-last-label>Сейчас</span><b data-now-size></b></div>
       </div>
       <span class="look-status" role="status">Загружаем модель…</span>
       <button data-turn="-1" aria-label="Повернуть влево">${icon('chevronLeft',23)}</button>
@@ -53,7 +53,7 @@ export function openCharacter() {
   const session=characterSession();
   let active=session.active, draft=session.drafts[active];
   let tab='body',angle=0,zoom='body',until='',pending=false,expanded=false;
-  let paired=false,lens=defaultLens,side=0;
+  let paired=false,reference=null,lens=defaultLens,side=0;
   let profile,current,dates,view,catalogModel,activeInput,sizeStart,mark='height',heightGuide=false;
   const sh=sheet({
     title:'Персонаж', id:'character-studio', closeOnMask:false, body:studioLayout(),
@@ -106,6 +106,7 @@ export function openCharacter() {
   function updateProfile() {
     // Switching to Free never consults measurement history.
     current=active==='profile'?ownerMeasurements():{};
+    reference=null;
     if(!until) paired=false;
     lens=defaultLens;
     if(paired) zoom='body';
@@ -128,7 +129,8 @@ export function openCharacter() {
     stage.classList.toggle('is-zoomed',lens.scale>1);
     const zoomBtn=find('button[data-zoom]');
     zoomBtn.textContent=paired?'Одна фигура':lens.scale>1?'Сбросить ×'+fmt(lens.scale):{body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
-    view.update({angle,zoom,lens,side,measure:tab==='sizes'?mark:heightGuide?'height':''});
+    view.update({angle,zoom,lens,side,previewPair:!!reference,
+      measure:tab==='sizes'?mark:heightGuide?'height':''});
   }
   function showSize(key) {
     mark=key;
@@ -141,11 +143,17 @@ export function openCharacter() {
     stage.classList.toggle('is-paired',paired);
     find('.look-pair').hidden=!paired;
     if(paired) {
-      const now=figureMeasurements(draft.c,current);
+      const before=reference?.c || draft.c;
+      const previous=reference?figureMeasurements(before):sizes;
+      const now=reference?sizes:figureMeasurements(draft.c,current);
+      const caption=(values,c,p)=>tab==='sizes'?label+' · '+sizeLabel(values,key,c,p):sizeCaption(values,c,p);
+      find('[data-earlier]').hidden=!!reference;
+      find('[data-first-label]').hidden=!reference;
+      find('[data-last-label]').textContent=reference?'Вариант':'Сейчас';
       find('[data-earlier]').textContent=time.textContent;
       find('[data-earlier]').dateTime=until;
-      find('[data-earlier-size]').textContent=label+' · '+sizeLabel(sizes,key,draft.c,profile);
-      find('[data-now-size]').textContent=label+' · '+sizeLabel(now,key,draft.c,current);
+      find('[data-earlier-size]').textContent=caption(previous,before,profile);
+      find('[data-now-size]').textContent=caption(now,draft.c,current);
     }
     find('[data-figure-info]').textContent=tab==='sizes'?`${label} · ${sizeLabel(sizes,key,draft.c,profile)}`:
       sizeCaption(sizes,draft.c,profile);
@@ -157,7 +165,8 @@ export function openCharacter() {
   }
   function redraw() {
     showSize(mark);
-    view.set(draft.c,profile,draft.record,paired?current:null);
+    const first=reference||draft;
+    view.set(first.c,profile,first.record,paired?{c:draft.c,profile:current,record:draft.record}:null);
     updateCamera();
   }
   function render(resetScroll=false) {
@@ -191,6 +200,7 @@ export function openCharacter() {
   }
   function switchTab(next) {
     if(next!=='sizes' && until) {until='';updateProfile();}
+    if(reference && !['body','sizes'].includes(next)) {reference=null;paired=false;}
     tab=next;
     lens=defaultLens;
     zoom=['face','hair','photo'].includes(tab)?'face':'body';
@@ -198,7 +208,7 @@ export function openCharacter() {
     render(true);
   }
   function switchView() {
-    if(paired) {paired=false;return render();}
+    if(paired) {paired=false;reference=null;return render();}
     if(lens.scale>1) {lens=defaultLens;return updateCamera();}
     zoom=({body:'torso',torso:'face',face:'body'})[zoom];
     updateCamera();
@@ -449,6 +459,20 @@ export function openCharacter() {
     if('front' in d) { angle=0; return updateCamera(); }
     if('expand' in d) return expand();
     if('zoom' in d) return switchView();
+    if('compareFree' in d && active==='free') {
+      // Only a preview. Neither the frozen left figure nor its portrait
+      // becomes an extra diary entry or a third persisted character.
+      if(reference) {
+        session.restoreFree(reference);
+        reference=null;
+      } else reference=session.captureFree();
+      paired=!!reference;
+      zoom='body';
+      lens=defaultLens;
+      render();
+      find('[data-compare-free]')?.focus({preventScroll:true});
+      return;
+    }
     if('compare' in d) {paired=!paired;zoom='body';lens=defaultLens;return render();}
     if('retry' in d) {status.textContent='Загружаем модель…'; return redraw();}
     if('file' in d) return input.click();

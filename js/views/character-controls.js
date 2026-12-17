@@ -108,9 +108,17 @@ function currentSizes(c,profile,dates,until,current,paired) {
     ${measureHelp}`;
 }
 
-function freeSizes(c) {
+function comparisonButton(paired) {
+  return `<button class="look-row look-free-compare${paired?' is-pinned':''}" data-compare-free
+      aria-label="${paired?'Вернуть исходную фигуру':'Сравнить варианты фигуры'}">
+    ${icon(paired?'history':'split',17)}<span>${paired?'К исходной':'Сравнить'}</span></button>`;
+}
+
+function freeSizes(c,paired) {
   const sizes=figureMeasurements(c);
-  return `<p>Коснитесь нужного места на фигуре и потяните за стрелку или введите размер ниже. Знак ≈ означает расчётный размер. Профиль не меняется.</p>
+  return `<p>${paired?'Слева исходная фигура. Коснитесь нужной мерки и измените её ниже для фигуры справа. Чтобы править стрелкой на теле, выберите «Одна фигура».':
+    'Коснитесь нужного места на фигуре и потяните за стрелку или введите размер ниже. Знак ≈ означает расчётный размер. Профиль не меняется.'}</p>
+    ${comparisonButton(paired)}
     <button class="look-link" data-reset-sizes>Вернуть размеры выбранного телосложения</button>
     ${Object.entries(figureFields).map(([id,[label,min,max,unit]])=>{
       const value=sizes[id];
@@ -148,7 +156,7 @@ export function studioControls(options) {
   const sizes=figureMeasurements(c,profile);
   const shape=bodyComposition(c,sizes);
   if(tab==='photo') return studioPhoto(options);
-  if(tab==='sizes') return free?freeSizes(c):currentSizes(c,profile,dates,until,options.current,options.paired);
+  if(tab==='sizes') return free?freeSizes(c,options.paired):currentSizes(c,profile,dates,until,options.current,options.paired);
   if(tab==='hair') return studioHair(c);
   if(tab==='outfit') return choices('kit',c)+(c.model==='m' && c.kit==='sport'?'':swatches('shirt',c))
     +choices('bottoms',c)+swatches('shorts',c)+choices('shoes',c);
@@ -159,10 +167,14 @@ export function studioControls(options) {
     ${Object.entries(faceFeatures).map(([key,title])=>studioRange(key,title,c.features[key],-100)).join('')}`;
   const hasMeasurements=free || Object.keys(profile.values).length>0;
   return `${choices('model',c)}
-    <button class="look-row" data-character-tab="sizes">
-      ${icon('ruler',18)}<span>${free?'Свои размеры':hasMeasurements?'Замеры профиля':'Добавить замеры'}</span>
+    ${free?`<div class="look-free-actions">
+      <button class="look-row" data-character-tab="sizes">
+        ${icon('ruler',18)}<span>Свои размеры<small data-sizes-caption>${sizeCaption(sizes,c,profile)}</small></span>${icon('chevronRight',15)}
+      </button>${comparisonButton(options.paired)}
+    </div>`:`<button class="look-row" data-character-tab="sizes">
+      ${icon('ruler',18)}<span>${hasMeasurements?'Замеры профиля':'Добавить замеры'}</span>
       <small data-sizes-caption>${hasMeasurements?sizeCaption(sizes,c,profile):'Рост и вес'}</small>${icon('chevronRight',15)}
-    </button>
+    </button>`}
     ${free?`<div class="look-weight">
       <label for="look-height">Рост при том же весе</label><output data-height-reading>${fmt(sizes.height)} см</output>
       <input id="look-height" type="range" min="${figureFields.height[1]}" max="${figureFields.height[2]}" step=".1"
@@ -177,7 +189,7 @@ export function studioControls(options) {
       c.autoBuild?(hasMeasurements?'Режим «Авто» плавно меняет фигуру по росту и весу. Обхваты уточняют форму отдельных частей тела.':
       'Сейчас показан пример. Укажите рост и вес для подбора фигуры. Другие замеры уточнят её форму.'):
       'Выбранная основа задаёт недостающие размеры. Введённые мерки сохраняют приоритет.'}
-      ${free?' Для изменения одной мерки откройте «Свои размеры».':''}</p>
+      ${free?' Для изменения одной мерки откройте «Свои размеры». Нажмите «Сравнить», чтобы оставить исходную фигуру слева и менять правую. Сохранится выбранный вариант справа.':''}</p>
     ${swatches('skin',c)}
     ${studioRange('muscularity','Развитость мышц',shape.muscularity,0,100,true)}
     ${studioRange('bellyCurve','Выступ живота',shape.bellyCurve,0,100,true)}

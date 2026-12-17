@@ -226,6 +226,9 @@ for(const model of ['m','f']) {
   checkMesh(extreme);
   for(const canvas of [{width:155,height:262},{width:230,height:611}]) {
     const cam=comparisonCamera(canvas,shapes[0],shapes[2],{angle:56,measure:'waist'});
+    const preview={angle:28,measure:'hips',previewPair:true};
+    assert.deepEqual(comparisonCamera(canvas,shapes[0],shapes[2],preview),
+      comparisonCamera(canvas,shapes[0],shapes[1],preview));
     assert.deepEqual(cam,comparisonCamera(canvas,shapes[2],shapes[0],{angle:56,measure:'waist'}));
     for(const figure of [shapes[0],shapes[2]]) {
       assert.ok(figure.crown<cam.span*.5+cam.center);

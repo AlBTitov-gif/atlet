@@ -15,11 +15,19 @@ export function portraitSlot(source) {
   return source==='free'?'freePortrait':'portrait';
 }
 
+function sceneRequest(raw,profile,record) {
+  const c=resolvedCharacter(raw,profile);
+  const key=JSON.stringify([c.model,c.build,c.hair,c.glasses,c.features,c.faceType,c.shoes,
+    c.likeness,c.muscularity,c.bellyCurve,c.mirrorHair,c.hairReveal,c.hairVolume,c.hairLength,
+    figureMeasurements(c,profile)]);
+  return {c,profile,record:c.usePortrait?record:null,key};
+}
+
 // One controller per visible canvas. Coalesce rapid slider and pointer changes.
 // Only rebuild the mesh when shape, accessories or the source face change.
 export function createFigureView(canvas,options={}) {
   const view={angle:options.angle||0,zoom:options.zoom||'body',heat:options.heat||null};
-  let scene,comparison,half,camera,meshKey,meshRecord,frame,queued;
+  let scene,comparison,half,camera,frame,queued;
   let revision=0,stopped=false,loading=0;
   function paintComparison(ratio) {
     if(!half) half=document.createElement('canvas');
@@ -58,6 +66,19 @@ export function createFigureView(canvas,options={}) {
     canvas.setAttribute('aria-busy','false');
     options.onFrame?.(scene,view,camera,comparison,handle);
   }
+  async function prepare(request,previous,id) {
+    if(!request) return null;
+    const {c,profile,key,record}=request;
+    // Keep an unmodified comparison in memory while the editable figure
+    // changes. Colours and muscle definition are applied at draw time.
+    if(previous?.key===key && previous.record===record) return {...previous,c};
+    const face=record ? await decodePortrait(record).catch(()=>null) : null;
+    if(stopped || id!==revision || !canvas.isConnected) return null;
+    const next=await makeAthlete(c,profile,face);
+    if(stopped || id!==revision || !canvas.isConnected) return null;
+    if(record && !face) options.onPortraitError?.();
+    return {...next,key,record};
+  }
   async function render() {
     frame=0;
     if(stopped || !canvas.isConnected) return;
@@ -67,27 +88,14 @@ export function createFigureView(canvas,options={}) {
     try {
       if(task) {
         loading=id;
-        const {c,profile,record,other}=task;
-        const key=JSON.stringify([c.model,c.build,c.hair,c.glasses,c.features,c.faceType,c.shoes,
-          c.likeness,c.muscularity,c.bellyCurve,c.mirrorHair,c.hairReveal,c.hairVolume,c.hairLength,
-          figureMeasurements(c,profile),other && figureMeasurements(c,other)]);
-        if(!scene || meshKey!==key || meshRecord!==record) {
-          const face=record ? await decodePortrait(record).catch(()=>null) : null;
-          if(stopped || id!==revision || !canvas.isConnected) return;
-          const next=await makeAthlete(c,profile,face);
-          if(stopped || id!==revision || !canvas.isConnected) return;
-          const second=other?await makeAthlete(c,other,face):null;
-          if(stopped || id!==revision || !canvas.isConnected) return;
-          scene=next;
-          comparison=second;
-          if(!second) half=null;
-          meshKey=key;
-          meshRecord=record;
-          if(record && !face) options.onPortraitError?.();
-        } else {
-          scene.c=c;
-          if(comparison) comparison.c=resolvedCharacter(c,other);
-        }
+        const {main,other}=task;
+        const next=await prepare(main,!other && comparison?comparison:scene,id);
+        if(!next || stopped || id!==revision || !canvas.isConnected) return;
+        const second=await prepare(other,comparison||next,id);
+        if(stopped || id!==revision || !canvas.isConnected) return;
+        scene=next;
+        comparison=second;
+        if(!second) half=null;
       }
       loading=0;
       paint();
@@ -103,9 +111,9 @@ export function createFigureView(canvas,options={}) {
     if(!frame && !stopped) frame=requestAnimationFrame(render);
   }
   function set(raw,profile,record,other=null) {
-    const c=resolvedCharacter(raw,profile);
     revision++;
-    queued={c,profile,record:c.usePortrait?record:null,other};
+    queued={main:sceneRequest(raw,profile,record),
+      other:other && sceneRequest(other.c,other.profile,other.record)};
     canvas.setAttribute('aria-busy','true');
     schedule();
   }
@@ -113,7 +121,7 @@ export function createFigureView(canvas,options={}) {
     stopped=true;
     observer?.disconnect();
     cancelAnimationFrame(frame);
-    scene=comparison=half=meshRecord=queued=null;
+    scene=comparison=half=queued=null;
   }
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
     if(!canvas.isConnected) stop();

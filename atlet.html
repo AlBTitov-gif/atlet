@@ -3626,6 +3626,12 @@ html.timer-alert .rest-pill {
 .look-row span,.look-subheading b { flex:1; }
 .look-row small { color:var(--text-2); font-size:12px; font-weight:500; }
 .look-row > svg:first-child { color:var(--look-green); }
+.look-free-actions { display:grid; grid-template-columns:minmax(0,1.42fr) minmax(0,1fr); gap:7px; }
+.look-free-actions .look-row { margin:0; padding-block:8px; }
+.look-free-actions small { display:block; font-size:11.5px; font-variant-numeric:tabular-nums; margin-top:3px; }
+.look-free-compare { justify-content:center; font-size:13px; }
+.look-free-compare span { flex:0 0 auto; }
+.look-free-compare.is-pinned { color:var(--look-green); background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent); }
 .look-link { color:var(--look-green); font-size:13px; font-weight:610; padding:7px 0; }
 .look-license { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.5 system-ui,sans-serif; }
 .look-range,.look-dimension {
@@ -3774,6 +3780,7 @@ html.timer-alert .rest-pill {
   #character-studio .sheet__close { margin:0 0 0 8px; }
   .look-modes button { font-size:14px; min-height:33px; padding:4px 16px; }
   .character-stage { flex:1.16; height:100%; min-width:0; }
+  .character-stage.is-paired { flex:1.64; }
   .character-tabs { margin-top:0; }
   #character-studio .sheet__foot { border:0; gap:9px; padding-block:14px; }
   #character-studio .sheet__foot .btn { margin-left:auto; flex:0 1 270px; }
@@ -13255,10 +13262,13 @@ function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measure='',s
 // Both figures share the scale in cm, the camera rotation, and the ground
 // plane. Fitting each separately would hide changes in height and width.
 function comparisonCamera(canvas,first,second,view) {
-  const height=Math.max(first.crown,second.crown);
-  const radius=Math.max(first.radius,second.radius);
+  // Leave room to move both free sliders. Otherwise a taller or wider
+  // variant would continually resize the fixed reference on narrow screens.
+  const height=Math.max(first.crown,second.crown,view.previewPair?201:0);
+  const radius=Math.max(first.radius,second.radius,view.previewPair?56:0);
   const span=Math.max(height*1.05,radius*2.17*canvas.height/canvas.width);
-  return {angle:view.angle,pivot:3,center:span*.47,span,measure:view.measure,side:view.side,paired:true};
+  const center=Math.min(span*.47,height*.5);
+  return {angle:view.angle,pivot:3,center,span,measure:view.measure,side:view.side,paired:true};
 }
 
 function paintAthlete(target,scene,view={},camera=studioCamera(target,scene,view)) {
@@ -13526,11 +13536,19 @@ function portraitSlot(source) {
   return source==='free'?'freePortrait':'portrait';
 }
 
+function sceneRequest(raw,profile,record) {
+  const c=resolvedCharacter(raw,profile);
+  const key=JSON.stringify([c.model,c.build,c.hair,c.glasses,c.features,c.faceType,c.shoes,
+    c.likeness,c.muscularity,c.bellyCurve,c.mirrorHair,c.hairReveal,c.hairVolume,c.hairLength,
+    figureMeasurements(c,profile)]);
+  return {c,profile,record:c.usePortrait?record:null,key};
+}
+
 // One controller per visible canvas. Coalesce rapid slider and pointer changes.
 // Only rebuild the mesh when shape, accessories or the source face change.
 function createFigureView(canvas,options={}) {
   const view={angle:options.angle||0,zoom:options.zoom||'body',heat:options.heat||null};
-  let scene,comparison,half,camera,meshKey,meshRecord,frame,queued;
+  let scene,comparison,half,camera,frame,queued;
   let revision=0,stopped=false,loading=0;
   function paintComparison(ratio) {
     if(!half) half=document.createElement('canvas');
@@ -13569,6 +13587,19 @@ function createFigureView(canvas,options={}) {
     canvas.setAttribute('aria-busy','false');
     options.onFrame?.(scene,view,camera,comparison,handle);
   }
+  async function prepare(request,previous,id) {
+    if(!request) return null;
+    const {c,profile,key,record}=request;
+    // Keep an unmodified comparison in memory while the editable figure
+    // changes. Colours and muscle definition are applied at draw time.
+    if(previous?.key===key && previous.record===record) return {...previous,c};
+    const face=record ? await decodePortrait(record).catch(()=>null) : null;
+    if(stopped || id!==revision || !canvas.isConnected) return null;
+    const next=await makeAthlete(c,profile,face);
+    if(stopped || id!==revision || !canvas.isConnected) return null;
+    if(record && !face) options.onPortraitError?.();
+    return {...next,key,record};
+  }
   async function render() {
     frame=0;
     if(stopped || !canvas.isConnected) return;
@@ -13578,27 +13609,14 @@ function createFigureView(canvas,options={}) {
     try {
       if(task) {
         loading=id;
-        const {c,profile,record,other}=task;
-        const key=JSON.stringify([c.model,c.build,c.hair,c.glasses,c.features,c.faceType,c.shoes,
-          c.likeness,c.muscularity,c.bellyCurve,c.mirrorHair,c.hairReveal,c.hairVolume,c.hairLength,
-          figureMeasurements(c,profile),other && figureMeasurements(c,other)]);
-        if(!scene || meshKey!==key || meshRecord!==record) {
-          const face=record ? await decodePortrait(record).catch(()=>null) : null;
-          if(stopped || id!==revision || !canvas.isConnected) return;
-          const next=await makeAthlete(c,profile,face);
-          if(stopped || id!==revision || !canvas.isConnected) return;
-          const second=other?await makeAthlete(c,other,face):null;
-          if(stopped || id!==revision || !canvas.isConnected) return;
-          scene=next;
-          comparison=second;
-          if(!second) half=null;
-          meshKey=key;
-          meshRecord=record;
-          if(record && !face) options.onPortraitError?.();
-        } else {
-          scene.c=c;
-          if(comparison) comparison.c=resolvedCharacter(c,other);
-        }
+        const {main,other}=task;
+        const next=await prepare(main,!other && comparison?comparison:scene,id);
+        if(!next || stopped || id!==revision || !canvas.isConnected) return;
+        const second=await prepare(other,comparison||next,id);
+        if(stopped || id!==revision || !canvas.isConnected) return;
+        scene=next;
+        comparison=second;
+        if(!second) half=null;
       }
       loading=0;
       paint();
@@ -13614,9 +13632,9 @@ function createFigureView(canvas,options={}) {
     if(!frame && !stopped) frame=requestAnimationFrame(render);
   }
   function set(raw,profile,record,other=null) {
-    const c=resolvedCharacter(raw,profile);
     revision++;
-    queued={c,profile,record:c.usePortrait?record:null,other};
+    queued={main:sceneRequest(raw,profile,record),
+      other:other && sceneRequest(other.c,other.profile,other.record)};
     canvas.setAttribute('aria-busy','true');
     schedule();
   }
@@ -13624,7 +13642,7 @@ function createFigureView(canvas,options={}) {
     stopped=true;
     observer?.disconnect();
     cancelAnimationFrame(frame);
-    scene=comparison=half=meshRecord=queued=null;
+    scene=comparison=half=queued=null;
   }
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
     if(!canvas.isConnected) stop();
@@ -15021,7 +15039,18 @@ function characterSession() {
     drafts.free.c=characterSettings({...drafts.free.c,model:c.model,build:c.build,
       muscularity,bellyCurve,definition,dimensions:sizes,linked:Object.keys(sizes),followWeight:false});
   }
-  return {drafts,remember,travel,commit,copyBuild,active:active?.source==='free'?'free':'profile'};
+  // The left side of a free comparison belongs to this editor session only.
+  // Restoring it is itself undoable, even after changing several controls.
+  function captureFree() {
+    return snapshot(drafts.free);
+  }
+  function restoreFree(reference) {
+    if(reference?.c?.source!=='free') return;
+    remember(drafts.free);
+    Object.assign(drafts.free,snapshot(reference));
+  }
+  return {drafts,remember,travel,commit,copyBuild,captureFree,restoreFree,
+    active:active?.source==='free'?'free':'profile'};
 }
 
 /* ===== js\character\camera-controls.js ===== */
@@ -15933,9 +15962,17 @@ function currentSizes(c,profile,dates,until,current,paired) {
     ${measureHelp}`;
 }
 
-function freeSizes(c) {
+function comparisonButton(paired) {
+  return `<button class="look-row look-free-compare${paired?' is-pinned':''}" data-compare-free
+      aria-label="${paired?'Вернуть исходную фигуру':'Сравнить варианты фигуры'}">
+    ${icon(paired?'history':'split',17)}<span>${paired?'К исходной':'Сравнить'}</span></button>`;
+}
+
+function freeSizes(c,paired) {
   const sizes=figureMeasurements(c);
-  return `<p>Коснитесь нужного места на фигуре и потяните за стрелку или введите размер ниже. Знак ≈ означает расчётный размер. Профиль не меняется.</p>
+  return `<p>${paired?'Слева исходная фигура. Коснитесь нужной мерки и измените её ниже для фигуры справа. Чтобы править стрелкой на теле, выберите «Одна фигура».':
+    'Коснитесь нужного места на фигуре и потяните за стрелку или введите размер ниже. Знак ≈ означает расчётный размер. Профиль не меняется.'}</p>
+    ${comparisonButton(paired)}
     <button class="look-link" data-reset-sizes>Вернуть размеры выбранного телосложения</button>
     ${Object.entries(figureFields).map(([id,[label,min,max,unit]])=>{
       const value=sizes[id];
@@ -15973,7 +16010,7 @@ function studioControls(options) {
   const sizes=figureMeasurements(c,profile);
   const shape=bodyComposition(c,sizes);
   if(tab==='photo') return studioPhoto(options);
-  if(tab==='sizes') return free?freeSizes(c):currentSizes(c,profile,dates,until,options.current,options.paired);
+  if(tab==='sizes') return free?freeSizes(c,options.paired):currentSizes(c,profile,dates,until,options.current,options.paired);
   if(tab==='hair') return studioHair(c);
   if(tab==='outfit') return choices('kit',c)+(c.model==='m' && c.kit==='sport'?'':swatches('shirt',c))
     +choices('bottoms',c)+swatches('shorts',c)+choices('shoes',c);
@@ -15984,10 +16021,14 @@ function studioControls(options) {
     ${Object.entries(faceFeatures).map(([key,title])=>studioRange(key,title,c.features[key],-100)).join('')}`;
   const hasMeasurements=free || Object.keys(profile.values).length>0;
   return `${choices('model',c)}
-    <button class="look-row" data-character-tab="sizes">
-      ${icon('ruler',18)}<span>${free?'Свои размеры':hasMeasurements?'Замеры профиля':'Добавить замеры'}</span>
+    ${free?`<div class="look-free-actions">
+      <button class="look-row" data-character-tab="sizes">
+        ${icon('ruler',18)}<span>Свои размеры<small data-sizes-caption>${sizeCaption(sizes,c,profile)}</small></span>${icon('chevronRight',15)}
+      </button>${comparisonButton(options.paired)}
+    </div>`:`<button class="look-row" data-character-tab="sizes">
+      ${icon('ruler',18)}<span>${hasMeasurements?'Замеры профиля':'Добавить замеры'}</span>
       <small data-sizes-caption>${hasMeasurements?sizeCaption(sizes,c,profile):'Рост и вес'}</small>${icon('chevronRight',15)}
-    </button>
+    </button>`}
     ${free?`<div class="look-weight">
       <label for="look-height">Рост при том же весе</label><output data-height-reading>${fmt(sizes.height)} см</output>
       <input id="look-height" type="range" min="${figureFields.height[1]}" max="${figureFields.height[2]}" step=".1"
@@ -16002,7 +16043,7 @@ function studioControls(options) {
       c.autoBuild?(hasMeasurements?'Режим «Авто» плавно меняет фигуру по росту и весу. Обхваты уточняют форму отдельных частей тела.':
       'Сейчас показан пример. Укажите рост и вес для подбора фигуры. Другие замеры уточнят её форму.'):
       'Выбранная основа задаёт недостающие размеры. Введённые мерки сохраняют приоритет.'}
-      ${free?' Для изменения одной мерки откройте «Свои размеры».':''}</p>
+      ${free?' Для изменения одной мерки откройте «Свои размеры». Нажмите «Сравнить», чтобы оставить исходную фигуру слева и менять правую. Сохранится выбранный вариант справа.':''}</p>
     ${swatches('skin',c)}
     ${studioRange('muscularity','Развитость мышц',shape.muscularity,0,100,true)}
     ${studioRange('bellyCurve','Выступ живота',shape.bellyCurve,0,100,true)}
@@ -16663,8 +16704,8 @@ function studioLayout() {
       <canvas data-figure-preview role="img" aria-label="Объёмный персонаж. Тяните для поворота, меняйте масштаб двумя пальцами или клавишами плюс и минус." tabindex="0"></canvas>
       <div class="look-grip" role="slider" data-grip hidden tabindex="0"></div>
       <div class="look-pair" aria-live="polite" hidden>
-        <div><time data-earlier></time><b data-earlier-size></b></div>
-        <div>Сейчас<b data-now-size></b></div>
+        <div><time data-earlier></time><span data-first-label hidden>Исходная</span><b data-earlier-size></b></div>
+        <div><span data-last-label>Сейчас</span><b data-now-size></b></div>
       </div>
       <span class="look-status" role="status">Загружаем модель…</span>
       <button data-turn="-1" aria-label="Повернуть влево">${icon('chevronLeft',23)}</button>
@@ -16687,7 +16728,7 @@ function openCharacter() {
   const session=characterSession();
   let active=session.active, draft=session.drafts[active];
   let tab='body',angle=0,zoom='body',until='',pending=false,expanded=false;
-  let paired=false,lens=defaultLens,side=0;
+  let paired=false,reference=null,lens=defaultLens,side=0;
   let profile,current,dates,view,catalogModel,activeInput,sizeStart,mark='height',heightGuide=false;
   const sh=sheet({
     title:'Персонаж', id:'character-studio', closeOnMask:false, body:studioLayout(),
@@ -16740,6 +16781,7 @@ function openCharacter() {
   function updateProfile() {
     // Switching to Free never consults measurement history.
     current=active==='profile'?ownerMeasurements():{};
+    reference=null;
     if(!until) paired=false;
     lens=defaultLens;
     if(paired) zoom='body';
@@ -16762,7 +16804,8 @@ function openCharacter() {
     stage.classList.toggle('is-zoomed',lens.scale>1);
     const zoomBtn=find('button[data-zoom]');
     zoomBtn.textContent=paired?'Одна фигура':lens.scale>1?'Сбросить ×'+fmt(lens.scale):{body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
-    view.update({angle,zoom,lens,side,measure:tab==='sizes'?mark:heightGuide?'height':''});
+    view.update({angle,zoom,lens,side,previewPair:!!reference,
+      measure:tab==='sizes'?mark:heightGuide?'height':''});
   }
   function showSize(key) {
     mark=key;
@@ -16775,11 +16818,17 @@ function openCharacter() {
     stage.classList.toggle('is-paired',paired);
     find('.look-pair').hidden=!paired;
     if(paired) {
-      const now=figureMeasurements(draft.c,current);
+      const before=reference?.c || draft.c;
+      const previous=reference?figureMeasurements(before):sizes;
+      const now=reference?sizes:figureMeasurements(draft.c,current);
+      const caption=(values,c,p)=>tab==='sizes'?label+' · '+sizeLabel(values,key,c,p):sizeCaption(values,c,p);
+      find('[data-earlier]').hidden=!!reference;
+      find('[data-first-label]').hidden=!reference;
+      find('[data-last-label]').textContent=reference?'Вариант':'Сейчас';
       find('[data-earlier]').textContent=time.textContent;
       find('[data-earlier]').dateTime=until;
-      find('[data-earlier-size]').textContent=label+' · '+sizeLabel(sizes,key,draft.c,profile);
-      find('[data-now-size]').textContent=label+' · '+sizeLabel(now,key,draft.c,current);
+      find('[data-earlier-size]').textContent=caption(previous,before,profile);
+      find('[data-now-size]').textContent=caption(now,draft.c,current);
     }
     find('[data-figure-info]').textContent=tab==='sizes'?`${label} · ${sizeLabel(sizes,key,draft.c,profile)}`:
       sizeCaption(sizes,draft.c,profile);
@@ -16791,7 +16840,8 @@ function openCharacter() {
   }
   function redraw() {
     showSize(mark);
-    view.set(draft.c,profile,draft.record,paired?current:null);
+    const first=reference||draft;
+    view.set(first.c,profile,first.record,paired?{c:draft.c,profile:current,record:draft.record}:null);
     updateCamera();
   }
   function render(resetScroll=false) {
@@ -16825,6 +16875,7 @@ function openCharacter() {
   }
   function switchTab(next) {
     if(next!=='sizes' && until) {until='';updateProfile();}
+    if(reference && !['body','sizes'].includes(next)) {reference=null;paired=false;}
     tab=next;
     lens=defaultLens;
     zoom=['face','hair','photo'].includes(tab)?'face':'body';
@@ -16832,7 +16883,7 @@ function openCharacter() {
     render(true);
   }
   function switchView() {
-    if(paired) {paired=false;return render();}
+    if(paired) {paired=false;reference=null;return render();}
     if(lens.scale>1) {lens=defaultLens;return updateCamera();}
     zoom=({body:'torso',torso:'face',face:'body'})[zoom];
     updateCamera();
@@ -17083,6 +17134,20 @@ function openCharacter() {
     if('front' in d) { angle=0; return updateCamera(); }
     if('expand' in d) return expand();
     if('zoom' in d) return switchView();
+    if('compareFree' in d && active==='free') {
+      // Only a preview. Neither the frozen left figure nor its portrait
+      // becomes an extra diary entry or a third persisted character.
+      if(reference) {
+        session.restoreFree(reference);
+        reference=null;
+      } else reference=session.captureFree();
+      paired=!!reference;
+      zoom='body';
+      lens=defaultLens;
+      render();
+      find('[data-compare-free]')?.focus({preventScroll:true});
+      return;
+    }
     if('compare' in d) {paired=!paired;zoom='body';lens=defaultLens;return render();}
     if('retry' in d) {status.textContent='Загружаем модель…'; return redraw();}
     if('file' in d) return input.click();

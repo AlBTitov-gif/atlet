@@ -95,10 +95,13 @@ export function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measu
 // Both figures share the scale in cm, the camera rotation, and the ground
 // plane. Fitting each separately would hide changes in height and width.
 export function comparisonCamera(canvas,first,second,view) {
-  const height=Math.max(first.crown,second.crown);
-  const radius=Math.max(first.radius,second.radius);
+  // Leave room to move both free sliders. Otherwise a taller or wider
+  // variant would continually resize the fixed reference on narrow screens.
+  const height=Math.max(first.crown,second.crown,view.previewPair?201:0);
+  const radius=Math.max(first.radius,second.radius,view.previewPair?56:0);
   const span=Math.max(height*1.05,radius*2.17*canvas.height/canvas.width);
-  return {angle:view.angle,pivot:3,center:span*.47,span,measure:view.measure,side:view.side,paired:true};
+  const center=Math.min(span*.47,height*.5);
+  return {angle:view.angle,pivot:3,center,span,measure:view.measure,side:view.side,paired:true};
 }
 
 export function paintAthlete(target,scene,view={},camera=studioCamera(target,scene,view)) {

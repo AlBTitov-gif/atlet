@@ -91,5 +91,16 @@ export function characterSession() {
     drafts.free.c=characterSettings({...drafts.free.c,model:c.model,build:c.build,
       muscularity,bellyCurve,definition,dimensions:sizes,linked:Object.keys(sizes),followWeight:false});
   }
-  return {drafts,remember,travel,commit,copyBuild,active:active?.source==='free'?'free':'profile'};
+  // The left side of a free comparison belongs to this editor session only.
+  // Restoring it is itself undoable, even after changing several controls.
+  function captureFree() {
+    return snapshot(drafts.free);
+  }
+  function restoreFree(reference) {
+    if(reference?.c?.source!=='free') return;
+    remember(drafts.free);
+    Object.assign(drafts.free,snapshot(reference));
+  }
+  return {drafts,remember,travel,commit,copyBuild,captureFree,restoreFree,
+    active:active?.source==='free'?'free':'profile'};
 }
