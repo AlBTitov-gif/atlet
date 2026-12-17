@@ -143,7 +143,8 @@ export function renderHealth({from, to, steps, endurance, total, progressPanels}
     ${guideMarkup(age, settings.gender)}
     ${healthButton('new','+ Добавить анализ',true)}
     ${resultRows || '<div class="health-note">За период анализов нет. Для старых результатов выберите «Всё».</div>'}
-    <div class="health-note">Сравнение по границам бланка не является диагнозом. Для динамики лучше использовать одну лабораторию. Анализы хранятся на устройстве и входят в резервную копию. Для переноса на другое устройство используйте CSV. Замеры тела синхронизируются при подключении личного облака.</div>
+    <div class="health-note">Сравнение по границам бланка не является диагнозом. Для динамики лучше использовать одну лабораторию. При подключении личного облака анализы и замеры синхронизируются, включая изменения и удаления. Они также входят в резервную копию.</div>
+    <button class="link" data-action="cloud-sync">Синхронизация с личным облаком</button>
     ${actions}${healthButton('export','Скачать замеры и анализы за период')}`);
   return {html:bodyPanel + labPanel, mount() {
     for (const btn of document.querySelectorAll('[data-body-key]')) btn.onclick = () => {

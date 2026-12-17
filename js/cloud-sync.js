@@ -5,6 +5,7 @@ import { presetPrograms } from './templates.js';
 import { download } from './utils.js';
 import { diaryRecords, recordsToDiary, mergeDiary } from './cloud-records.js';
 import { openCloud, fingerprints } from './cloud-transfer.js';
+import { LAB_TESTS, checkLab } from './health.js';
 
 const cloudKey = 'atlet.cloud.v1';
 let statusText = 'Не подключено', busy = false, changeNumber = 0, pending, controller, conflictInfo;
@@ -95,10 +96,15 @@ async function runCloud(choice, expected) {
     const {merged,conflicts} = mergeDiary(base?.hash,localHash,thereHash,defaults,choice);
     check();
     if (conflicts.length) {
-      conflictInfo = {revision:head.revision, number, conflicts};
-      showStatus('Совпавшие изменения · ' + conflicts.length);
-      toast('Выберите версию в разделе «Синхронизация»','info',5000);
+      // Retain only what is needed for the local comparison, never the entire
+      // diary or photo archive. A changed revision invalidates these choices.
+      const labs = conflicts.filter(key => key.startsWith('labs/')).map(key => ({
+        key, local:here[key], cloud:other.rows[key] && checkLab(other.rows[key]),
+      }));
+      conflictInfo = {revision:head.revision, number, conflicts, labs};
+      showStatus('Нужен выбор версии · ' + conflicts.length);
       if (topSheet()?.el.id === 'cloud-panel') { topSheet().close(); cloudSheet(); }
+      else toast('Выберите версию в разделе «Синхронизация»','info',5000);
       return;
     }
     conflictInfo = null;
@@ -146,20 +152,65 @@ async function runCloud(choice, expected) {
   } finally { clearTimeout(timeout); busy = false; }
 }
 
+function labChoiceText(row) {
+  if (!row) return 'удалено';
+  if (row.unit === 'текст') return row.value;
+  const number = n => String(n).replace('.', ',');
+  const bounds = [row.low == null ? '' : 'от ' + number(row.low), row.high == null ? '' : 'до ' + number(row.high)].filter(Boolean);
+  return number(row.value) + ' ' + row.unit + ' · ' + (bounds.join(' ') || 'без границ');
+}
+
+function showLabChoices(container, conflict, apply) {
+  const choices = new Map();
+  apply.disabled = true;
+  function group(title, keys, local, cloud) {
+    const box = document.createElement('fieldset');
+    box.style.cssText = 'min-width:0;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere';
+    const heading = document.createElement('legend');
+    heading.textContent = title;
+    box.append(heading);
+    const name = 'version-' + container.childElementCount;
+    for (const [source, text] of [['local',local],['cloud',cloud]]) {
+      const label = document.createElement('label');
+      label.style.cssText = 'display:flex;gap:10px;align-items:center;min-height:44px';
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = name;
+      radio.value = source;
+      radio.style.cssText = 'appearance:auto;accent-color:var(--accent);flex:none;width:18px;height:18px';
+      radio.onchange = () => {
+        for (const key of keys) choices.set(key,source);
+        apply.disabled = choices.size !== conflict.conflicts.length;
+      };
+      label.append(radio,document.createTextNode(text));
+      box.append(label);
+    }
+    container.append(box);
+  }
+  for (const {key,local,cloud} of conflict.labs) {
+    const row = local || cloud;
+    const title = LAB_TESTS.find(t => t[0] === row.key)[1] + ' · ' + row.date.split('-').reverse().join('.');
+    group(title, [key], 'Здесь — ' + labChoiceText(local), 'В облаке — ' + labChoiceText(cloud));
+  }
+  const other = conflict.conflicts.filter(key => !key.startsWith('labs/'));
+  if (other.length) group('Остальные спорные записи', other, 'С этого устройства', 'Из облака');
+  return choices;
+}
+
 export function cloudSheet() {
   const paired = !!deviceCode();
   const conflict = conflictInfo;
   const panel = sheet({id:'cloud-panel',title:'Синхронизация',body:`
     <div style="display:grid;gap:14px;line-height:1.45">
       <strong data-cloud-status role="status" style="overflow-wrap:anywhere"></strong>
-      <p class="sub">Дневник, программы, замеры тела, шаги, цели, профиль и фото с портретами передаются в зашифрованном виде. Устройства обмениваются записями при открытии и после сохранения. Результаты анализов, таймер и текущая тренировка остаются на устройстве.</p>
+      <p class="sub">Дневник, программы, замеры тела, результаты анализов, шаги, цели, профиль и фото с портретами передаются в зашифрованном виде. При подключении объединится и прежняя история анализов. Изменения и удаления передаются между устройствами. Таймер и текущая тренировка остаются на устройстве.</p>
       ${!paired ? `<label>Код подключения<input type="password" class="input" style="margin-top:8px;width:100%" autocomplete="off" autocapitalize="off" spellcheck="false" data-code></label>
         <p class="tiny">Используйте код из настройки личного облака на обоих устройствах. Не передавайте код другим людям.</p>
         <button class="btn btn--primary" data-connect>Подключить и объединить данные</button>` :
-        `${conflict ? `<p>Одна и та же запись изменена в двух местах. Выберите источник для спорных записей. Остальные изменения объединятся. Сохраним копию этого устройства перед заменой.</p>
+        `${conflict ? `<p>Выберите, какие версии спорных записей сохранить. Остальные изменения объединятся. Сохраним копию этого устройства перед заменой.</p>
         <div class="sub" data-conflicts></div>
-        <button class="btn btn--primary" data-choice="cloud">Взять из облака</button>
-        <button class="btn btn--soft" data-choice="local">Оставить с этого устройства</button>` :
+        ${conflict.labs.length ? '<div data-lab-choices></div><button class="btn btn--primary" data-resolve>Применить выбор</button>' :
+          '<button class="btn btn--primary" data-choice="cloud">Взять из облака</button><button class="btn btn--soft" data-choice="local">Оставить с этого устройства</button>'}` :
         '<button class="btn btn--primary" data-now>Синхронизировать сейчас</button>'}
         <button class="btn btn--outline" data-disconnect>Отключить на этом устройстве</button>`}
       <button class="link" data-recovery hidden>Скачать копию до объединения</button>
@@ -187,13 +238,21 @@ export function cloudSheet() {
   } else {
     if (conflict) {
       const labels = {workouts:'Тренировки',measurements:'Замеры',settings:'Профиль и цели',photos:'Фото',steps:'Шаги',programs:'Программы',customExercises:'Упражнения',active:'Выбор программы',portrait:'Портрет',freePortrait:'Свободный портрет'};
+      labels.labs = 'Результаты анализов';
       get('[data-conflicts]').textContent = [...new Set(conflict.conflicts.map(k=>labels[k.split('/')[0]]))].join(', ');
-      for (const b of panel.el.querySelectorAll('[data-choice]')) b.onclick = async () => {
+      const resolve = async choice => {
         if (!await confirmDialog({title:'Применить выбранную версию?',text:'Изменятся спорные записи на всех подключённых устройствах.',ok:'Применить'})) return;
         panel.close();
-        await runCloud(b.dataset.choice,conflict);
+        await runCloud(choice,conflict);
         cloudSheet();
       };
+      if (conflict.labs.length) {
+        const apply = get('[data-resolve]');
+        const choices = showLabChoices(get('[data-lab-choices]'),conflict,apply);
+        apply.onclick = () => resolve(choices);
+      } else {
+        for (const b of panel.el.querySelectorAll('[data-choice]')) b.onclick = () => resolve(b.dataset.choice);
+      }
     } else get('[data-now]').onclick = () => runCloud();
     get('[data-disconnect]').onclick = () => { disconnectCloud(); panel.close(); refresh(); };
   }
