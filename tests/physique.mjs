@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 import {
   applyFigurePreset,bodyComposition,characterAtlas,characterOptions,characterSettings,
-  figureFields,figureMeasurements,reshapeWeight,resolvedCharacter,
+  editFigureSize,figureFields,figureHistoryDates,figureMeasurements,reshapeHeight,reshapeWeight,resolvedCharacter,
 } from '../js/character.js';
 
 const {offsets,rows}=characterAtlas();
+assert.deepEqual(figureHistoryDates({
+  weight:77,profileWeightDate:'2025-08-10',
+  profileFallback:{height:{date:'2024-12-17',value:178}},
+},[
+  {date:'2025-08-11',height:177},{date:'2025-08-05',bodyfat:18},
+  {date:'2025-01-16',weight:78}, {date:'2025-01-16',waist:'86,6'},
+  {date:'2025-05-07',note:'rest'}, {date:'2025-03-03',biceps:530},
+  {date:'2025-02-30',waist:75},null,
+],'2025-08-10'),['2025-08-10','2025-08-05','2025-01-16','2024-12-17']);
 const cells=new Set();
 for(const [key,start] of Object.entries(offsets)) {
   for(const i of Object.keys(characterOptions[key]).keys()) {
@@ -41,6 +50,24 @@ for(const model of ['m','f']) {
     assert.ok(short[key]/154>tall[key]/194);
   }
   assert.ok(short.waist>tall.waist);
+  const automatic=characterSettings({model,source:'free',followWeight:true});
+  const reference=figureMeasurements(automatic);
+  const lower=figureMeasurements(reshapeHeight(automatic,152));
+  const higher=figureMeasurements(reshapeHeight(automatic,195));
+  assert.equal(lower.weight,reference.weight);
+  assert.equal(higher.weight,reference.weight);
+  assert.ok(lower.waist>higher.waist);
+  assert.ok(lower.armLength<higher.armLength && lower.inseam<higher.inseam);
+  const pinned=editFigureSize(editFigureSize(reshapeHeight(automatic,170),'armLength',56),'biceps',30);
+  const scaled=editFigureSize(reshapeHeight(pinned,185),'weight',96);
+  assert.equal(scaled.dimensions.armLength,56);
+  assert.equal(scaled.dimensions.biceps,30);
+  assert.equal(scaled.dimensions.weight,96);
+  assert.equal(scaled.dimensions.height,185);
+  assert.ok(!scaled.linked.includes('biceps') && !scaled.linked.includes('weight'));
+  assert.equal(applyFigurePreset(scaled,'thin').dimensions.biceps,30);
+  assert.deepEqual(reshapeHeight(c,167),c);
+  assert.deepEqual(editFigureSize(c,'waist',81),c);
   const athletic=figureMeasurements({model,build:'fit'});
   const relaxed=figureMeasurements({model,build:'central'});
   const shared={height,weight:relaxed.weight};

@@ -1,5 +1,6 @@
 import { MUSCLES } from '../muscles.js';
 import { muscleDefinition } from '../character.js';
+import { hairAsset } from './hair.js';
 
 export const vertexFloats=25;
 const hairLight = { crop:.22,wave:.108,bob:.134,bun:.246,long:.14,curls:.034,part:.25,
@@ -23,11 +24,11 @@ export function studioPalette(scene,view) {
     return [x,y,Math.max(.001,r*.25)];
   }
   return {
-    female:Number(c.model==='f'),tone:hairLight[c.hair]||.2,
+    female:Number(c.model==='f'),tone:hairLight[hairAsset(c.hair)]||.2,
     definition:muscleDefinition(c,sizes)/100,
     hem:{shorts:.435,bike:.345,tights:.068}[c.bottoms],
     kit:{sport:0,tank:1,tee:2,stripe:3}[c.kit],
-    beard:{none:0,stubble:1,full:2}[c.beard],
+    beard:{none:0,stubble:1,full:2,moustache:3,circle:4}[c.beard],
     sunglasses:Number(c.glasses==='dark'),eyeTint:Number(c.tintEyes),
     shoes:c.shoes==='bare'?0:c.shoes==='dark'?2:1,
     leftIris:iris(468),rightIris:iris(473),

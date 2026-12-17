@@ -1,4 +1,4 @@
-import { characterOptions, characterAtlas, characterColors, faceFeatures, figureFields, figureMeasurements, bodyComposition, resolvedCharacter } from '../character.js';
+import { characterOptions, characterAtlas, characterColors, faceFeatures, figureFields, figureMeasurements, bodyComposition, resolvedCharacter, strandControls } from '../character.js';
 import { icon } from '../icons.js';
 import { fmt,fmtDate,fmtDateShort } from '../utils.js';
 import { measureHelp } from './measure.js';
@@ -39,7 +39,7 @@ function swatches(key,c) {
 function choices(key,c,customPortrait=false) {
   const title=fieldNames[key], first=catalogue[key];
   const entries=Object.entries(characterOptions[key]);
-  const count=['hair','build'].includes(key)?4:entries.length;
+  const count=['hair','build'].includes(key)?4:key==='beard'?3:entries.length;
   const automatic=c.autoBuild||c.followWeight;
   return `<fieldset class="look-options look-${key}"><legend>${title}</legend>
     ${key==='build'?`<button class="look-link" data-auto-build aria-pressed="${automatic}">${automatic?'✓ Авто':'Авто'}</button>`:''}
@@ -65,7 +65,20 @@ function studioRange(key,label,value,min=0,max=100,reset=false) {
   </div>`;
 }
 
-function currentSizes(c,profile,dates,until) {
+function studioHair(c) {
+  const can=strandControls(c.hair);
+  const adjust=Object.values(can).some(Boolean);
+  return swatches('hairColor',c)+choices('hair',c)+(adjust?`
+    <div class="look-subheading"><b>Укладка</b><button class="look-link" data-reset-hair>Сбросить</button></div>
+    ${can.mirror?`<button class="look-row" data-mirror-hair aria-pressed="${c.mirrorHair}">
+      <span>Пробор с другой стороны</span>${c.mirrorHair?icon('check',18):'↔'}</button>`:''}
+    ${can.reveal?studioRange('hairReveal','Открыть лицо',c.hairReveal):''}
+    ${can.volume?studioRange('hairVolume','Объём волос',c.hairVolume):''}
+    ${can.length?studioRange('hairLength','Длина волос',c.hairLength):''}
+    `:'')+choices('beard',c);
+}
+
+function currentSizes(c,profile,dates,until,current,paired) {
   const sizes=figureMeasurements(c,profile);
   const known=Object.keys(profile.values).length;
   return `<div class="look-measure-actions">
@@ -77,12 +90,17 @@ function currentSizes(c,profile,dates,until) {
       <select data-until><option value="">Сейчас</option>
       ${dates.slice(1).map(d=>`<option value="${d}" ${d===until?'selected':''}>${fmtDate(d)} ${d.slice(0,4)}</option>`).join('')}
       </select></label>`:''}
-    ${until?'<p class="look-note">Просмотр прошлых замеров. После сохранения используется текущая фигура.</p>':''}
+    ${until?`<button class="look-row look-compare" data-compare aria-pressed="${paired}">
+      <span>Две фигуры в одном масштабе</span>${paired?icon('check',17):'↔'}</button>
+      <p>Изменения указаны от выбранной даты до сегодняшнего дня. При сохранении используются актуальные размеры.</p>`:''}
     <div class="look-metrics">${Object.entries(figureFields).map(([id,[label,,,unit]])=>{
       const date=profile.dates[id];
       const origin=date==null?'Оценка':date?fmtDateShort(date)+'.'+date.slice(2,4):'Профиль';
+      const now=current?.values?.[id], past=profile.values[id];
+      const change=until && now && past?Math.round(now*10)-Math.round(past*10):0;
       return `<button class="look-metric" data-mark="${id}" data-known="${date!=null}">
-        <span>${label}</span><b>${fmt(sizes[id])} ${unit}</b><small>${origin}</small></button>`;
+        <span>${label}</span><b>${fmt(sizes[id])} ${unit}</b><small>${origin}</small>
+        ${change?`<span class="look-change">Сейчас ${fmt(now)} ${unit} · ${change>0?'+':'−'}${fmt(Math.abs(change)/10)}</span>`:''}</button>`;
     }).join('')}</div>
     ${profile.skipped.length?`<p>Некоторые значения выходят за пределы модели. Проверьте поля «${profile.skipped.map(key=>figureFields[key][0]).join('», «')}».</p>`:''}
     <button class="look-row" data-copy-build>${icon('ruler',16)}
@@ -116,6 +134,7 @@ function studioPhoto({c,record,hasMetadata,hasPhotos}) {
     </div>`:hasMetadata?'Сохранённый портрет недоступен. <button class="look-link" data-clear-face>Убрать портрет</button>':''}
     ${ready && c.usePortrait?studioRange('likeness','Сходство с фото',c.likeness):''}
     <button class="btn btn--primary btn--block" data-file>${icon('camera',18)} ${ready?'Заменить фото':'Создать лицо по фото'}</button>
+    <button class="btn btn--soft btn--block" data-camera>${icon('camera',18)} Сделать селфи</button>
     ${hasPhotos?`<button class="btn btn--soft btn--block" data-gallery>${icon('image',18)} Из фото прогресса</button>`:''}
     <p>Выберите портрет анфас при ровном свете, без очков и фильтров. Снимок поможет передать черты и оттенки. Профиль головы достраивается приблизительно.</p>
     <p>${icon('lock',14)} Фото обрабатывается на устройстве. После сохранения фрагмент лица и его точки остаются здесь и попадают в экспорт дневника. Исходный снимок из галереи не копируется.</p>
@@ -129,8 +148,8 @@ export function studioControls(options) {
   const sizes=figureMeasurements(c,profile);
   const shape=bodyComposition(c,sizes);
   if(tab==='photo') return studioPhoto(options);
-  if(tab==='sizes') return free?freeSizes(c):currentSizes(c,profile,dates,until);
-  if(tab==='hair') return swatches('hairColor',c)+choices('hair',c)+choices('beard',c);
+  if(tab==='sizes') return free?freeSizes(c):currentSizes(c,profile,dates,until,options.current,options.paired);
+  if(tab==='hair') return studioHair(c);
   if(tab==='outfit') return choices('kit',c)+(c.model==='m' && c.kit==='sport'?'':swatches('shirt',c))
     +choices('bottoms',c)+swatches('shorts',c)+choices('shoes',c);
   if(tab==='face') return `<button class="look-row" data-character-tab="photo">${icon('camera',17)}
@@ -145,13 +164,16 @@ export function studioControls(options) {
       <small data-sizes-caption>${hasMeasurements?sizeCaption(sizes,c,profile):'Рост и вес'}</small>${icon('chevronRight',15)}
     </button>
     ${free?`<div class="look-weight">
+      <label for="look-height">Рост при том же весе</label><output data-height-reading>${fmt(sizes.height)} см</output>
+      <input id="look-height" type="range" min="${figureFields.height[1]}" max="${figureFields.height[2]}" step=".1"
+        value="${sizes.height}" data-stature aria-valuetext="${fmt(sizes.height)} см">
       <label for="look-weight">Вес и обхваты</label><output data-weight-reading>${fmt(sizes.weight)} кг</output>
-      <input id="look-weight" type="range" min="35" max="200" step=".1" value="${sizes.weight}" data-reshape
+      <input id="look-weight" type="range" min="${figureFields.weight[1]}" max="${figureFields.weight[2]}" step=".1" value="${sizes.weight}" data-reshape
         aria-valuetext="${fmt(sizes.weight)} кг">
       <small>Худее</small><small>Полнее</small>
     </div>`:''}
     ${choices('build',c)}
-    <p>${free?'Ползунок меняет вес и обхваты вместе. При выборе телосложения сохраняются рост, длина рук и ног и отдельно введённые мерки.':
+    <p>${free?'Первый ползунок меняет рост и пропорции при том же весе. Второй меняет вес и обхваты вместе. При выборе телосложения сохраняются рост, длина рук и ног и отдельно введённые мерки.':
       c.autoBuild?(hasMeasurements?'Режим «Авто» плавно меняет фигуру по росту и весу. Обхваты уточняют форму отдельных частей тела.':
       'Сейчас показан пример. Укажите рост и вес для подбора фигуры. Другие замеры уточнят её форму.'):
       'Выбранная основа задаёт недостающие размеры. Введённые мерки сохраняют приоритет.'}

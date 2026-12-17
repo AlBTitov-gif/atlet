@@ -94,7 +94,7 @@ vec3 relaxedSkin(vec3 albedo,out float coverage) {
   float y=p.y;
   if(y<.018 || y>.88) return albedo;
   float facing=naturalUV.z;
-  float weight=smoothstep(.045,.64,abs(facing))*smoothstep(.02,.069,y)*(1.-smoothstep(.84,.877,y));
+  float weight=smoothstep(.045,.64,abs(facing))*smoothstep(.02,.069,y)*(1.-smoothstep(.798,.845,y));
   if(weight<.002) return albedo;
   vec2 uv=vec2(facing>0.?naturalUV.x:1.-naturalUV.x,naturalUV.y);
   vec3 ref=texture(naturalSkin,uv).rgb;
@@ -125,7 +125,7 @@ vec3 relief(vec3 albedo,float dressed,out float coverage) {
   float y=p.y;
   if(y<.016 || y>.884) return albedo;
   float facing=detailUV.z;
-  float weight=smoothstep(.03,.53,abs(facing))*smoothstep(.016,.052,y)*(1.-smoothstep(.852,.882,y));
+  float weight=smoothstep(.03,.53,abs(facing))*smoothstep(.016,.052,y)*(1.-smoothstep(.798,.845,y));
   if(weight<.002) return albedo;
   vec2 uv=vec2(facing>0.?detailUV.x:1.-detailUV.x,detailUV.y);
   vec3 ref=texture(bodyDetail,uv).rgb;
@@ -223,6 +223,8 @@ vec3 applyBeard(vec3 base) {
   float jaw=1.-smoothstep(-10.2,-8.6,y);
   float mask=max(above,max(cheek,jaw))*smoothstep(4.4,8.5,z)*smoothstep(-13.7,-11.2,y)*
     smoothstep(.73,1.05,length(vec2(ax/2.98,a/1.26)));
+  if(beard==3) mask=above*smoothstep(7.,11.,z);
+  if(beard==4) mask*=1.-smoothstep(3.0,3.9,ax);
   vec2 uv=vec2(.52+p.x*.032,.39-y*.0308+female*.014);
   vec3 pigment=texture(moustache,uv).rgb;
   float shade=dot(pigment,vec3(.3,.56,.14));
@@ -291,11 +293,13 @@ void main(){
     if(!gl_FrontFacing) N=-N;
     float density=piece==2?1.38:1.04;
     alpha=sat(sampleColor.a*density);
+    if(piece==4) alpha*=photo.z;
     if(alpha<.075) discard;
     float l=dot(sampleColor.rgb,vec3(.299,.587,.114));
     float bright=dot(hair,vec3(.33,.51,.16));
     float fibers=clamp(.25+.68*l/max(.024,tone),.22,1.9);
     base=hair*mix(fibers,.72*sqrt(fibers),smoothstep(.38,.84,bright));
+    if(piece==4) base=mix(base,hair*(.76+.64*hash(floor(tex*1236.))),photo.x);
     if(piece==2) {base=hair*.74;alpha*=1.-likeness*.85;}
     if(piece==3) {base=hair*.32;alpha*=1.-likeness*.66;}
     visibility=.96;

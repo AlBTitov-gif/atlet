@@ -1,4 +1,4 @@
-// Small inference kernel for the two fixed graphs in assets/character.
+// Small inference kernel for the three fixed graphs in assets/character.
 // The weights and graph originate from Google MediaPipe, Apache 2.0.
 // No framework, remote service, image upload or persistent face descriptors.
 export function runFaceGraph(buffer, input) {
@@ -16,7 +16,7 @@ export function runFaceGraph(buffer, input) {
   for (let i = 0; i < weights.length; i++) weights[i] = lookup[half[i]];
 
   // All tensors are square NHWC with batch 1. Convolution filters are OHWI.
-  function conv(x, n, ci, m, co, k, stride, pad, w, bias) {
+  function conv(x, n, ci, m, co, k, stride, pad, w, bias, dilation=1) {
     const out = new Float32Array(m * m * co);
     if (k === 1) {
       for (let p = 0; p < n * n; p++) {
@@ -35,7 +35,7 @@ export function runFaceGraph(buffer, input) {
     for (let row = 0; row < m; row++) for (let col = 0; col < m; col++) {
       const top = row * stride - pad, left = col * stride - pad;
       let pos = 0;
-      for (let y = top; y < top + k; y++) for (let u = left; u < left + k; u++) {
+      for (let y = top; y < top + k*dilation; y+=dilation) for (let u = left; u < left + k*dilation; u+=dilation) {
         const start = (y * n + u) * ci;
         const valid = y >= 0 && u >= 0 && y < n && u < n;
         for (let c = 0; c < ci; c++) patch[pos++] = valid ? x[start + c] : 0;
@@ -78,6 +78,45 @@ export function runFaceGraph(buffer, input) {
     return out;
   }
 
+  // The hair decoder needs the precise maximum positions for the matching
+  // upsampling pass. A flat index avoids reinterpreting coordinates later.
+  function poolWithLocations(x,n,ci) {
+    const out=new Float32Array(x.length/4);
+    const indices=new Uint32Array(out.length);
+    let dest=0;
+    for(let row=0;row<n;row+=2) for(let col=0;col<n;col+=2) {
+      const top=(row*n+col)*ci;
+      for(let channel=0;channel<ci;channel++) {
+        const a=top+channel, b=a+n*ci;
+        let p=x[a]>=x[a+ci]?a:a+ci;
+        if(x[b]>x[p]) p=b;
+        if(x[b+ci]>x[p]) p=b+ci;
+        indices[dest]=p;
+        out[dest++]=x[p];
+      }
+    }
+    return [out,indices];
+  }
+
+  function transpose(x,n,ci,co,k,w,bias) {
+    const m=n*2;
+    const out=new Float32Array(m*m*co);
+    for(let i=0;i<out.length;i++) out[i]=weights[bias+i%co];
+    for(let r=0;r<n;r++) for(let c=0;c<n;c++) {
+      const src=(r*n+c)*ci;
+      for(let ry=0;ry<k && r*2+ry<m;ry++) for(let cx=0;cx<k && c*2+cx<m;cx++) {
+        const dest=((r*2+ry)*m+c*2+cx)*co;
+        for(let j=0;j<co;j++) {
+          const filter=w+((j*k+ry)*k+cx)*ci;
+          let sum=0;
+          for(let i=0;i<ci;i++) sum+=x[src+i]*weights[filter+i];
+          out[dest+j]+=sum;
+        }
+      }
+    }
+    return out;
+  }
+
   const values = new Map([[graph.input,input]]);
   const uses = new Map();
   function count(id) { uses.set(id, (uses.get(id) || 0) + 1); }
@@ -89,7 +128,7 @@ export function runFaceGraph(buffer, input) {
   }
   for (const [type,,src,other] of graph.code) {
     count(src);
-    if (type === 'ADD' || type === 'CONCATENATION') count(other);
+    if (type === 'ADD' || type === 'CONCATENATION' || type==='MaxUnpooling2D') count(other);
   }
   for (const [type,dest,src,...args] of graph.code) {
     const x = take(src), [a,b] = args;
@@ -98,6 +137,19 @@ export function runFaceGraph(buffer, input) {
       case 'CONV_2D': out = conv(x, ...args); break;
       case 'DEPTHWISE_CONV_2D': out = depthwise(x, ...args); break;
       case 'MAX_POOL_2D': out = pool(x,a,b); break;
+      case 'Convolution2DTransposeBias': out=transpose(x,...args); break;
+      case 'MaxPoolingWithArgmax2D': {
+        const [pooled,indices]=poolWithLocations(x,b,args[2]);
+        out=pooled;
+        values.set(a,indices);
+        break;
+      }
+      case 'MaxUnpooling2D': {
+        const index=take(a);
+        out=new Float32Array(4*x.length);
+        for(let i=0;i<x.length;i++) out[index[i]]=x[i];
+        break;
+      }
       case 'PAD':
         out = new Float32Array(x.length / a * b);
         for (let i = 0, j = 0; i < x.length; i += a, j += b) {
@@ -122,8 +174,15 @@ export function runFaceGraph(buffer, input) {
       case 'CONCATENATION': {
         const tail = take(a);
         out = new Float32Array(x.length + tail.length);
-        out.set(x);
-        out.set(tail, x.length);
+        if(b) {
+          for(let p=0;p<x.length;p+=b) for(let i=0;i<b;i++) {
+            out[2*p+i]=x[p+i];
+            out[2*p+b+i]=tail[p+i];
+          }
+        } else {
+          out.set(x);
+          out.set(tail, x.length);
+        }
         break;
       }
       case 'LOGISTIC': out = new Float32Array([1 / (1 + Math.exp(-x[0]))]); break;

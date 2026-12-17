@@ -128,7 +128,7 @@ function rasterPiece(part,scene,view,frame,depth,style) {
                 const skinArea=unitColor((rgb[texel]-rgb[texel+2]-12)/32)*unitColor((level-.16)*8);
                 const seam=arm>.21?1:y<.49?unitColor((.434-y)*30):unitColor((y-.567-.014*female)*40)*
                   (female && y<.76?unitColor((.68-y)*30):1);
-                const mask=skinArea*unitColor((Math.abs(nz)-.04)*1.8)*unitColor((y-.02)*20)*unitColor((.877-y)*26)*
+                const mask=skinArea*unitColor((Math.abs(nz)-.04)*1.8)*unitColor((y-.02)*20)*unitColor((.845-y)*21)*
                   seam*.95*(1-.93*unitColor((style.definition-.54)/.42));
                 const shade=Math.max(.55,Math.min(1.3,1.03+1.35*(level-.596-.098*unitColor((y-.3)/.47))));
                 r+=(skin[0]*shade-r)*mask;
@@ -142,7 +142,7 @@ function rasterPiece(part,scene,view,frame,depth,style) {
                 const ref=detail.data;
                 const l=(ref[offset]*.29+ref[offset+1]*.57+ref[offset+2]*.14)/255;
                 const valid=unitColor((ref[offset]-ref[offset+2]-8)/32)*unitColor((l-.16)*8);
-                const pose=unitColor((Math.abs(facing)-.03)*2)*unitColor((y-.016)*27)*unitColor((.884-y)*32);
+                const pose=unitColor((Math.abs(facing)-.03)*2)*unitColor((y-.016)*27)*unitColor((.845-y)*21);
                 const muscle=style.definition*(1-.23*female);
                 const weight=pose*valid*(length>1.86?.27+.2*muscle:muscle*(.32+.68*unitColor((muscle-.15)/.49)));
                 const refLight=.572+.088*unitColor((y-.59)/.23);
@@ -180,7 +180,8 @@ function rasterPiece(part,scene,view,frame,depth,style) {
             const above=unitColor(1.43-Math.abs(h+6-.1*x))*unitColor(3.55-x);
             const f=pixelOffset(beard,.52+X*.032,.39-h*.0308+female*.014);
             const l=beard.data[f+1]/255;
-            const amount=unitColor((z+female*3.86-5)/3)*unitColor((h+13.5)*.54)*mouth*Math.max(line,above)*
+            const beardShape=style.beard===3?above:Math.max(line,above)*(style.beard===4?unitColor(3.9-x):1);
+            const amount=unitColor((z+female*3.86-5)/3)*unitColor((h+13.5)*.54)*mouth*beardShape*
               (style.beard===1?.49:1)*unitColor(1.1-l);
             r+=(hair[0]*(.4+l)-r)*amount;
             g+=(hair[1]*(.4+l)-g)*amount;
@@ -195,9 +196,18 @@ function rasterPiece(part,scene,view,frame,depth,style) {
         } else if(piece<=4) {
           if(texture[pos+3]<89) continue;
           const fibers=Math.min(1.9,.25+.68*texture[pos+1]/(255*style.tone));
-          const lit=piece===4?fibers*(1-bright)+.72*Math.sqrt(fibers)*bright:piece===2?.74:.32;
-          r=hair[0]*lit;g=hair[1]*lit;blue=hair[2]*lit;
+          let lit=piece===4?fibers*(1-bright)+.72*Math.sqrt(fibers)*bright:piece===2?.74:.32;
           if(piece<4) alpha=.95-likeness*.75;
+          else {
+            alpha=w*attributes[a+18]+u*attributes[b+18]+v*attributes[c+18];
+            if(alpha<.16) continue;
+            const grain=w*attributes[a+16]+u*attributes[b+16]+v*attributes[c+16];
+            if(grain>0) {
+              const seed=(Math.floor(tx*1236)*73856093)^(Math.floor(ty*1236)*19349663);
+              lit+=(.76+.64*((seed>>>8)&255)/255-lit)*grain;
+            }
+          }
+          r=hair[0]*lit;g=hair[1]*lit;blue=hair[2]*lit;
         } else if(piece===7) {
           const shoeTone=style.shoes===2?.23:1;
           r=texture[pos]/255*shoeTone;g=texture[pos+1]/255*shoeTone;blue=texture[pos+2]/255*shoeTone;

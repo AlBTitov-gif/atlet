@@ -3,7 +3,7 @@ import { state } from '../store.js';
 import { storedPortrait } from '../photos.js';
 import { isoDate } from '../utils.js';
 import { decodePortrait } from './portrait.js';
-import { makeAthlete, paintAthlete, studioCamera } from './scene.js';
+import { makeAthlete, paintAthlete, studioCamera, comparisonCamera } from './scene.js';
 import { paintMeasurement } from './tape.js';
 
 export function ownerMeasurements(until=isoDate()) {
@@ -18,8 +18,24 @@ export function portraitSlot(source) {
 // Only rebuild the mesh when shape, accessories or the source face change.
 export function createFigureView(canvas,options={}) {
   const view={angle:options.angle||0,zoom:options.zoom||'body',heat:options.heat||null};
-  let scene,meshKey,meshRecord,frame,queued;
+  let scene,comparison,half,meshKey,meshRecord,frame,queued;
   let revision=0,stopped=false,loading=0;
+  function paintComparison(ratio) {
+    if(!half) half=document.createElement('canvas');
+    const margin=Math.round(45*ratio);
+    const w=Math.floor(canvas.width/2),h=Math.max(1,canvas.height-margin*2);
+    if(half.width!==w || half.height!==h) {half.width=w;half.height=h;}
+    const camera=comparisonCamera(half,scene,comparison,view);
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for(const person of [scene,comparison]) {
+      paintAthlete(half,person,view,camera);
+      paintMeasurement(half,person,camera,ratio);
+      ctx.drawImage(half,person===scene?0:w,margin);
+    }
+    canvas.dataset.renderer=half.dataset.renderer;
+    return camera;
+  }
   function paint() {
     if(!canvas.isConnected || stopped || !scene) return;
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -30,12 +46,16 @@ export function createFigureView(canvas,options={}) {
       canvas.width=width;
       canvas.height=height;
     }
-    if(!paintAthlete(canvas,scene,view)) throw new Error('Включите поддержку 3D в браузере');
-    const camera=studioCamera(canvas,scene,view);
-    if(view.measure) paintMeasurement(canvas,scene,camera);
+    let camera;
+    if(comparison) camera=paintComparison(ratio);
+    else {
+      camera=studioCamera(canvas,scene,view);
+      paintAthlete(canvas,scene,view,camera);
+      if(view.measure) paintMeasurement(canvas,scene,camera);
+    }
     canvas.dataset.ready='true';
     canvas.setAttribute('aria-busy','false');
-    options.onFrame?.(scene,view,camera);
+    options.onFrame?.(scene,view,camera,comparison);
   }
   async function render() {
     frame=0;
@@ -46,19 +66,27 @@ export function createFigureView(canvas,options={}) {
     try {
       if(task) {
         loading=id;
-        const {c,profile,record}=task;
+        const {c,profile,record,other}=task;
         const key=JSON.stringify([c.model,c.build,c.hair,c.glasses,c.features,c.faceType,c.shoes,
-          c.likeness,c.muscularity,c.bellyCurve,figureMeasurements(c,profile)]);
+          c.likeness,c.muscularity,c.bellyCurve,c.mirrorHair,c.hairReveal,c.hairVolume,c.hairLength,
+          figureMeasurements(c,profile),other && figureMeasurements(c,other)]);
         if(!scene || meshKey!==key || meshRecord!==record) {
           const face=record ? await decodePortrait(record).catch(()=>null) : null;
           if(stopped || id!==revision || !canvas.isConnected) return;
           const next=await makeAthlete(c,profile,face);
           if(stopped || id!==revision || !canvas.isConnected) return;
+          const second=other?await makeAthlete(c,other,face):null;
+          if(stopped || id!==revision || !canvas.isConnected) return;
           scene=next;
+          comparison=second;
+          if(!second) half=null;
           meshKey=key;
           meshRecord=record;
           if(record && !face) options.onPortraitError?.();
-        } else scene.c=c;
+        } else {
+          scene.c=c;
+          if(comparison) comparison.c=resolvedCharacter(c,other);
+        }
       }
       loading=0;
       paint();
@@ -73,10 +101,10 @@ export function createFigureView(canvas,options={}) {
   function schedule() {
     if(!frame && !stopped) frame=requestAnimationFrame(render);
   }
-  function set(raw,profile,record) {
+  function set(raw,profile,record,other=null) {
     const c=resolvedCharacter(raw,profile);
     revision++;
-    queued={c,profile,record:c.usePortrait?record:null};
+    queued={c,profile,record:c.usePortrait?record:null,other};
     canvas.setAttribute('aria-busy','true');
     schedule();
   }
@@ -84,7 +112,7 @@ export function createFigureView(canvas,options={}) {
     stopped=true;
     observer?.disconnect();
     cancelAnimationFrame(frame);
-    scene=meshRecord=queued=null;
+    scene=comparison=half=meshRecord=queued=null;
   }
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
     if(!canvas.isConnected) stop();

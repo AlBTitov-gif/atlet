@@ -5,9 +5,11 @@ export const characterOptions = {
   model: { m:'Мужчина', f:'Девушка' },
   build: { thin:'Худое', slim:'Стройное', regular:'Среднее', fit:'Атлетичное',
     central:'С животом', lower:'С бёдрами', broad:'Крупное', full:'Полное' },
-  hair: { wave:'Волны', part:'Пробор', buzz:'Ёжик', crop:'Чёлка', bob:'Каре', pixie:'Пикси',
-    bun:'Хвост', long:'Длинные', braid:'Коса', curls:'Кудри', shaved:'Без волос' },
-  beard: { none:'Нет', stubble:'Щетина', full:'Борода' },
+  hair: { wave:'Волны', part:'Пробор', crew:'Ёжик', fade:'Фейд',
+    crop:'Пикси', bob:'Боб', pixie:'Каре', shoulder:'До плеч',
+    long:'Длинные', bun:'Хвост', braid:'Коса', curls:'Кудри',
+    coils:'Завитки', buzz:'Зачёс', temples:'Залысины', shaved:'Без волос' },
+  beard: { none:'Нет', stubble:'Щетина', full:'Борода', moustache:'Усы', circle:'Круговая' },
   glasses: { none:'Нет', clear:'Очки', dark:'Тёмные' },
   kit: { sport:'Спорт', tank:'Майка', tee:'Футболка', stripe:'Полоса' },
   bottoms: { shorts:'Шорты', bike:'Велосипедки', tights:'Тайтсы' },
@@ -35,6 +37,15 @@ export function characterAtlas() {
     count+=Object.keys(characterOptions[key]).length;
   }
   return {offsets,rows:Math.ceil(count/5)};
+}
+
+export function strandControls(style) {
+  return {
+    mirror:['wave','part','fade','crop','bob','pixie','shoulder','braid'].includes(style),
+    reveal:['crop','bob','pixie','shoulder','braid'].includes(style),
+    length:['bun','long','shoulder','braid','bob','pixie'].includes(style),
+    volume:!['shaved','temples','crew'].includes(style),
+  };
 }
 
 export function faceStyle(model,type) {
@@ -107,6 +118,7 @@ export function characterSettings(raw, gender = 'm') {
     hairColor:'#49322a', eyes:'#38756c', shirt:'#324762', shorts:'#454e5f',
     tintEyes:raw?.tintEyes===true, autoBuild:raw?.source!=='free' && raw?.autoBuild===true,
     followWeight:raw?.source==='free' && raw?.followWeight===true,
+    hairVolume:50,hairLength:50,hairReveal:86,mirrorHair:raw?.mirrorHair===true,
     dimensions:{}, linked:[], features:{}, likeness:100, faceType:'standard', usePortrait:raw?.usePortrait!==false };
   for (const [key, choices] of Object.entries(characterOptions)) {
     if (typeof raw?.[key] === 'string' && Object.hasOwn(choices, raw[key])) result[key] = raw[key];
@@ -127,7 +139,7 @@ export function characterSettings(raw, gender = 'm') {
   }
   const likeness = figureNumber(raw?.likeness);
   if (Number.isFinite(likeness)) result.likeness = figureClamp(likeness,0,100);
-  for(const key of ['definition','muscularity','bellyCurve']) {
+  for(const key of ['definition','muscularity','bellyCurve','hairVolume','hairLength','hairReveal']) {
     const n=figureNumber(raw?.[key]);
     if(Number.isFinite(n)) result[key]=figureClamp(n,0,100);
   }
@@ -174,13 +186,38 @@ export function muscleDefinition(c,sizes) {
   return bodyComposition(c,sizes).definition;
 }
 
+const figureProfileDates={height:'profileHeightDate',weight:'profileWeightDate'};
+function validFigureDay(date) {
+  return typeof date==='string' && /^\d{4}-\d\d-\d\d$/.test(date) &&
+    Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10)===date;
+}
+
+// A direct profile edit may be newer than the last journal entry. In that
+// case the last journal entry is a separate historical state as well.
+export function figureHistoryDates(settings={},rows=[],until='9999-12-31') {
+  const dates=new Set();
+  function usable(id,raw) {
+    const [,lo,hi]=figureFields[id], n=figureNumber(raw);
+    return n>=lo && n<=hi;
+  }
+  for(const row of rows) {
+    if(!validFigureDay(row?.date) || row.date>until) continue;
+    const fat=figureNumber(row.bodyfat);
+    if((fat>0 && fat<100) || Object.keys(figureFields).some(id=>usable(id,row[id]))) dates.add(row.date);
+  }
+  for(const [id,key] of Object.entries(figureProfileDates)) {
+    const saved=settings.profileFallback?.[id];
+    const date=saved?.date??settings[key];
+    if(validFigureDay(date) && date<=until && usable(id,saved?.value??settings[id])) dates.add(date);
+  }
+  return Array.from(dates).sort().reverse();
+}
+
 // История бывает разреженной. Более свежий замер ноги не отменяет замер руки.
 // Рост и вес могут приходить как из профиля, так и из дневника.
 export function recentFigureMeasures(settings = {}, rows = [], until = '9999-12-31') {
   const values = {}, dates = {}, skipped = new Map();
   let bodyfat, bodyfatDate='';
-  const validDay=date=>typeof date==='string' && /^\d{4}-\d\d-\d\d$/.test(date) &&
-    Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10)===date;
   function use(key, raw, date) {
     const n = figureNumber(raw);
     if (!Number.isFinite(n) || n <= 0 || (dates[key] && date < dates[key])) return;
@@ -194,7 +231,7 @@ export function recentFigureMeasures(settings = {}, rows = [], until = '9999-12-
     if(skipped.get(key)<=date) skipped.delete(key);
   }
   for (const row of rows) {
-    if (!row || !validDay(row.date) || row.date>until) continue;
+    if (!row || !validFigureDay(row.date) || row.date>until) continue;
     const fat=figureNumber(row.bodyfat);
     if(fat>0 && fat<100 && row.date>=bodyfatDate) {
       bodyfat=fat;
@@ -204,11 +241,11 @@ export function recentFigureMeasures(settings = {}, rows = [], until = '9999-12-
       if (row[key]!=null) use(key,row[key],row.date);
     }
   }
-  for(const [key,field] of [['height','profileHeightDate'],['weight','profileWeightDate']]) {
+  for(const [key,field] of Object.entries(figureProfileDates)) {
     const saved=settings.profileFallback?.[key];
     const raw=saved?.value??settings[key];
     const sourceDate=saved?.date??settings[field];
-    const date=validDay(sourceDate)?sourceDate:'';
+    const date=validFigureDay(sourceDate)?sourceDate:'';
     // Undated imported profiles may already mirror a later measurement.
     const fromLaterRow=!date && !saved && rows.some(r=>r?.date>until && r[key] && r[key]===raw);
     if(fromLaterRow || date>until || date<(dates[key]||'') || (saved && dates[key]===date)) continue;
@@ -335,25 +372,54 @@ export function figureMeasurements(character, profile = {}) {
 // together along the neutral curve, keeping some of the original proportions.
 // Always evaluate against the start of the drag to prevent cumulative drift.
 export function reshapeWeight(original,target) {
+  return adjustBuildScale(original,'weight',target,false);
+}
+
+// In the stature preview the number on the scale stays the same. Limb
+// lengths grow with height, except where the user set them individually.
+export function reshapeHeight(original,target) {
+  return adjustBuildScale(original,'height',target,true);
+}
+
+function adjustBuildScale(original,key,target,pinIndividual) {
   const c=characterSettings(original);
   if(c.source!=='free' || !Number.isFinite(target)) return c;
   const current=figureMeasurements(c);
   const {height,weight}=current;
-  const next=figureClamp(target,figureFields.weight[1],figureFields.weight[2]);
-  if(next===weight) return c;
+  const next=figureClamp(target,figureFields[key][1],figureFields[key][2]);
+  if(next===current[key]) return c;
+  const sizes={...current,[key]:next};
   const before=automaticFigure(c,{height,weight}).sizes;
-  const after=automaticFigure(c,{height,weight:next}).sizes;
-  const preserve=Math.exp(-.84*Math.abs(Math.log(next/weight)));
-  const sizes={...current,weight:next};
-  for(const key of Object.keys(sizeInfluence)) {
-    const relative=current[key]/before[key];
-    sizes[key]=Math.round(10*after[key]*(1+preserve*(relative-1)))/10;
+  const after=automaticFigure(c,{height:sizes.height,weight:sizes.weight}).sizes;
+  const preserve=Math.exp(-.84*Math.abs(Math.log(sizes.weight/weight*(height/sizes.height)**2)));
+  const locked=new Set(Object.keys(c.dimensions).filter(id=>!c.linked.includes(id) && id!==key &&
+    (pinIndividual || id==='height' || id==='armLength' || id==='inseam')));
+  for(const id of Object.keys(sizeInfluence)) {
+    if(locked.has(id)) continue;
+    const relative=current[id]/before[id];
+    sizes[id]=Math.round(10*after[id]*(1+preserve*(relative-1)))/10;
   }
-  const result=characterSettings({...c,dimensions:sizes,linked:Object.keys(sizes),followWeight:true});
+  if(key==='height') {
+    for(const id of ['armLength','inseam']) {
+      if(!locked.has(id)) sizes[id]=Math.round(10*current[id]*next/height)/10;
+    }
+  }
+  const result=characterSettings({...c,dimensions:sizes,linked:Object.keys(sizes).filter(id=>!locked.has(id)),followWeight:true});
   const shape=bodyComposition({model:c.model},figureMeasurements(result));
   for(const key of ['definition','muscularity','bellyCurve']) {
     if(c[key]!=null) result[key]=Math.round(shape[key]+(c[key]-shape[key])*preserve**3);
   }
+  return result;
+}
+
+// A numeric edit in Sizes pins just that field. Fields entered one by one
+// always win over those calculated by a bulk slider or a copied snapshot.
+export function editFigureSize(raw,key,value) {
+  const c=characterSettings(raw);
+  if(c.source!=='free' || !Object.hasOwn(figureFields,key) || !Number.isFinite(value)) return c;
+  const result=c.linked.length && (key==='height'||key==='weight')?adjustBuildScale(c,key,value,true):c;
+  result.dimensions[key]=figureClamp(value,figureFields[key][1],figureFields[key][2]);
+  result.linked=result.linked.filter(id=>id!==key);
   return result;
 }
 

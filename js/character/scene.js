@@ -4,6 +4,7 @@ import { meshBuffers, drawAthlete } from './studio-gl.js';
 import { buildBody } from './sculpt.js';
 import { presetFace, prepareHead } from './face-shape.js';
 import { makeEyewear } from './eyewear.js';
+import { hairAsset, fitStrands } from './hair.js';
 import { muscleZones } from './load-zones.js';
 import { detailCoordinates, naturalCoordinates } from './detail-map.js';
 
@@ -11,7 +12,7 @@ export async function makeAthlete(raw, profile, portrait) {
   const c=resolvedCharacter(raw,profile);
   const sizes=figureMeasurements(c,profile);
   const extras=['eye','brow','lash'];
-  if (c.hair!=='shaved') extras.push(c.hair);
+  if (c.hair!=='shaved') extras.push(hairAsset(c.hair));
   const [surface,body,skin,ao,assets,detail,facialHair,natural,shoes]=await Promise.all([
     characterGeometry('surface'), characterGeometry('body-'+c.model),characterTexture('skin-'+c.model),
     characterBinary('ao-'+c.model),Promise.all(extras.map(name=>Promise.all([characterGeometry(name),characterTexture(name)]))),
@@ -27,6 +28,7 @@ export async function makeAthlete(raw, profile, portrait) {
   const detailUV=detailCoordinates(c.model,body,surface);
   const naturalUV=naturalCoordinates(c.model,body,surface);
   const parts=[{piece:0,image:skin,mesh:meshBuffers(surface,positions,local,new Uint8Array(ao),photo,zones,detailUV,naturalUV)}];
+  let crown=transform.height;
   for(let k=0;k<assets.length;k++) {
     const [mesh,image]=assets[k];
     const coords=mesh[c.model];
@@ -35,6 +37,10 @@ export async function makeAthlete(raw, profile, portrait) {
       transform.head(coords[i]/160,coords[i+1]/160,coords[i+2]/160,pos,i);
     }
     const projection=head.applyHead(pos,k+1);
+    if(k===3) {
+      fitStrands(c,transform,pos,projection);
+      for(let i=1;i<pos.length;i+=3) crown=Math.max(crown,pos[i]);
+    }
     parts.push({piece:k+1,image,mesh:meshBuffers(mesh,pos,null,null,projection)});
   }
   if(c.glasses!=='none') makeEyewear(c,transform).forEach((mesh,i)=>{
@@ -58,7 +64,7 @@ export async function makeAthlete(raw, profile, portrait) {
   }
   let radius=0;
   for(let i=0;i<positions.length;i+=3) radius=Math.max(radius,Math.hypot(positions[i],positions[i+2]-3));
-  return {c,parts,transform,sizes,face,amount:head.amount,detail,natural,facialHair,radius};
+  return {c,parts,transform,sizes,face,amount:head.amount,detail,natural,facialHair,radius,crown};
 }
 
 export function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measure=''}={}) {
@@ -67,10 +73,11 @@ export function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measu
   const faceHeight=height+(joints.eye[1]-base)*headScale;
   const pivot=close?joints.eye[2]*height/base-7*headScale:3;
   const aspect=target.height/target.width;
-  let span=close?Math.max(33.6,26*aspect)*headScale:
+  const topRoom=Math.max(0,((scene.crown||height)-faceHeight)/headScale-12.15);
+  let span=close?Math.max(33.6+topRoom,26*aspect)*headScale:
     zoom==='torso'?Math.max(height*.54,scene.sizes.shoulders*1.32*aspect):
     Math.max(height*1.065,scene.radius*2.08*aspect);
-  let center=close?faceHeight-3*headScale:height*(zoom==='torso'?.748:.505);
+  let center=close?faceHeight-(3-topRoom*.5)*headScale:height*(zoom==='torso'?.748:.505);
   if(measure==='height' && zoom==='body') {
     // Keep the floor and scale fixed while changing height.
     span=Math.max(237,span);
@@ -79,6 +86,15 @@ export function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measu
   return {angle,heat,span,center,pivot,measure:zoom==='body'?measure:''};
 }
 
-export function paintAthlete(target,scene,view={}) {
-  return drawAthlete(target,scene,studioCamera(target,scene,view));
+// Both figures share the scale in cm, the camera rotation, and the ground
+// plane. Fitting each separately would hide changes in height and width.
+export function comparisonCamera(canvas,first,second,view) {
+  const height=Math.max(first.crown,second.crown);
+  const radius=Math.max(first.radius,second.radius);
+  const span=Math.max(height*1.05,radius*2.17*canvas.height/canvas.width);
+  return {angle:view.angle,pivot:3,center:span*.47,span,measure:view.measure,paired:true};
+}
+
+export function paintAthlete(target,scene,view={},camera=studioCamera(target,scene,view)) {
+  return drawAthlete(target,scene,camera);
 }

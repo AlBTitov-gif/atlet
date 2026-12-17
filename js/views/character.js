@@ -1,4 +1,4 @@
-import { applyFigurePreset,bodyComposition,characterSettings,faceStyle,figureFields,figureMeasurements,reshapeWeight,resolvedCharacter } from '../character.js';
+import { applyFigurePreset,bodyComposition,characterSettings,editFigureSize,faceStyle,figureFields,figureHistoryDates,figureMeasurements,reshapeHeight,reshapeWeight,resolvedCharacter } from '../character.js';
 import { characterImageUrl } from '../character/assets.js';
 import { createFigureView,ownerMeasurements,portraitSlot } from '../character/viewer.js';
 import { characterSession,randomLook } from '../character/session.js';
@@ -26,6 +26,10 @@ function studioLayout() {
       <div class="look-angle"><span data-view-name>Спереди</span><small data-figure-info></small><time data-figure-date></time></div>
       <div class="look-floor"></div>
       <canvas data-figure-preview role="img" aria-label="Объёмный персонаж. Тяните для поворота." tabindex="0"></canvas>
+      <div class="look-pair" aria-live="polite" hidden>
+        <div><time data-earlier></time><b data-earlier-size></b></div>
+        <div>Сейчас<b data-now-size></b></div>
+      </div>
       <span class="look-status" role="status">Загружаем модель…</span>
       <button data-turn="-1" aria-label="Повернуть влево">${icon('chevronLeft',23)}</button>
       <button data-turn="1" aria-label="Повернуть вправо">${icon('chevronRight',23)}</button>
@@ -39,14 +43,16 @@ function studioLayout() {
       <div class="character-controls"></div>
       <small class="look-limit" role="status" hidden></small>
     </div>
-    <input type="file" accept="image/*" hidden data-local-photo>`;
+    <input type="file" accept="image/*" hidden data-local-photo>
+    <input type="file" accept="image/*" capture="user" hidden data-selfie>`;
 }
 
 export function openCharacter() {
   const session=characterSession();
   let active=session.active, draft=session.drafts[active];
   let tab='body',angle=0,zoom='body',until='',pending=false,expanded=false;
-  let profile,dates,view,catalogModel,activeInput,weightStart,mark='height';
+  let paired=false;
+  let profile,current,dates,view,catalogModel,activeInput,sizeStart,mark='height',heightGuide=false;
   const sh=sheet({
     title:'Персонаж', id:'character-studio', closeOnMask:false, body:studioLayout(),
     foot:`<button data-undo aria-label="Отменить изменение" title="Отменить">${undoIcon}</button>
@@ -61,14 +67,14 @@ export function openCharacter() {
   find('.sheet__close').insertAdjacentHTML('beforebegin',`<div class="look-modes" role="group" aria-label="Режим персонажа">
     <button data-mode="profile">По замерам</button><button data-mode="free">Свободно</button></div>`);
   view=createFigureView(canvas,{
-    onFrame(scene,current,camera) {
+    onFrame(scene,current,camera,comparison) {
       status.hidden=true;
       if(current.zoom==='body') {
         const sole=scene.c.shoes==='bare'?0:scene.c.model==='m'?1.5:1;
         stage.style.setProperty('--floor',(50+100*(camera.center+sole)/camera.span)+'%');
         stage.style.setProperty('--floor-width',Math.min(74,54*scene.sizes.height/camera.span*canvas.height/canvas.width)+'%');
       }
-      const limits=scene.transform.limits;
+      const limits=[...new Set([...scene.transform.limits,...(comparison?.transform.limits||[])])];
       limit.hidden=limits.length===0 || !['body','sizes'].includes(tab);
       if(!limit.hidden) limit.textContent=`Для этой фигуры ограничены размеры «${limits.map(k=>figureFields[k][0]).join('», «')}». Записи не меняются.`;
     },
@@ -80,9 +86,11 @@ export function openCharacter() {
   });
   function updateProfile() {
     // Switching to Free never consults measurement history.
-    profile=active==='profile'?ownerMeasurements(until||isoDate()):{};
-    dates=active==='profile'?[...new Set(state.measurements.filter(row=>row && /^\d{4}-\d\d-\d\d$/.test(row.date)
-      && row.date<=isoDate() && (Number(row.bodyfat)>0 || Object.keys(figureFields).some(key=>Number(row[key])>0))).map(row=>row.date))].sort().reverse():[];
+    current=active==='profile'?ownerMeasurements():{};
+    if(!until) paired=false;
+    if(paired) zoom='body';
+    profile=until && active==='profile'?ownerMeasurements(until):current;
+    dates=active==='profile'?figureHistoryDates(state.settings,state.measurements,isoDate()):[];
   }
   function updateHistory() {
     find('[data-undo]').disabled=!draft.past.length;
@@ -97,8 +105,8 @@ export function openCharacter() {
     find('[data-view-name]').textContent=studioViews[Math.round(angle/45)%8];
     find('[data-front] span').textContent=(Math.round(angle)%360)+'°';
     stage.dataset.zoom=zoom;
-    find('button[data-zoom]').textContent={body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
-    view.update({angle,zoom,measure:tab==='sizes'?mark:''});
+    find('button[data-zoom]').textContent=paired?'Одна фигура':{body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
+    view.update({angle,zoom,measure:tab==='sizes'?mark:heightGuide?'height':''});
   }
   function showSize(key) {
     mark=key;
@@ -107,6 +115,15 @@ export function openCharacter() {
     time.dateTime=until;
     const sizes=figureMeasurements(draft.c,profile);
     const [label]=figureFields[key];
+    stage.classList.toggle('is-paired',paired);
+    find('.look-pair').hidden=!paired;
+    if(paired) {
+      const now=figureMeasurements(draft.c,current);
+      find('[data-earlier]').textContent=time.textContent;
+      find('[data-earlier]').dateTime=until;
+      find('[data-earlier-size]').textContent=label+' · '+sizeLabel(sizes,key,draft.c,profile);
+      find('[data-now-size]').textContent=label+' · '+sizeLabel(now,key,draft.c,current);
+    }
     find('[data-figure-info]').textContent=tab==='sizes'?`${label} · ${sizeLabel(sizes,key,draft.c,profile)}`:
       sizeCaption(sizes,draft.c,profile);
     for(const el of controls.querySelectorAll('[data-dimension],[data-mark]')) {
@@ -117,18 +134,19 @@ export function openCharacter() {
   }
   function redraw() {
     showSize(mark);
-    view.set(draft.c,profile,draft.record);
+    view.set(draft.c,profile,draft.record,paired?current:null);
     updateCamera();
   }
   function render(resetScroll=false) {
     activeInput=null;
+    heightGuide=false;
     const c=draft.c;
     if(catalogModel!==c.model) {
       catalogModel=c.model;
       controls.style.setProperty('--look-atlas',`url("${characterImageUrl('catalog-'+c.model)}")`);
     }
     const before=resetScroll?0:controls.scrollTop;
-    controls.innerHTML=studioControls({tab,c,profile,dates,until,record:draft.record,
+    controls.innerHTML=studioControls({tab,c,profile,current,dates,until,paired,record:draft.record,
       hasMetadata:!!state[portraitSlot(active)] && !draft.clear, hasPhotos:!!state.photos.length});
     controls.scrollTop=before;
     for(const btn of sh.el.querySelectorAll('.character-tabs button,[data-mode]')) {
@@ -140,8 +158,12 @@ export function openCharacter() {
   }
   function refreshOwner() {
     if(!sh.el.isConnected) return;
+    const previous=current.values;
     until='';
     updateProfile();
+    const changed=id=>current.values[id]!==previous[id];
+    if(!changed(mark)) mark=Object.keys(figureFields).find(changed)||mark;
+    zoom='body';
     render();
   }
   function switchTab(next) {
@@ -152,6 +174,7 @@ export function openCharacter() {
     render(true);
   }
   function switchView() {
+    if(paired) {paired=false;return render();}
     zoom=({body:'torso',torso:'face',face:'body'})[zoom];
     updateCamera();
   }
@@ -207,8 +230,9 @@ export function openCharacter() {
       find(`[data-value="${key}"]`).textContent=values[key]+'%';
     }
   }
-  function weightChange(value) {
-    const c=draft.c=reshapeWeight(weightStart,value);
+  function sizeChange(value,stature) {
+    heightGuide=stature;
+    const c=draft.c=(stature?reshapeHeight:reshapeWeight)(sizeStart,value);
     const sizes=figureMeasurements(c);
     const build=resolvedCharacter(c).build;
     for(const btn of controls.querySelectorAll('[data-key="build"]')) {
@@ -219,6 +243,8 @@ export function openCharacter() {
     auto.setAttribute('aria-pressed',String(c.followWeight));
     find('[data-weight-reading]').textContent=fmt(sizes.weight)+' кг';
     find('[data-reshape]').setAttribute('aria-valuetext',fmt(sizes.weight)+' кг');
+    find('[data-height-reading]').textContent=fmt(sizes.height)+' см';
+    find('[data-stature]').setAttribute('aria-valuetext',fmt(sizes.height)+' см');
     find('[data-sizes-caption]').textContent=sizeCaption(sizes,c,profile);
     showComposition(c);
     zoom='body';
@@ -227,16 +253,18 @@ export function openCharacter() {
     const el=e.target,{color,tune,adjust,size}=el.dataset;
     const key=adjust||size;
     const n=el.valueAsNumber;
-    const reshape='reshape' in el.dataset && active==='free';
+    const stature='stature' in el.dataset;
+    const reshape=(stature || 'reshape' in el.dataset) && active==='free';
     if(pending || !(color||tune||key||reshape)) return;
     if(key && (!Number.isFinite(n) || !el.validity.valid)) return;
     if(activeInput!==el) {
       recordChange();
       activeInput=el;
-      if(reshape) weightStart=characterSettings(draft.c);
+      if(reshape || key) sizeStart=characterSettings(draft.c);
     }
     const c=draft.c;
-    if(reshape) weightChange(n);
+    if(!stature) heightGuide=false;
+    if(reshape) sizeChange(n,stature);
     else if(color) {
       c[color]=el.value;
       if(color==='eyes') c.tintEyes=true;
@@ -246,17 +274,23 @@ export function openCharacter() {
       const natural=find('[data-natural-eyes]');
       if(natural) natural.textContent='Исходный';
     } else if(tune) {
-      if(['definition','muscularity','bellyCurve','likeness'].includes(tune)) c[tune]=n;
+      if(['definition','muscularity','bellyCurve','likeness','hairReveal','hairVolume','hairLength'].includes(tune)) c[tune]=n;
       else c.features[tune]=n;
       find(`[data-value="${tune}"]`).textContent=n+(el.min==='0'?'%':'');
       if(tune==='muscularity') showComposition(c);
+      if(tune==='hairLength' && ['long','braid','bun'].includes(c.hair)) {
+        if(Math.cos(angle*Math.PI/180)>.12) angle=128;
+        zoom='torso';
+      } else if(tune==='hairReveal') {
+        angle=0;
+        zoom='face';
+      }
       if(tune==='bellyCurve' && Math.abs(Math.sin(angle*Math.PI/180))<.4) {
         angle=75;
         zoom='body';
       }
     } else {
-      c.dimensions[key]=n;
-      c.linked=c.linked.filter(id=>id!==key);
+      draft.c=editFigureSize(sizeStart,key,n);
       mark=key;
       zoom='body';
       updateDimensions(el);
@@ -267,7 +301,13 @@ export function openCharacter() {
     activeInput=null;
     if('until' in e.target.dataset) {
       until=e.target.value;
+      paired=!!until;
       updateProfile();
+      if(paired && mark==='height' && profile.values.height===current.values.height) {
+        const changed=['weight','waist','belly','chest','hips','biceps','thigh','calf'].find(id=>
+          current.values[id] && profile.values[id] && current.values[id]!==profile.values[id]);
+        if(changed) mark=changed;
+      }
       render();
     }
   };
@@ -303,9 +343,10 @@ export function openCharacter() {
     switchTab('sizes');
   }
   const input=find('[data-local-photo]');
-  input.onchange=()=>{
-    const file=input.files?.[0];
-    input.value='';
+  const selfie=find('[data-selfie]');
+  input.onchange=selfie.onchange=e=>{
+    const file=e.target.files?.[0];
+    e.target.value='';
     if(!file || pending) return;
     openPhoto(file);
   };
@@ -330,8 +371,10 @@ export function openCharacter() {
     if('front' in d) { angle=0; return updateCamera(); }
     if('expand' in d) return expand();
     if('zoom' in d) return switchView();
+    if('compare' in d) {paired=!paired;zoom='body';return render();}
     if('retry' in d) {status.textContent='Загружаем модель…'; return redraw();}
     if('file' in d) return input.click();
+    if('camera' in d) return selfie.click();
     if('gallery' in d) return chooseProgressPortrait(state.photos,openPhoto);
     if('measure' in d) return openMeasureSheet(refreshOwner);
     if('profile' in d) return editProfileSheet(refreshOwner);
@@ -364,6 +407,11 @@ export function openCharacter() {
     } else if('switchFace' in d) c.usePortrait=!c.usePortrait;
     else if('naturalEyes' in d) c.tintEyes=false;
     else if('resetFeatures' in d) c.features=characterSettings().features;
+    else if('mirrorHair' in d) c.mirrorHair=!c.mirrorHair;
+    else if('resetHair' in d) {
+      const defaults=characterSettings();
+      for(const key of ['hairLength','hairReveal','hairVolume','mirrorHair']) c[key]=defaults[key];
+    }
     else if('resetSizes' in d) { c.dimensions={}; c.linked=[]; }
     else if('autoBuild' in d) {
       c.build=resolvedCharacter(c,profile).build;
@@ -391,6 +439,7 @@ export function openCharacter() {
         if(style) {c.skin=style.tone; c.hairColor=style.hairColor;}
       }
       if(d.key==='eyes') c.tintEyes=true;
+      if(d.key==='hair' && zoom==='torso') { angle=0; zoom='face'; }
       if(d.key!=='build') c[d.key]=d.choice;
     } else return;
     render();

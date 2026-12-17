@@ -3,7 +3,10 @@ import { fmtDate } from '../utils.js';
 import { photoSource } from '../photos.js';
 import { icon } from '../icons.js';
 import { createFigureView } from '../character/viewer.js';
-import { locatePortrait,fitPortrait,paintCrop } from '../character/portrait.js';
+import { locatePortraits,fitPortrait,paintCrop } from '../character/portrait.js';
+import { attachPortraitControls } from '../character/crop.js';
+import { suggestHair } from '../character/hair-match.js';
+import { characterOptions } from '../character.js';
 
 // Open the progress gallery only after an explicit action. Do not select or
 // analyse a diary photo implicitly when switching between the two characters.
@@ -26,15 +29,21 @@ export function chooseProgressPortrait(photos,open) {
 export function previewPortrait(input,c,profile,previous,accept) {
   let image=new Image();
   const link=typeof input==='string'?null:URL.createObjectURL(input);
-  let frame,result,view,revision=0,busy=true;
+  let frame,initial,result,view,revision=0,busy=true,failed=false,people=[];
   const sh=sheet({
     title:'Лицо по фото',id:'character-crop',
-    body:`<div class="portrait-comparison" hidden>
+    body:`<div class="portrait-picker" hidden>
+      <b>Выберите лицо</b>
+      <p>Для модели будет использован только выбранный портрет.</p>
+      <div class="portrait-people"></div>
+      <button class="look-link" data-manual-face>Выделить вручную</button>
+    </div>
+    <div class="portrait-comparison" hidden>
       <figure><canvas data-source width="512" height="512"></canvas><figcaption>Снимок</figcaption></figure>
-      <figure><canvas data-result></canvas><figcaption>3D-модель</figcaption></figure>
+      <figure><canvas data-result tabindex="0" role="img" aria-label="Модель лица. Тяните для поворота."></canvas><figcaption>3D-модель</figcaption></figure>
     </div>
     <div class="portrait-crop" hidden>
-      <canvas data-crop width="512" height="512" aria-label="Область лица"></canvas>
+      <canvas data-crop width="512" height="512" tabindex="0" aria-label="Область лица. Стрелки двигают снимок, плюс и минус меняют масштаб."></canvas>
       <svg viewBox="0 0 320 320" aria-hidden="true">
         <path fill="#080b1877" fill-rule="evenodd" d="M0 0H320V320H0Z M62 160a98 129 0 1 0 196 0a98 129 0 1 0-196 0"/>
         <ellipse cx="160" cy="160" rx="98" ry="129" fill="none" stroke="white" stroke-width="1.5"/>
@@ -42,17 +51,27 @@ export function previewPortrait(input,c,profile,previous,accept) {
       </svg>
     </div>
     <div data-message role="status" class="portrait-message">Ищем лицо на устройстве…</div>
+    <button class="look-link" data-switch-person hidden>Другое лицо на снимке</button>
     <div class="portrait-manual" hidden>
-      <label>Масштаб<input type="range" min=".50" max="14" step=".01" data-scale></label>
-      <label>Наклон<input type="range" min="-45" max="45" step=".1" data-tilt></label>
-      <p>Потяните снимок пальцем. Поместите лицо в овал, глаза — на пунктирную линию. Выберите одного человека.</p>
+      <div class="portrait-tools">
+        <button data-rotate="-1" aria-label="Повернуть влево на 90 градусов">↶</button>
+        <button data-rotate="1" aria-label="Повернуть вправо на 90 градусов">↷</button>
+        <button data-mirror aria-pressed="false">Зеркально</button>
+        <button data-crop-reset>Сбросить</button>
+      </div>
+      <label>Масштаб<input type="range" min=".10" max="20" step=".01" data-scale></label>
+      <label>Поворот<input type="range" min="-180" max="180" step=".1" data-tilt></label>
+      <p>Поместите лицо в овал, глаза — на пунктир. Двигайте снимок одним пальцем, меняйте масштаб и наклон двумя.</p>
     </div>
     <div class="portrait-options" hidden>
       <button class="look-link" data-adjust-crop>${icon('edit',15)} Изменить область</button>
       <label><input type="checkbox" data-copy="face" checked> Форма и черты лица</label>
       <label><input type="checkbox" data-copy="skin" checked> Цвет кожи <i data-sample="skin"></i></label>
       <label><input type="checkbox" data-copy="hairColor" checked> Цвет волос <i data-sample="hairColor"></i></label>
-      <p>Потяните за модель, чтобы повернуть её. Причёску и форму тела можно выбрать в редакторе.</p>
+      <button class="look-row portrait-match" data-match-hair><span>Подобрать причёску по фото</span>${icon('sparkles',16)}</button>
+      <label class="look-date" data-style-picker hidden>Причёска<select data-style-choice></select></label>
+      <p data-style-message role="status"></p>
+      <p>Потяните за модель, чтобы повернуть её. В редакторе можно изменить причёску и форму тела.</p>
     </div>
     <p>${icon('lock',14)} Фрагмент лица и параметры попадут в хранилище и резервную копию только после сохранения персонажа.</p>`,
     foot:'<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-apply disabled>Применить</button>',
@@ -67,8 +86,67 @@ export function previewPortrait(input,c,profile,previous,accept) {
   const find=q=>sh.el.querySelector(q);
   const crop=find('[data-crop]'),model=find('[data-result]'),message=find('[data-message]');
   const submit=find('[data-apply]');
+  const matchHair=find('[data-match-hair]'),styleChoice=find('[data-style-choice]');
+  const styleNote=find('[data-style-message]'),stylePicker=find('[data-style-picker]');
   const getSide=()=>Math.min(image.width,image.height);
-  const display=()=>paintCrop(crop,image,frame);
+  const picker=find('.portrait-picker'), switchFace=find('[data-switch-person]');
+  const top=()=>{find('.sheet__body').scrollTop=0;};
+  function display(next=frame) {
+    frame=next;
+    find('[data-scale]').value=getSide()/frame.side;
+    find('[data-tilt]').value=frame.angle*180/Math.PI;
+    find('[data-mirror]').setAttribute('aria-pressed',String(!!frame.mirror));
+    paintCrop(crop,image,frame);
+  }
+  const stopDrag=attachPortraitControls(crop,{
+    frame:()=>frame,image:()=>image,enabled:()=>!busy && !result && picker.hidden,set:display,
+  });
+  function startCrop(box) {
+    initial=box||{x:image.width/2,y:image.height/2,side:getSide(),angle:0};
+    frame={...initial};
+    picker.hidden=true;
+    switchFace.hidden=people.length<2;
+    submit.hidden=false;
+    top();
+    if(box) return analyse();
+    manual(people.length?'':'Лицо не найдено автоматически. Выделите его вручную.');
+  }
+  function choosePerson() {
+    revision++;
+    busy=false;
+    view?.stop();
+    view=result=null;
+    stopDrag();
+    submit.hidden=switchFace.hidden=true;
+    find('.portrait-comparison').hidden=find('.portrait-options').hidden=true;
+    find('.portrait-crop').hidden=find('.portrait-manual').hidden=true;
+    message.textContent='';
+    picker.hidden=false;
+    top();
+    const grid=find('.portrait-people');
+    if(grid.childElementCount) return;
+    people.sort((a,b)=>a.y-b.y);
+    const rows=[];
+    for(const box of people) {
+      const row=rows.at(-1);
+      if(row && box.y-row[0].y<.38*Math.min(row[0].side,box.side)) row.push(box);
+      else rows.push([box]);
+    }
+    people=rows.flatMap(row=>row.sort((a,b)=>a.x-b.x));
+    for(const [index,box] of people.entries()) {
+      const button=document.createElement('button');
+      button.dataset.person=index;
+      button.setAttribute('aria-label',`Лицо ${index+1}`);
+      const tile=document.createElement('canvas');
+      tile.width=tile.height=240;
+      paintCrop(tile,image,box);
+      button.append(tile);
+      button.onclick=()=>startCrop(box);
+      grid.append(button);
+    }
+  }
+  switchFace.onclick=choosePerson;
+  find('[data-manual-face]').onclick=()=>startCrop(null);
   function checked(key) { return find(`[data-copy="${key}"]`).checked; }
   function selected() {
     const changes={};
@@ -77,13 +155,58 @@ export function previewPortrait(input,c,profile,previous,accept) {
     }
     const record=checked('face')?{data:result.data,fit:result.fit}:null;
     if(record) Object.assign(changes,{usePortrait:true,features:{},likeness:100,tintEyes:false,glasses:'none',beard:'none'});
+    const style=result.haircuts?.[styleChoice.value];
+    if(style) Object.assign(changes,style);
     return {changes,record};
   }
   function redraw() {
+    if(!view || !result) return;
     const {changes,record}=selected();
-    submit.disabled=!Object.keys(changes).length;
+    submit.disabled=true;
+    failed=false;
     view.set({...c,...changes},profile,record||previous);
   }
+  function colorSample(field) {
+    const color=result.colors[field];
+    find(`[data-sample="${field}"]`).style.background=color||'transparent';
+    const copy=find(`[data-copy="${field}"]`);
+    if(copy.disabled && color) copy.checked=true;
+    copy.disabled=!color;
+    if(!color) copy.checked=false;
+  }
+  styleChoice.onchange=redraw;
+  matchHair.onclick=async()=>{
+    if(!result || busy || result.matching) return;
+    const match=result;
+    match.matching=true;
+    matchHair.disabled=submit.disabled=true;
+    styleNote.textContent='Сравниваем контур волос с причёсками…';
+    try {
+      const {choices,color}=await suggestHair(image,frame,match.fit,c.model);
+      if(match!==result || !sh.el.isConnected) return;
+      if(choices.length) {
+        match.haircuts=choices;
+        styleChoice.replaceChildren(...choices.map(({hair},i)=>new Option(characterOptions.hair[hair],String(i))),new Option('Оставить свою',''));
+        styleChoice.value='0';
+        stylePicker.hidden=false;
+        matchHair.hidden=true;
+        styleNote.textContent=choices.length>1?'В списке похожие варианты. Выберите подходящий или оставьте свою причёску.':
+          'Подбор по видимому контуру. Можно оставить свою причёску.';
+      } else styleNote.textContent='Не видно контура волос. Попробуйте снимок, на котором голова помещается в кадр.';
+      if(color || choices[0]?.hair==='shaved') {
+        result.colors.hairColor=color||null;
+        colorSample('hairColor');
+      }
+    } catch {
+      if(result===match) styleNote.textContent='Не удалось подобрать причёску. Её можно выбрать на вкладке «Волосы».';
+    } finally {
+      if(match===result && sh.el.isConnected) {
+        match.matching=false;
+        matchHair.disabled=false;
+        redraw();
+      }
+    }
+  };
   function manual(note='') {
     view?.stop();
     view=null;
@@ -92,16 +215,17 @@ export function previewPortrait(input,c,profile,previous,accept) {
     message.textContent=note;
     find('.portrait-comparison').hidden=find('.portrait-options').hidden=true;
     find('.portrait-crop').hidden=find('.portrait-manual').hidden=false;
-    find('[data-scale]').value=getSide()/frame.side;
-    find('[data-tilt]').value=frame.angle*180/Math.PI;
     submit.disabled=false;
     submit.textContent='Подобрать лицо';
     display();
+    top();
   }
   async function analyse() {
     const id=++revision;
     busy=true;
+    stopDrag();
     submit.disabled=true;
+    find('.portrait-manual').hidden=true;
     message.textContent='Определяем черты лица…';
     try {
       const match=await fitPortrait(image,frame);
@@ -110,20 +234,28 @@ export function previewPortrait(input,c,profile,previous,accept) {
       find('.portrait-crop').hidden=find('.portrait-manual').hidden=true;
       find('.portrait-comparison').hidden=find('.portrait-options').hidden=false;
       paintCrop(find('[data-source]'),image,frame);
-      for(const field of ['skin','hairColor']) {
-        const color=result.colors[field];
-        find(`[data-sample="${field}"]`).style.background=color||'transparent';
-        const copy=find(`[data-copy="${field}"]`);
-        if(copy.disabled && color) copy.checked=true;
-        copy.disabled=!color;
-        if(!color) copy.checked=false;
-      }
+      for(const field of ['skin','hairColor']) colorSample(field);
+      stylePicker.hidden=true;
+      styleNote.textContent='';
+      matchHair.hidden=matchHair.disabled=false;
       message.textContent='Строим объёмную модель…';
       angle=0;
+      top();
+      model.removeAttribute('data-ready');
+      function fail() {
+        failed=true;
+        submit.disabled=true;
+        message.textContent='Не удалось показать лицо. Измените область или попробуйте другое фото.';
+      }
       view=createFigureView(model,{
         zoom:'face',
-        onFrame(){ message.textContent=''; },
-        onError(){ message.textContent='Не удалось показать лицо. Проверьте загрузку модели.'; },
+        onFrame(){
+          if(failed || id!==revision || !result) return;
+          submit.disabled=result.matching===true || !Object.keys(selected().changes).length;
+          message.textContent=result.facePixels<105?'Лицо мелкое. На снимке крупным планом сходство будет точнее.':'';
+        },
+        onPortraitError:fail,
+        onError:fail,
       });
       submit.textContent='Применить';
       busy=false;
@@ -134,20 +266,6 @@ export function previewPortrait(input,c,profile,previous,accept) {
     }
   }
   let drag,angle=0;
-  crop.onpointerdown=e=>{
-    if(busy) return;
-    drag={x:frame.x,y:frame.y,left:e.clientX,top:e.clientY};
-    crop.setPointerCapture(e.pointerId);
-  };
-  crop.onpointermove=e=>{
-    if(!drag || busy) return;
-    const a=frame.angle,k=frame.side/crop.clientWidth;
-    const dx=e.clientX-drag.left,dy=e.clientY-drag.top;
-    frame.x=Math.max(0,Math.min(image.width,drag.x-k*(dx*Math.cos(a)-dy*Math.sin(a))));
-    frame.y=Math.max(0,Math.min(image.height,drag.y-k*(dy*Math.cos(a)+dx*Math.sin(a))));
-    display();
-  };
-  crop.onlostpointercapture=()=>{drag=null;};
   model.onpointerdown=e=>{
     drag={left:e.clientX,angle};
     model.setPointerCapture(e.pointerId);
@@ -158,6 +276,19 @@ export function previewPortrait(input,c,profile,previous,accept) {
     view.update({angle});
   };
   model.onlostpointercapture=()=>{drag=null;};
+  model.onkeydown=e=>{
+    if(e.key==='ArrowLeft' || e.key==='ArrowRight') {
+      e.preventDefault();
+      angle+=e.key==='ArrowLeft'?-10:10;
+      view?.update({angle});
+    }
+  };
+  for(const btn of sh.el.querySelectorAll('[data-rotate]')) btn.onclick=()=>{
+    const target=frame.angle-Number(btn.dataset.rotate)*Math.PI/2*(frame.mirror?-1:1);
+    display({...frame,angle:Math.atan2(Math.sin(target),Math.cos(target))});
+  };
+  find('[data-mirror]').onclick=()=>display({...frame,mirror:!frame.mirror});
+  find('[data-crop-reset]').onclick=()=>display({...initial});
   find('[data-scale]').oninput=e=>{
     if(!busy) {frame.side=getSide()/Number(e.target.value);display();}
   };
@@ -167,7 +298,7 @@ export function previewPortrait(input,c,profile,previous,accept) {
   for (const check of sh.el.querySelectorAll('[data-copy]')) check.onchange=redraw;
   find('[data-adjust-crop]').onclick=()=>manual();
   submit.onclick=()=>{
-    if(busy) return;
+    if(busy || !picker.hidden || submit.disabled) return;
     if(!result) return analyse();
     accept(selected());
     sh.close();
@@ -186,11 +317,11 @@ export function previewPortrait(input,c,profile,previous,accept) {
         await image.decode();
       }
       if(!sh.el.isConnected) return;
-      const found=await locatePortrait(image);
+      const id=revision;
+      people=await locatePortraits(image,()=>id===revision);
       if(!sh.el.isConnected) return;
-      frame=found||{x:image.width/2,y:image.height/2,side:getSide(),angle:0};
-      if(found) await analyse();
-      else manual('Лицо не найдено автоматически. Выделите его вручную.');
+      if(people.length>1) choosePerson();
+      else await startCrop(people[0]);
     } catch {
       message.textContent=image.width?'Не удалось загрузить модель распознавания. Повторите после загрузки приложения.':
         'Не удалось прочитать снимок. Попробуйте фото JPEG, WebP или PNG.';

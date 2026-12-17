@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { characterOptions, characterSettings, figureFields } from '../js/character.js';
-import { makeAthlete, studioCamera } from '../js/character/scene.js';
+import { comparisonCamera, makeAthlete, studioCamera } from '../js/character/scene.js';
 import { studioPalette, vertexFloats } from '../js/character/palette.js';
 import { characterBinary, characterImageUrl } from '../js/character/assets.js';
 import { runFaceGraph } from '../js/character/face-network.js';
+import { hairFrame,readHairLibrary,rankHairModels } from '../js/character/hair-match.js';
 import { chooseFace } from '../js/character/portrait.js';
 import { tapeSection } from '../js/character/tape.js';
 import { validPortraitFit } from '../js/photos.js';
@@ -30,8 +31,8 @@ globalThis.Image=class {
 assert.throws(()=>characterImageUrl('../photo'));
 assert.throws(()=>characterBinary('data:image'));
 
-// The two model files must match the shipped inference kernel. A blank
-// synthetic input should not be accepted as a face by either network.
+// The three model files must match the shipped inference kernel. A blank
+// synthetic input should not be accepted as a face or a patch of hair.
 const [boxes,scores]=runFaceGraph(await characterBinary('detector'),new Float32Array(128*128*3));
 assert.equal(boxes.length,896*16);
 assert.equal(scores.length,896);
@@ -39,9 +40,30 @@ assert.equal(chooseFace(boxes,scores,{x:150,y:150,side:300}),null);
 const [points,score]=runFaceGraph(await characterBinary('landmarks'),new Float32Array(256*256*3));
 assert.equal(points.length,478*3);
 assert.ok(points.every(Number.isFinite) && score[0]<0);
+const [seg]=runFaceGraph(await characterBinary('hair-mask'),new Float32Array(512*512*4));
+assert.equal(seg.length,512*512*2);
+for(let i=0;i<seg.length;i+=2) assert.ok(Number.isFinite(seg[i]+seg[i+1]) && seg[i]>seg[i+1]);
+const cuts=readHairLibrary(await characterBinary('hair-refs'));
+const known=new Uint8Array(64*64).fill(1);
+const bare={mask:new Float32Array(64*64),known};
+assert.equal(rankHairModels(bare,cuts,'m')[0].hair,'shaved');
+assert.deepEqual(rankHairModels({...bare,known:new Uint8Array(known.length)},cuts,'m'),[]);
+for(const model of ['m','f']) {
+  for(const name of Object.keys(characterOptions.hair)) {
+    if(name==='shaved') continue;
+    const ref=cuts.find(cut=>cut.model===model && cut.hair===name);
+    const match=rankHairModels({known,mask:ref.mask,texture:.21},cuts,model);
+    assert.ok(match.some(style=>style.hair===name),model+' '+name);
+  }
+}
 for(let i=0;i<8;i++) {
   const values=Array.from(new Float32Array(await characterBinary('look-'+i)));
   assert.ok(validPortraitFit({points:values,tone:'#a56a45'}));
+  const frame={x:256,y:256,angle:0,side:512};
+  const normal=hairFrame(frame,values),flipped=hairFrame({...frame,mirror:true},values);
+  assert.ok(Math.abs(normal.x+flipped.x-512)<1e-4);
+  assert.equal(normal.y,flipped.y);
+  assert.equal(normal.side,flipped.side);
 }
 
 // Independently calculate a taut tape length. For arms, the sweep plane
@@ -159,6 +181,14 @@ for(const model of ['m','f']) {
   assert.deepEqual(near.sizes,far.sizes);
   assert.ok(front(far)-front(near)>3);
   const shapes=await Promise.all([.68,1,1.48].map(r=>makeAthlete(fixed,{values:{height,weight:r*weight}})));
+  for(const canvas of [{width:155,height:262},{width:230,height:611}]) {
+    const cam=comparisonCamera(canvas,shapes[0],shapes[2],{angle:56,measure:'waist'});
+    assert.deepEqual(cam,comparisonCamera(canvas,shapes[2],shapes[0],{angle:56,measure:'waist'}));
+    for(const figure of [shapes[0],shapes[2]]) {
+      assert.ok(figure.crown<cam.span*.5+cam.center);
+      assert.ok(figure.radius*2*canvas.height<cam.span*canvas.width);
+    }
+  }
   for(const scene of shapes) checkTape(scene);
   for(const key of ['waist','belly','biceps','thigh','calf','wrist','ankle']) {
     const [low,mid,high]=shapes.map(scene=>tapeLength(tapeSection(scene,key).points));
@@ -191,5 +221,16 @@ for(const model of ['m','f']) {
   }
   const noTransfer=await makeAthlete({...pose,likeness:0},{},portrait);
   assert.equal(noTransfer.amount,0);
+  const bob={...pose,hair:'shoulder',hairReveal:85,hairVolume:70,hairLength:64};
+  const haircut=async patch=>(await makeAthlete({...bob,...patch})).parts[4].mesh.attributes;
+  const left=await haircut({}),right=await haircut({mirrorHair:true}),short=await haircut({hairLength:0});
+  let shortened=0;
+  for(let i=0;i<left.length;i+=vertexFloats) {
+    assert.equal(left[i],-right[i]);
+    assert.equal(left[i+1],right[i+1]);
+    assert.equal(left[i+2],right[i+2]);
+    if(left[i+1]+.3<short[i+1]) shortened++;
+  }
+  assert.ok(shortened>20);
 }
 console.log('PASS: fixed networks, two 3D bodies, tape dimensions, hair, eyewear, footwear, head depth and heat coverage');

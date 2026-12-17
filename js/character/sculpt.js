@@ -106,6 +106,7 @@ export function bodyTransform(c,sizes,body,referencePose=false) {
   // for the portion drawn toward the shoulder instead of the rib cage.
   const ribSize=chest+(male?bounded(.061*(chest-width),-.02,.022):0);
   const fullness=(composition.bellyCurve-15)/85;
+  const softness=Math.max(0,fullness)**1.45;
   const narrowRibs=ramp(male?69:55,male?52:41,composition.mass);
   const upperShift = (width-scale)*shoulder[0];
   const clearance = Math.max((chest*ref.chest[0]*.17 + biceps*ref.biceps[0]*.155 + .1)
@@ -192,6 +193,14 @@ export function bodyTransform(c,sizes,body,referencePose=false) {
           const trim=narrowRibs*ramp(.625,.66,h)*ramp(chestH,.67,h)*.043;
           X*=(1-depth)*correction-trim;
           Z+=belly*2.62*scale+(z-center)*size*((1+depth)*correction-1-trim);
+          // Soften the transition into the waistband. Most of the extra
+          // projection is below the navel. Keep this adjustment on the
+          // anterior surface, clear of the hip and waist planes.
+          const lowerBelly=ramp(.504,.562,h)*ramp(.595,.551,h);
+          const curve=lowerBelly*(male?2.43:1.64)*ramp(0,ref.belly[0]*.112,z-center);
+          // Shift the waist plane without changing its perimeter.
+          const upperBelly=ramp(.581,.62,h)*ramp(chestH,.645,h);
+          Z+=softness*scale*(curve+upperBelly*(male?.84:.37));
         }
         // The chin and throat share several height rows. Use depth as well
         // so a large neck cannot pull the front of the jaw out into a point.

@@ -59,13 +59,12 @@ export function tapeSection(scene,key) {
   return tape;
 }
 
-export function paintMeasurement(canvas,scene,camera) {
+export function paintMeasurement(canvas,scene,camera,pixel=canvas.width/canvas.clientWidth) {
   const {measure:key,span,pivot,center,angle}=camera;
   if(!key || key==='weight') return;
   const {width:w,height:h}=canvas;
   const ctx=canvas.getContext('2d');
   const sin=Math.sin(angle*Math.PI/180),cos=Math.cos(angle*Math.PI/180),scale=h/span;
-  const pixel=w/canvas.clientWidth;
   const yScreen=y=>h/2-(y-center)*scale;
   const lime='#d9ff6e';
   ctx.save();
@@ -76,7 +75,7 @@ export function paintMeasurement(canvas,scene,camera) {
   if(key==='height') {
     // The title and the date occupy the upper left corner. Keep labels on
     // the opposite side, with room for the rotate and zoom buttons.
-    const x=canvas.clientWidth-Math.max(84,canvas.clientWidth*.155);
+    const x=camera.paired?w/pixel-14:canvas.clientWidth-Math.max(84,canvas.clientWidth*.155);
     const floor=yScreen(0)/pixel,top=yScreen(scene.sizes.height)/pixel;
     ctx.beginPath();
     ctx.strokeStyle='#e6edfe66';
@@ -87,7 +86,7 @@ export function paintMeasurement(canvas,scene,camera) {
     for(let cm=0;cm<=220;cm+=10) {
       const y=yScreen(cm)/pixel;
       ctx.moveTo(x,y);ctx.lineTo(x+(cm%50===0?10:4),y);
-      if(cm%50===0 && y>55 && y<canvas.clientHeight-53 && Math.abs(y-canvas.clientHeight/2)>25) ctx.fillText(cm,x+14,y+3);
+      if(!camera.paired && cm%50===0 && cm && y>10 && y<canvas.clientHeight-9) ctx.fillText(cm,x+12,y+3);
     }
     ctx.stroke();
     ctx.beginPath();
@@ -101,7 +100,7 @@ export function paintMeasurement(canvas,scene,camera) {
     ctx.strokeStyle='#d9ff6eb0';
     ctx.lineWidth=1;
     ctx.beginPath();
-    ctx.moveTo(x-14,top);ctx.lineTo(canvas.clientWidth/2,top);
+    ctx.moveTo(x-14,top);ctx.lineTo(w/(2*pixel),top);
     ctx.stroke();
   } else {
     const {points,single,closed}=tapeSection(scene,key);
