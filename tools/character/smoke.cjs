@@ -1,0 +1,121 @@
+// Optional browser QA. Run after building, with the preview server on loopback.
+// The test uses new contexts, two fictional dates, and the bundled face atlas.
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium,webkit}=require('playwright');
+
+const root=path.resolve(__dirname,'../..');
+const local=new URL(process.argv[2]||'http://127.0.0.1:3000/');
+assert.ok(local.protocol==='http:' && ['localhost','127.0.0.1'].includes(local.hostname));
+assert.ok(!local.username && !local.password && local.pathname==='/' && !local.search && !local.hash);
+const standalone=pathToFileURL(path.join(root,'atlet.html'));
+const fixture={
+  settings:{name:'Тест',gender:'m',height:178,weight:75,onboardingDone:true},
+  workouts:[],photos:[],stepsSync:{enabled:false,url:'',token:''},
+  measurements:[
+    {id:'earlier',date:'2025-03-03',weight:104,waist:112},
+    {id:'later',date:'2025-05-01',weight:75,waist:81},
+  ],
+};
+
+async function run(browser,start,width,height) {
+  const context=await browser.newContext({serviceWorkers:'block',viewport:{width,height},hasTouch:true,isMobile:width<540});
+  try {
+    const errors=[];
+    await context.route('**/*',route=>{
+      const request=route.request(),url=new URL(request.url());
+      const expected=start===local?url.origin===local.origin:url.href===standalone.href;
+      if(expected && request.method()==='GET' || ['blob:','data:'].includes(url.protocol)) return route.continue();
+      errors.push('Unexpected request: '+request.method()+' '+url.protocol);
+      return route.abort();
+    });
+    await context.addInitScript(data=>{
+      if(!localStorage.getItem('atlet.state.v1')) localStorage.setItem('atlet.state.v1',JSON.stringify(data));
+    },fixture);
+    const p=await context.newPage();
+    p.setDefaultTimeout(20000);
+    p.on('pageerror',e=>errors.push(e.message));
+    p.on('response',r=>{if(r.status()>=400) errors.push(r.status()+' '+r.url());});
+    const button=s=>p.locator(s).first().click();
+    const ready=(id='data-figure-preview')=>p.locator('['+id+'][data-ready=true][aria-busy=false]').waitFor();
+    const tab=async key=>{await button('.character-tabs [data-character-tab='+key+']');await ready();};
+    const open=async()=>{await button('[data-tab=profile]');await button('.character-link');await ready();};
+    const save=async()=>{await button('[data-save-character]');await p.locator('#character-studio').waitFor({state:'detached'});};
+    const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('atlet.state.v1')));
+    await p.goto(start.href);
+    await open();
+    await tab('sizes');
+    await button('[data-mark=waist]');
+    await p.locator('[data-until]').selectOption('2025-03-03');
+    await ready();
+    assert.match(await p.locator('[data-earlier-size]').textContent(),/112 см/);
+    assert.match(await p.locator('[data-now-size]').textContent(),/81 см/);
+    await button('[data-mode=free]');
+    await tab('body');
+    await button('[data-key=model][data-choice=f]');
+    await button('[data-compare-free]');
+    await ready();
+    const left=p.locator('[data-earlier-size]'),right=p.locator('[data-now-size]');
+    const before=await left.textContent();
+    assert.equal(await right.textContent(),before);
+    await p.locator('[data-reshape]').fill('92');
+    await ready();
+    assert.equal(await left.textContent(),before);
+    assert.match(await right.textContent(),/92 кг/);
+    await button('[data-compare-free]');
+    await ready();
+    assert.equal(await p.locator('[data-figure-info]').textContent(),before);
+    await button('[data-undo]');
+    await tab('sizes');
+    const waist=p.locator('[data-size=waist]');
+    await waist.focus();
+    await ready();
+    const estimate=p.locator('[data-dimension=waist] [data-estimate]');
+    assert.ok(await estimate.isVisible());
+    const n=Number(await waist.inputValue());
+    await p.locator('[data-grip]').press('PageUp');
+    await ready();
+    assert.equal(Number(await waist.inputValue()),n+1);
+    assert.ok(!await estimate.isVisible());
+    await tab('photo');
+    await p.locator('[data-local-photo]').setInputFiles(path.join(root,'assets/character/look-1.webp'));
+    await ready('data-result');
+    await button('[data-apply]');
+    await ready();
+    const renderer=await p.locator('[data-figure-preview]').getAttribute('data-renderer');
+    assert.ok(['webgl','canvas'].includes(renderer));
+    await save();
+    const state=await saved();
+    assert.equal(state.settings.character.source,'free');
+    assert.equal(state.settings.character.model,'f');
+    assert.equal(state.settings.character.dimensions.weight,92);
+    assert.equal(state.settings.character.dimensions.waist,n+1);
+    assert.ok(!state.settings.character.estimated.includes('waist'));
+    assert.deepEqual(state.measurements,fixture.measurements);
+    assert.equal(state.portrait,null);
+    assert.deepEqual(Object.keys(state.freePortrait),['id']);
+    assert.equal(state.settings.gender,'m');
+    await p.reload();
+    await open();
+    await tab('photo');
+    await p.locator('.look-portrait img').waitFor();
+    await button('[data-mode=profile]');
+    await ready();
+    assert.equal(await p.locator('.look-portrait img').count(),0);
+    assert.deepEqual(errors,[]);
+    console.log('PASS',start.protocol,width+'x'+height,renderer,'dated measurements, comparison, undo, portrait and reload');
+  } finally {await context.close();}
+}
+
+(async()=>{
+  const engine=process.env.WEBKIT?webkit:chromium;
+  const browser=await engine.launch(engine===webkit?{}:{
+    channel:process.env.CHROME?'chrome':undefined,
+    args:process.env.SOFT?['--disable-webgl']:[],
+  });
+  try {
+    await run(browser,local,390,844);
+    await run(browser,standalone,320,568);
+  } finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

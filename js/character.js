@@ -119,7 +119,7 @@ export function characterSettings(raw, gender = 'm') {
     tintEyes:raw?.tintEyes===true, autoBuild:raw?.source!=='free' && raw?.autoBuild===true,
     followWeight:raw?.source==='free' && raw?.followWeight===true,
     hairVolume:50,hairLength:50,hairReveal:86,mirrorHair:raw?.mirrorHair===true,
-    dimensions:{}, linked:[], features:{}, likeness:100, faceType:'standard', usePortrait:raw?.usePortrait!==false };
+    dimensions:{}, linked:[], estimated:[], features:{}, likeness:100, faceType:'standard', usePortrait:raw?.usePortrait!==false };
   for (const [key, choices] of Object.entries(characterOptions)) {
     if (typeof raw?.[key] === 'string' && Object.hasOwn(choices, raw[key])) result[key] = raw[key];
   }
@@ -131,6 +131,7 @@ export function characterSettings(raw, gender = 'm') {
     if (Number.isFinite(n) && n > 0) {
       result.dimensions[key] = figureClamp(n,lo,hi);
       if(result.source==='free' && Array.isArray(raw.linked) && raw.linked.includes(key)) result.linked.push(key);
+      if(result.source==='free' && Array.isArray(raw.estimated) && raw.estimated.includes(key)) result.estimated.push(key);
     }
   }
   for (const key of Object.keys(faceFeatures)) {
@@ -412,7 +413,15 @@ function adjustBuildScale(original,key,target,pinIndividual) {
       if(!locked.has(id)) sizes[id]=Math.round(10*current[id]*next/height)/10;
     }
   }
-  const result=characterSettings({...c,dimensions:sizes,linked:Object.keys(sizes).filter(id=>!locked.has(id)),followWeight:true});
+  // A numeric snapshot can include both measurements and estimates. Keep
+  // the provenance of unchanged fields. A bulk edit estimates new girths
+  // even where the previous character had a manually entered value.
+  const estimated=shapeKeys.filter(id=>{
+    if(id===key) return false;
+    if(!locked.has(id) && (sizeInfluence[id] || key==='height' && (id==='inseam'||id==='armLength'))) return true;
+    return !c.dimensions[id] || c.estimated.includes(id);
+  });
+  const result=characterSettings({...c,dimensions:sizes,estimated,linked:shapeKeys.filter(id=>!locked.has(id)),followWeight:true});
   const shape=bodyComposition({model:c.model},figureMeasurements(result));
   for(const key of ['definition','muscularity','bellyCurve']) {
     if(c[key]!=null) result[key]=Math.round(shape[key]+(c[key]-shape[key])*preserve**3);
@@ -429,6 +438,7 @@ export function editFigureSize(raw,key,value) {
   const result=scale?adjustBuildScale(c,key,value,true):c;
   result.dimensions[key]=figureClamp(value,figureFields[key][1],figureFields[key][2]);
   result.linked=result.linked.filter(id=>id!==key);
+  result.estimated=result.estimated.filter(id=>id!==key);
   return result;
 }
 
@@ -444,6 +454,7 @@ export function applyFigurePreset(raw,build) {
       if(!['height','armLength','inseam'].includes(key)) delete c.dimensions[key];
     }
     c.linked=[];
+    c.estimated=c.estimated.filter(id=>id in c.dimensions);
     for(const key of ['definition','muscularity','bellyCurve']) delete c[key];
   } else {
     // Override the style even if every circumference is already supplied.

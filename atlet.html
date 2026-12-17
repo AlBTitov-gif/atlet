@@ -3517,7 +3517,7 @@ html.timer-alert .rest-pill {
 }
 .look-grip[aria-orientation=vertical] { cursor:ns-resize; }
 .look-grip.is-moving::before,.look-grip:focus-visible::before { box-shadow:0 0 0 2px #fff,0 0 0 7px #d9ff6e40; }
-.look-angle { position:absolute; left:13px; top:12px; font-size:12px; font-weight:600; line-height:1.3; z-index:1; pointer-events:none; text-shadow:0 1px 5px #000b; }
+.look-angle { position:absolute; left:13px; top:12px; max-width:calc(50% - 42px); font-size:12px; font-weight:600; line-height:1.3; z-index:1; pointer-events:none; text-shadow:0 1px 5px #000b; text-wrap:balance; }
 .look-angle small { display:block; font-size:11px; font-weight:500; margin-top:3px; color:#d5dfea; }
 .look-angle time:not(:empty) { display:block; margin-top:2px; color:#d9ff6e; font-size:11px; }
 .character-stage[data-zoom=face] .look-angle { display:none; }
@@ -3540,6 +3540,8 @@ html.timer-alert .rest-pill {
   display:grid; grid-template-columns:1fr 1fr; font-size:11px; font-weight:550; color:#e9eff8;
 }
 .look-pair b { display:block; margin-top:3px; color:#d9ff6e; font-weight:630; }
+.look-pair > div:first-child { padding-right:20px; }
+.look-pair > div:last-child { padding-left:20px; }
 .character-stage.is-paired :is(.look-floor,.look-angle) { display:none; }
 .character-stage.is-paired [data-expand] { top:6px; right:50%; transform:translateX(50%); }
 .character-stage.is-paired [data-front] { left:54px; bottom:5px; }
@@ -3794,6 +3796,37 @@ html.timer-alert .rest-pill {
   #character-studio .sheet__head { padding-block:4px; }
   #character-studio .sheet__foot { padding-block:5px; }
   .character-tabs button { font-size:12px; min-height:35px; }
+}
+/* Compact landscape phones. Keep all five camera controls reachable
+   without covering either measurement or the feet in a comparison. */
+@media(min-width:520px) and (max-width:680px) and (max-height:520px) {
+  .look-panel { min-width:clamp(264px,50vw,327px); }
+  .character-tabs { grid-template-columns:1.15fr 1.2fr .85fr 1.15fr 1.1fr .85fr; }
+  .character-tabs button { font-size:10.75px; }
+  .look-row,.look-measure-actions .btn { gap:5px; padding:9px 7px; font-size:12px; }
+  .look-free-actions small { font-size:10px; }
+  .look-free-actions [data-character-tab] > svg:last-child { display:none; }
+  .look-weight,.look-range,.look-dimension { font-size:12px; }
+  .look-build .with-pictures button span:last-child { font-size:9.5px; }
+  .look-date { font-size:12px; }
+  .look-metric { padding:8px; }
+  .look-metric small { font-size:10px; }
+  .look-angle { left:9px; top:9px; max-width:calc(50% - 32px); font-size:11px; }
+  .look-angle small { font-size:10.5px; }
+  .look-pair { top:6px; line-height:1.15; font-size:10.5px; }
+  .look-pair > div:first-child,.look-pair > div:last-child { padding:0 2px; }
+  .character-stage [data-front] span { display:none; }
+  .character-stage [data-front] { width:36px; padding:0; }
+  .character-stage.is-paired > button { top:auto; bottom:5px; height:36px; min-width:36px; padding:0; }
+  .character-stage.is-paired [data-expand] { top:auto; }
+  .character-stage.is-paired [data-turn] { height:36px; }
+  .character-stage.is-paired [data-turn="-1"] { left:6px; }
+  .character-stage.is-paired [data-turn="1"] { right:6px; }
+  .character-stage.is-paired [data-front] { left:calc(25% - 9px); }
+  .character-stage.is-paired [data-zoom] { right:calc(25% - 9px); width:43px; font-size:0; }
+  .character-stage.is-paired [data-zoom]::after { content:'Одна'; font-size:11px; }
+  .character-stage.is-zoomed [data-zoom] { font-size:0; padding:0 9px; }
+  .character-stage.is-zoomed [data-zoom]::after { content:'Сброс'; font-size:11px; }
 }
 
 :root {
@@ -4467,6 +4500,7 @@ function validPortraitFit(fit) {
 function cachePhoto(p) {
   photoCache.set(p.id,p.data);
   if (validPortraitFit(p.fit)) faceFits.set(p.id,p.fit);
+  else faceFits.delete(p.id);
 }
 
 function storedPortrait(metadata) {
@@ -4489,6 +4523,23 @@ function openPhotoDatabase() {
     request.onblocked = () => reject(new Error('Закройте другие окна Атлета и повторите'));
   }).catch(error => { photoDatabase = null; throw error; });
   return photoDatabase;
+}
+
+// A large gallery may still be loading when the editor opens. Read these
+// two records directly before taking the editor's original snapshots.
+async function loadSavedPortraits(...metadata) {
+  const ids=metadata.map(p=>p?.id).filter(id=>id && !photoCache.has(id));
+  if(!ids.length) return;
+  const db=await openPhotoDatabase();
+  const photos=db.transaction('photos').objectStore('photos');
+  await Promise.all(ids.map(id=>new Promise((resolve,reject)=>{
+    const request=photos.get(id);
+    request.onsuccess=()=>{
+      if(request.result) cachePhoto(request.result);
+      resolve();
+    };
+    request.onerror=()=>reject(request.error);
+  })));
 }
 
 async function loadPhotos() {
@@ -4736,7 +4787,7 @@ function characterSettings(raw, gender = 'm') {
     tintEyes:raw?.tintEyes===true, autoBuild:raw?.source!=='free' && raw?.autoBuild===true,
     followWeight:raw?.source==='free' && raw?.followWeight===true,
     hairVolume:50,hairLength:50,hairReveal:86,mirrorHair:raw?.mirrorHair===true,
-    dimensions:{}, linked:[], features:{}, likeness:100, faceType:'standard', usePortrait:raw?.usePortrait!==false };
+    dimensions:{}, linked:[], estimated:[], features:{}, likeness:100, faceType:'standard', usePortrait:raw?.usePortrait!==false };
   for (const [key, choices] of Object.entries(characterOptions)) {
     if (typeof raw?.[key] === 'string' && Object.hasOwn(choices, raw[key])) result[key] = raw[key];
   }
@@ -4748,6 +4799,7 @@ function characterSettings(raw, gender = 'm') {
     if (Number.isFinite(n) && n > 0) {
       result.dimensions[key] = figureClamp(n,lo,hi);
       if(result.source==='free' && Array.isArray(raw.linked) && raw.linked.includes(key)) result.linked.push(key);
+      if(result.source==='free' && Array.isArray(raw.estimated) && raw.estimated.includes(key)) result.estimated.push(key);
     }
   }
   for (const key of Object.keys(faceFeatures)) {
@@ -5029,7 +5081,15 @@ function adjustBuildScale(original,key,target,pinIndividual) {
       if(!locked.has(id)) sizes[id]=Math.round(10*current[id]*next/height)/10;
     }
   }
-  const result=characterSettings({...c,dimensions:sizes,linked:Object.keys(sizes).filter(id=>!locked.has(id)),followWeight:true});
+  // A numeric snapshot can include both measurements and estimates. Keep
+  // the provenance of unchanged fields. A bulk edit estimates new girths
+  // even where the previous character had a manually entered value.
+  const estimated=shapeKeys.filter(id=>{
+    if(id===key) return false;
+    if(!locked.has(id) && (sizeInfluence[id] || key==='height' && (id==='inseam'||id==='armLength'))) return true;
+    return !c.dimensions[id] || c.estimated.includes(id);
+  });
+  const result=characterSettings({...c,dimensions:sizes,estimated,linked:shapeKeys.filter(id=>!locked.has(id)),followWeight:true});
   const shape=bodyComposition({model:c.model},figureMeasurements(result));
   for(const key of ['definition','muscularity','bellyCurve']) {
     if(c[key]!=null) result[key]=Math.round(shape[key]+(c[key]-shape[key])*preserve**3);
@@ -5046,6 +5106,7 @@ function editFigureSize(raw,key,value) {
   const result=scale?adjustBuildScale(c,key,value,true):c;
   result.dimensions[key]=figureClamp(value,figureFields[key][1],figureFields[key][2]);
   result.linked=result.linked.filter(id=>id!==key);
+  result.estimated=result.estimated.filter(id=>id!==key);
   return result;
 }
 
@@ -5061,6 +5122,7 @@ function applyFigurePreset(raw,build) {
       if(!['height','armLength','inseam'].includes(key)) delete c.dimensions[key];
     }
     c.linked=[];
+    c.estimated=c.estimated.filter(id=>id in c.dimensions);
     for(const key of ['definition','muscularity','bellyCurve']) delete c[key];
   } else {
     // Override the style even if every circumference is already supplied.
@@ -5182,7 +5244,15 @@ function migrate(data) {
   const base = defaultState();
   const next = deepMerge(base, data);
   next.settings = { ...base.settings, ...(data.settings || {}) };
-  if (next.settings.character) next.settings.character = characterSettings(next.settings.character, next.settings.gender);
+  if (next.settings.character) {
+    const original=next.settings.character;
+    const c=characterSettings(original,next.settings.gender);
+    // The flat 2.10 character always used the selected iris colour unless
+    // a photo covered the face. Preserve this choice during the first load.
+    if(original.source==null && original.tintEyes==null && !data.portrait?.id &&
+      typeof original.eyes==='string' && /^#[a-f0-9]{6}$/i.test(original.eyes)) c.tintEyes=true;
+    next.settings.character=c;
+  }
   if (next.settings.altCharacter) next.settings.altCharacter = characterSettings(next.settings.altCharacter);
   for (const slot of portraitSlots) {
     const id = data[slot]?.id;
@@ -5236,9 +5306,17 @@ function persistNow() {
     const lastBackup = Number(localStorage.getItem('atlet.backup.at') || 0);
     if (Date.now() - lastBackup > 86400000) {
       try {
+        const previous=safeParse(localStorage.getItem(BACKUP_KEY));
         localStorage.setItem(BACKUP_KEY, json);
         localStorage.setItem('atlet.backup.at', String(Date.now()));
         storageStatus.backupWarning = '';
+        // A replaced portrait may have been kept solely for the previous
+        // daily backup. Only retire it after the new backup was committed.
+        for(const slot of portraitSlots) {
+          if(previous?.[slot]?.id && previous[slot].id!==state[slot]?.id) {
+            releaseUnusedPortrait(previous[slot]).catch(()=>{});
+          }
+        }
       } catch {
         storageStatus.backupWarning = 'Не удалось обновить резервную копию. Сделайте экспорт данных.';
         emit('storage:backup-error', storageStatus.backupWarning);
@@ -13370,8 +13448,9 @@ function tapeGrip(points,axis,width,height,outer=0) {
   const side=vertical?(anchor[0]<width*.5?-1:1):sign;
   const y=Math.min(height-26,Math.max(26,anchor[1]));
   const middle=Math.abs(y-height/2)<46;
-  const minX=y<72?Math.min(width*.5,132):y>height-70?101:middle?70:23;
-  const maxX=width-(y>height-70?144:y<70 || middle?70:23);
+  const narrow=width<260;
+  const minX=y<72?Math.min(width*.5,132):y>height-70?(narrow?70:101):middle?70:23;
+  const maxX=width-(y>height-70?(narrow?98:144):y<70 || middle?70:23);
   const gap=['waist','belly','chest','hips','thigh','inseam','neck'].includes(axis)?53:28;
   const left=axis==='height'?anchor[0]-19:anchor[0]+side*gap;
   const x=Math.max(minX,Math.min(maxX,left));
@@ -15037,7 +15116,8 @@ function characterSession() {
     const {muscularity,bellyCurve,definition}=bodyComposition(c,sizes);
     remember(drafts.free);
     drafts.free.c=characterSettings({...drafts.free.c,model:c.model,build:c.build,
-      muscularity,bellyCurve,definition,dimensions:sizes,linked:Object.keys(sizes),followWeight:false});
+      muscularity,bellyCurve,definition,dimensions:sizes,linked:Object.keys(sizes),
+      estimated:Object.keys(sizes).filter(key=>!profile.values?.[key]),followWeight:false});
   }
   // The left side of a free comparison belongs to this editor session only.
   // Restoring it is itself undoable, even after changing several controls.
@@ -15869,7 +15949,8 @@ const {offsets:catalogue,rows:atlasRows}=characterAtlas();
 
 function sizeLabel(sizes,key,c,profile) {
   const known=c.source==='free'?c.dimensions:profile.values;
-  return `${known?.[key]?'':'≈'}${fmt(sizes[key])} ${figureFields[key][3]}`;
+  const approximate=!known?.[key] || c.source==='free' && c.estimated.includes(key);
+  return `${approximate?'≈':''}${fmt(sizes[key])} ${figureFields[key][3]}`;
 }
 
 function sizeCaption(sizes,c,profile) {
@@ -15977,7 +16058,7 @@ function freeSizes(c,paired) {
     ${Object.entries(figureFields).map(([id,[label,min,max,unit]])=>{
       const value=sizes[id];
       return `<div class="look-dimension" data-dimension="${id}">
-        <label for="dimension-${id}">${label}, ${unit}</label>
+        <label for="dimension-${id}">${label}, ${unit} <span data-estimate ${c.dimensions[id] && !c.estimated.includes(id)?'hidden':''} aria-label="Расчётный размер">≈</span></label>
         <input type="number" inputmode="decimal" min="${min}" max="${max}" step=".1" value="${value}" id="dimension-${id}" data-size="${id}">
         <input type="range" min="${min}" max="${max}" step=".1" value="${value}" aria-label="${label}, ${unit}" data-adjust="${id}">
         <button data-auto="${id}" ${id in c.dimensions?'':'disabled'}>Авто</button>
@@ -16687,6 +16768,7 @@ function previewPortrait(input,c,profile,previous,accept) {
 
 
 
+
 const studioViews = ['Спереди','Спереди слева','Слева','Сзади слева','Сзади','Сзади справа','Справа','Спереди справа'];
 function studioIcon(path) {
   return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -16724,7 +16806,9 @@ function studioLayout() {
     <input type="file" accept="image/*" capture="user" hidden data-selfie>`;
 }
 
-function openCharacter() {
+async function openCharacter() {
+  await loadSavedPortraits(state.portrait,state.freePortrait).catch(()=>{});
+  if(document.getElementById('character-studio')) return;
   const session=characterSession();
   let active=session.active, draft=session.drafts[active];
   let tab='body',angle=0,zoom='body',until='',pending=false,expanded=false;
@@ -16804,6 +16888,7 @@ function openCharacter() {
     stage.classList.toggle('is-zoomed',lens.scale>1);
     const zoomBtn=find('button[data-zoom]');
     zoomBtn.textContent=paired?'Одна фигура':lens.scale>1?'Сбросить ×'+fmt(lens.scale):{body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
+    zoomBtn.setAttribute('aria-label',zoomBtn.textContent);
     view.update({angle,zoom,lens,side,previewPair:!!reference,
       measure:tab==='sizes'?mark:heightGuide?'height':''});
   }
@@ -16923,6 +17008,7 @@ function openCharacter() {
       const key=row.dataset.dimension;
       for(const field of row.querySelectorAll('input')) if(field!==except) field.value=sizes[key];
       row.querySelector('button').disabled=!(key in draft.c.dimensions);
+      row.querySelector('[data-estimate]').hidden=key in draft.c.dimensions && !draft.c.estimated.includes(key);
     }
   }
   function adjustOnFigure(start,value) {
@@ -17190,7 +17276,7 @@ function openCharacter() {
       const defaults=characterSettings();
       for(const key of ['hairLength','hairReveal','hairVolume','mirrorHair']) c[key]=defaults[key];
     }
-    else if('resetSizes' in d) { c.dimensions={}; c.linked=[]; }
+    else if('resetSizes' in d) { c.dimensions={}; c.linked=[]; c.estimated=[]; }
     else if('autoBuild' in d) {
       c.build=resolvedCharacter(c,profile).build;
       if(active==='profile') {
@@ -17203,6 +17289,7 @@ function openCharacter() {
     else if(d.auto) {
       delete c.dimensions[d.auto];
       c.linked=c.linked.filter(id=>id!==d.auto);
+      c.estimated=c.estimated.filter(id=>id!==d.auto);
     }
     else if(d.key) {
       if(d.key==='build') draft.c=applyFigurePreset(c,d.choice);

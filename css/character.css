@@ -69,7 +69,7 @@
 }
 .look-grip[aria-orientation=vertical] { cursor:ns-resize; }
 .look-grip.is-moving::before,.look-grip:focus-visible::before { box-shadow:0 0 0 2px #fff,0 0 0 7px #d9ff6e40; }
-.look-angle { position:absolute; left:13px; top:12px; font-size:12px; font-weight:600; line-height:1.3; z-index:1; pointer-events:none; text-shadow:0 1px 5px #000b; }
+.look-angle { position:absolute; left:13px; top:12px; max-width:calc(50% - 42px); font-size:12px; font-weight:600; line-height:1.3; z-index:1; pointer-events:none; text-shadow:0 1px 5px #000b; text-wrap:balance; }
 .look-angle small { display:block; font-size:11px; font-weight:500; margin-top:3px; color:#d5dfea; }
 .look-angle time:not(:empty) { display:block; margin-top:2px; color:#d9ff6e; font-size:11px; }
 .character-stage[data-zoom=face] .look-angle { display:none; }
@@ -92,6 +92,8 @@
   display:grid; grid-template-columns:1fr 1fr; font-size:11px; font-weight:550; color:#e9eff8;
 }
 .look-pair b { display:block; margin-top:3px; color:#d9ff6e; font-weight:630; }
+.look-pair > div:first-child { padding-right:20px; }
+.look-pair > div:last-child { padding-left:20px; }
 .character-stage.is-paired :is(.look-floor,.look-angle) { display:none; }
 .character-stage.is-paired [data-expand] { top:6px; right:50%; transform:translateX(50%); }
 .character-stage.is-paired [data-front] { left:54px; bottom:5px; }
@@ -346,4 +348,35 @@
   #character-studio .sheet__head { padding-block:4px; }
   #character-studio .sheet__foot { padding-block:5px; }
   .character-tabs button { font-size:12px; min-height:35px; }
+}
+/* Compact landscape phones. Keep all five camera controls reachable
+   without covering either measurement or the feet in a comparison. */
+@media(min-width:520px) and (max-width:680px) and (max-height:520px) {
+  .look-panel { min-width:clamp(264px,50vw,327px); }
+  .character-tabs { grid-template-columns:1.15fr 1.2fr .85fr 1.15fr 1.1fr .85fr; }
+  .character-tabs button { font-size:10.75px; }
+  .look-row,.look-measure-actions .btn { gap:5px; padding:9px 7px; font-size:12px; }
+  .look-free-actions small { font-size:10px; }
+  .look-free-actions [data-character-tab] > svg:last-child { display:none; }
+  .look-weight,.look-range,.look-dimension { font-size:12px; }
+  .look-build .with-pictures button span:last-child { font-size:9.5px; }
+  .look-date { font-size:12px; }
+  .look-metric { padding:8px; }
+  .look-metric small { font-size:10px; }
+  .look-angle { left:9px; top:9px; max-width:calc(50% - 32px); font-size:11px; }
+  .look-angle small { font-size:10.5px; }
+  .look-pair { top:6px; line-height:1.15; font-size:10.5px; }
+  .look-pair > div:first-child,.look-pair > div:last-child { padding:0 2px; }
+  .character-stage [data-front] span { display:none; }
+  .character-stage [data-front] { width:36px; padding:0; }
+  .character-stage.is-paired > button { top:auto; bottom:5px; height:36px; min-width:36px; padding:0; }
+  .character-stage.is-paired [data-expand] { top:auto; }
+  .character-stage.is-paired [data-turn] { height:36px; }
+  .character-stage.is-paired [data-turn="-1"] { left:6px; }
+  .character-stage.is-paired [data-turn="1"] { right:6px; }
+  .character-stage.is-paired [data-front] { left:calc(25% - 9px); }
+  .character-stage.is-paired [data-zoom] { right:calc(25% - 9px); width:43px; font-size:0; }
+  .character-stage.is-paired [data-zoom]::after { content:'Одна'; font-size:11px; }
+  .character-stage.is-zoomed [data-zoom] { font-size:0; padding:0 9px; }
+  .character-stage.is-zoomed [data-zoom]::after { content:'Сброс'; font-size:11px; }
 }

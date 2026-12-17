@@ -108,7 +108,15 @@ export function migrate(data) {
   const base = defaultState();
   const next = deepMerge(base, data);
   next.settings = { ...base.settings, ...(data.settings || {}) };
-  if (next.settings.character) next.settings.character = characterSettings(next.settings.character, next.settings.gender);
+  if (next.settings.character) {
+    const original=next.settings.character;
+    const c=characterSettings(original,next.settings.gender);
+    // The flat 2.10 character always used the selected iris colour unless
+    // a photo covered the face. Preserve this choice during the first load.
+    if(original.source==null && original.tintEyes==null && !data.portrait?.id &&
+      typeof original.eyes==='string' && /^#[a-f0-9]{6}$/i.test(original.eyes)) c.tintEyes=true;
+    next.settings.character=c;
+  }
   if (next.settings.altCharacter) next.settings.altCharacter = characterSettings(next.settings.altCharacter);
   for (const slot of portraitSlots) {
     const id = data[slot]?.id;
@@ -162,9 +170,17 @@ function persistNow() {
     const lastBackup = Number(localStorage.getItem('atlet.backup.at') || 0);
     if (Date.now() - lastBackup > 86400000) {
       try {
+        const previous=safeParse(localStorage.getItem(BACKUP_KEY));
         localStorage.setItem(BACKUP_KEY, json);
         localStorage.setItem('atlet.backup.at', String(Date.now()));
         storageStatus.backupWarning = '';
+        // A replaced portrait may have been kept solely for the previous
+        // daily backup. Only retire it after the new backup was committed.
+        for(const slot of portraitSlots) {
+          if(previous?.[slot]?.id && previous[slot].id!==state[slot]?.id) {
+            releaseUnusedPortrait(previous[slot]).catch(()=>{});
+          }
+        }
       } catch {
         storageStatus.backupWarning = 'Не удалось обновить резервную копию. Сделайте экспорт данных.';
         emit('storage:backup-error', storageStatus.backupWarning);

@@ -14,6 +14,7 @@ export function validPortraitFit(fit) {
 function cachePhoto(p) {
   photoCache.set(p.id,p.data);
   if (validPortraitFit(p.fit)) faceFits.set(p.id,p.fit);
+  else faceFits.delete(p.id);
 }
 
 export function storedPortrait(metadata) {
@@ -36,6 +37,23 @@ function openPhotoDatabase() {
     request.onblocked = () => reject(new Error('Закройте другие окна Атлета и повторите'));
   }).catch(error => { photoDatabase = null; throw error; });
   return photoDatabase;
+}
+
+// A large gallery may still be loading when the editor opens. Read these
+// two records directly before taking the editor's original snapshots.
+export async function loadSavedPortraits(...metadata) {
+  const ids=metadata.map(p=>p?.id).filter(id=>id && !photoCache.has(id));
+  if(!ids.length) return;
+  const db=await openPhotoDatabase();
+  const photos=db.transaction('photos').objectStore('photos');
+  await Promise.all(ids.map(id=>new Promise((resolve,reject)=>{
+    const request=photos.get(id);
+    request.onsuccess=()=>{
+      if(request.result) cachePhoto(request.result);
+      resolve();
+    };
+    request.onerror=()=>reject(request.error);
+  })));
 }
 
 export async function loadPhotos() {

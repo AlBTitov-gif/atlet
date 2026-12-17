@@ -92,8 +92,9 @@ export function tapeGrip(points,axis,width,height,outer=0) {
   const side=vertical?(anchor[0]<width*.5?-1:1):sign;
   const y=Math.min(height-26,Math.max(26,anchor[1]));
   const middle=Math.abs(y-height/2)<46;
-  const minX=y<72?Math.min(width*.5,132):y>height-70?101:middle?70:23;
-  const maxX=width-(y>height-70?144:y<70 || middle?70:23);
+  const narrow=width<260;
+  const minX=y<72?Math.min(width*.5,132):y>height-70?(narrow?70:101):middle?70:23;
+  const maxX=width-(y>height-70?(narrow?98:144):y<70 || middle?70:23);
   const gap=['waist','belly','chest','hips','thigh','inseam','neck'].includes(axis)?53:28;
   const left=axis==='height'?anchor[0]-19:anchor[0]+side*gap;
   const x=Math.max(minX,Math.min(maxX,left));

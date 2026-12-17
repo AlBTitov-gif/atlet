@@ -15,7 +15,8 @@ const {offsets:catalogue,rows:atlasRows}=characterAtlas();
 
 export function sizeLabel(sizes,key,c,profile) {
   const known=c.source==='free'?c.dimensions:profile.values;
-  return `${known?.[key]?'':'≈'}${fmt(sizes[key])} ${figureFields[key][3]}`;
+  const approximate=!known?.[key] || c.source==='free' && c.estimated.includes(key);
+  return `${approximate?'≈':''}${fmt(sizes[key])} ${figureFields[key][3]}`;
 }
 
 export function sizeCaption(sizes,c,profile) {
@@ -123,7 +124,7 @@ function freeSizes(c,paired) {
     ${Object.entries(figureFields).map(([id,[label,min,max,unit]])=>{
       const value=sizes[id];
       return `<div class="look-dimension" data-dimension="${id}">
-        <label for="dimension-${id}">${label}, ${unit}</label>
+        <label for="dimension-${id}">${label}, ${unit} <span data-estimate ${c.dimensions[id] && !c.estimated.includes(id)?'hidden':''} aria-label="Расчётный размер">≈</span></label>
         <input type="number" inputmode="decimal" min="${min}" max="${max}" step=".1" value="${value}" id="dimension-${id}" data-size="${id}">
         <input type="range" min="${min}" max="${max}" step=".1" value="${value}" aria-label="${label}, ${unit}" data-adjust="${id}">
         <button data-auto="${id}" ${id in c.dimensions?'':'disabled'}>Авто</button>

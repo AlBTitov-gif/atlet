@@ -4,6 +4,7 @@ import { createFigureView,ownerMeasurements,portraitSlot } from '../character/vi
 import { characterSession,randomLook } from '../character/session.js';
 import { attachCamera,defaultLens } from '../character/camera-controls.js';
 import { state } from '../store.js';
+import { loadSavedPortraits } from '../photos.js';
 import { sheet,toast,refresh,confirmDialog } from '../ui.js';
 import { fmt,fmtDateShort,isoDate } from '../utils.js';
 import { icon } from '../icons.js';
@@ -49,7 +50,9 @@ function studioLayout() {
     <input type="file" accept="image/*" capture="user" hidden data-selfie>`;
 }
 
-export function openCharacter() {
+export async function openCharacter() {
+  await loadSavedPortraits(state.portrait,state.freePortrait).catch(()=>{});
+  if(document.getElementById('character-studio')) return;
   const session=characterSession();
   let active=session.active, draft=session.drafts[active];
   let tab='body',angle=0,zoom='body',until='',pending=false,expanded=false;
@@ -129,6 +132,7 @@ export function openCharacter() {
     stage.classList.toggle('is-zoomed',lens.scale>1);
     const zoomBtn=find('button[data-zoom]');
     zoomBtn.textContent=paired?'Одна фигура':lens.scale>1?'Сбросить ×'+fmt(lens.scale):{body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
+    zoomBtn.setAttribute('aria-label',zoomBtn.textContent);
     view.update({angle,zoom,lens,side,previewPair:!!reference,
       measure:tab==='sizes'?mark:heightGuide?'height':''});
   }
@@ -248,6 +252,7 @@ export function openCharacter() {
       const key=row.dataset.dimension;
       for(const field of row.querySelectorAll('input')) if(field!==except) field.value=sizes[key];
       row.querySelector('button').disabled=!(key in draft.c.dimensions);
+      row.querySelector('[data-estimate]').hidden=key in draft.c.dimensions && !draft.c.estimated.includes(key);
     }
   }
   function adjustOnFigure(start,value) {
@@ -515,7 +520,7 @@ export function openCharacter() {
       const defaults=characterSettings();
       for(const key of ['hairLength','hairReveal','hairVolume','mirrorHair']) c[key]=defaults[key];
     }
-    else if('resetSizes' in d) { c.dimensions={}; c.linked=[]; }
+    else if('resetSizes' in d) { c.dimensions={}; c.linked=[]; c.estimated=[]; }
     else if('autoBuild' in d) {
       c.build=resolvedCharacter(c,profile).build;
       if(active==='profile') {
@@ -528,6 +533,7 @@ export function openCharacter() {
     else if(d.auto) {
       delete c.dimensions[d.auto];
       c.linked=c.linked.filter(id=>id!==d.auto);
+      c.estimated=c.estimated.filter(id=>id!==d.auto);
     }
     else if(d.key) {
       if(d.key==='build') draft.c=applyFigurePreset(c,d.choice);

@@ -66,11 +66,15 @@ for(const model of ['m','f']) {
   assert.ok(lower.waist>higher.waist);
   assert.ok(lower.armLength<higher.armLength && lower.inseam<higher.inseam);
   const pinned=editFigureSize(editFigureSize(reshapeHeight(automatic,170),'armLength',56),'biceps',30);
+  assert.ok(!pinned.estimated.includes('height') && !pinned.estimated.includes('biceps'));
+  assert.ok(pinned.estimated.includes('waist') && pinned.estimated.includes('weight'));
   const scaled=editFigureSize(reshapeHeight(pinned,185),'weight',96);
   assert.equal(scaled.dimensions.armLength,56);
   assert.equal(scaled.dimensions.biceps,30);
   assert.equal(scaled.dimensions.weight,96);
   assert.equal(scaled.dimensions.height,185);
+  assert.ok(!scaled.estimated.includes('weight') && !scaled.estimated.includes('height'));
+  assert.ok(!scaled.estimated.includes('armLength') && scaled.estimated.includes('inseam'));
   assert.ok(!scaled.linked.includes('biceps') && !scaled.linked.includes('weight'));
   assert.equal(applyFigurePreset(scaled,'thin').dimensions.biceps,30);
   assert.deepEqual(reshapeHeight(c,167),c);
@@ -94,6 +98,8 @@ for(const model of ['m','f']) {
   assert.equal(JSON.stringify(free),start);
   const after=figureMeasurements(adjusted);
   assert.equal(after.weight,105);
+  assert.ok(adjusted.estimated.includes('waist') && !adjusted.estimated.includes('weight'));
+  assert.ok(!adjusted.estimated.includes('height') && !adjusted.estimated.includes('armLength'));
   for(const key of ['height','armLength','inseam']) assert.equal(after[key],mapped[key]);
   for(const key of girths) assert.ok(after[key]>mapped[key]);
   assert.deepEqual(reshapeWeight(free,78),free);

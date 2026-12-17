@@ -89,7 +89,8 @@ export function characterSession() {
     const {muscularity,bellyCurve,definition}=bodyComposition(c,sizes);
     remember(drafts.free);
     drafts.free.c=characterSettings({...drafts.free.c,model:c.model,build:c.build,
-      muscularity,bellyCurve,definition,dimensions:sizes,linked:Object.keys(sizes),followWeight:false});
+      muscularity,bellyCurve,definition,dimensions:sizes,linked:Object.keys(sizes),
+      estimated:Object.keys(sizes).filter(key=>!profile.values?.[key]),followWeight:false});
   }
   // The left side of a free comparison belongs to this editor session only.
   // Restoring it is itself undoable, even after changing several controls.
