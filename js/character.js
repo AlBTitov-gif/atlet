@@ -298,6 +298,7 @@ function automaticFigure(c,external) {
     // each on the neutral curve before considering other fat distributions.
     let sum=0,total=0;
     for(const key of known) {
+      if(key==='ankle' || key==='wrist') continue;
       const {a,b,t}=massInterval(curve,key,external[key]);
       sum+=shapeWeights[key]*(a.weight+t*(b.weight-a.weight));
       total+=shapeWeights[key];
@@ -341,10 +342,17 @@ function figureSource(c,profile) {
   return c.source==='profile'?profile.values||{}:c.dimensions;
 }
 
+function useWeightCurve(c,external) {
+  // An isolated free edit starts from the current template. A tap on an
+  // arm cannot become a new estimate of height or total body weight.
+  return c.source==='free'?c.followWeight && !!(external.height || external.weight):
+    c.autoBuild && Object.keys(external).length>0;
+}
+
 export function resolvedCharacter(character,profile={}) {
   const c=characterSettings(character);
   const external=figureSource(c,profile);
-  if((c.autoBuild || c.followWeight) && Object.keys(external).length) {
+  if(useWeightCurve(c,external)) {
     c.build=automaticFigure(c,external).build;
   }
   return c;
@@ -353,7 +361,7 @@ export function resolvedCharacter(character,profile={}) {
 export function figureMeasurements(character, profile = {}) {
   const c=characterSettings(character);
   const external=figureSource(c,profile);
-  const sizes=(c.autoBuild || c.followWeight) && Object.keys(external).length?
+  const sizes=useWeightCurve(c,external)?
     automaticFigure(c,external).sizes:presetSize(c.model,c.build,external.height,external.weight);
   // A missing neighbouring circumference should track its local segment.
   // Never infer an overall change of weight from a single wrist correction.
@@ -417,7 +425,8 @@ function adjustBuildScale(original,key,target,pinIndividual) {
 export function editFigureSize(raw,key,value) {
   const c=characterSettings(raw);
   if(c.source!=='free' || !Object.hasOwn(figureFields,key) || !Number.isFinite(value)) return c;
-  const result=c.linked.length && (key==='height'||key==='weight')?adjustBuildScale(c,key,value,true):c;
+  const scale=(c.followWeight || c.linked.length) && (key==='height'||key==='weight');
+  const result=scale?adjustBuildScale(c,key,value,true):c;
   result.dimensions[key]=figureClamp(value,figureFields[key][1],figureFields[key][2]);
   result.linked=result.linked.filter(id=>id!==key);
   return result;

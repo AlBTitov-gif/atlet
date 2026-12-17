@@ -5,6 +5,7 @@ import { isoDate } from '../utils.js';
 import { decodePortrait } from './portrait.js';
 import { makeAthlete, paintAthlete, studioCamera, comparisonCamera } from './scene.js';
 import { paintMeasurement } from './tape.js';
+import { pickMeasurement } from './picking.js';
 
 export function ownerMeasurements(until=isoDate()) {
   return recentFigureMeasures(state.settings,state.measurements,until);
@@ -18,7 +19,7 @@ export function portraitSlot(source) {
 // Only rebuild the mesh when shape, accessories or the source face change.
 export function createFigureView(canvas,options={}) {
   const view={angle:options.angle||0,zoom:options.zoom||'body',heat:options.heat||null};
-  let scene,comparison,half,meshKey,meshRecord,frame,queued;
+  let scene,comparison,half,camera,meshKey,meshRecord,frame,queued;
   let revision=0,stopped=false,loading=0;
   function paintComparison(ratio) {
     if(!half) half=document.createElement('canvas');
@@ -46,16 +47,16 @@ export function createFigureView(canvas,options={}) {
       canvas.width=width;
       canvas.height=height;
     }
-    let camera;
+    let handle;
     if(comparison) camera=paintComparison(ratio);
     else {
       camera=studioCamera(canvas,scene,view);
       paintAthlete(canvas,scene,view,camera);
-      if(view.measure) paintMeasurement(canvas,scene,camera);
+      if(view.measure) handle=paintMeasurement(canvas,scene,camera);
     }
     canvas.dataset.ready='true';
     canvas.setAttribute('aria-busy','false');
-    options.onFrame?.(scene,view,camera,comparison);
+    options.onFrame?.(scene,view,camera,comparison,handle);
   }
   async function render() {
     frame=0;
@@ -124,7 +125,14 @@ export function createFigureView(canvas,options={}) {
     canvas.setAttribute('aria-busy','true');
     schedule();
   }
-  return {set,stop,update};
+  function pick(x,y) {
+    if(!camera || !scene || view.zoom==='face' || canvas.getAttribute('aria-busy')==='true') return null;
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!comparison) return pickMeasurement(scene,camera,w,h,x,y);
+    const right=x>w*.5, height=half.height*h/canvas.height;
+    return pickMeasurement(right?comparison:scene,camera,w*.5,height,x-(right?w*.5:0),y-.5*(h-height));
+  }
+  return {set,stop,update,pick};
 }
 
 export function mountSavedFigure(canvas,options={}) {

@@ -118,7 +118,7 @@ function createStudioGL() {
     gl.viewport(0,0,w,h);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const {parts,face}=scene;
-    gl.uniform4f(uniform('camera'),view.center,2/view.span,2*h/(w*view.span),0);
+    gl.uniform4f(uniform('camera'),view.center,2/view.span,2*h/(w*view.span),view.pan||0);
     const angle=-view.angle*Math.PI/180;
     gl.uniform2f(uniform('rotation'),Math.cos(angle),Math.sin(angle));
     gl.uniform1f(uniform('pivot'),view.pivot);

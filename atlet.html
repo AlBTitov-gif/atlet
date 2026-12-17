@@ -3500,12 +3500,23 @@ html.timer-alert .rest-pill {
   width:var(--floor-width,46%); height:5.1%; border:1px solid #d5e5ff29; border-radius:50%;
   background:radial-gradient(ellipse,#09101dc4 9%,#10162388 37%,transparent 72%);
 }
-.character-stage:not([data-zoom=body]) .look-floor { display:none; }
+.character-stage:not([data-zoom=body]) .look-floor,.character-stage.is-zoomed .look-floor { display:none; }
 .character-stage canvas {
   position:absolute; inset:0; display:block; width:100%; height:100%; cursor:grab;
   touch-action:none; user-select:none; -webkit-user-select:none;
 }
 .character-stage canvas:active { cursor:grabbing; }
+.look-grip {
+  position:absolute; transform:translate(-50%,-50%); width:42px; height:42px;
+  display:grid; place-items:center; touch-action:none; user-select:none; cursor:ew-resize;
+  font:700 19px/1 system-ui,sans-serif; color:#15210c;
+}
+.look-grip::before {
+  content:""; position:absolute; z-index:-1; width:30px; height:30px; border-radius:50%;
+  background:#d9ff6e; box-shadow:0 2px 6px #0006,0 0 0 4px #d9ff6e30;
+}
+.look-grip[aria-orientation=vertical] { cursor:ns-resize; }
+.look-grip.is-moving::before,.look-grip:focus-visible::before { box-shadow:0 0 0 2px #fff,0 0 0 7px #d9ff6e40; }
 .look-angle { position:absolute; left:13px; top:12px; font-size:12px; font-weight:600; line-height:1.3; z-index:1; pointer-events:none; text-shadow:0 1px 5px #000b; }
 .look-angle small { display:block; font-size:11px; font-weight:500; margin-top:3px; color:#d5dfea; }
 .look-angle time:not(:empty) { display:block; margin-top:2px; color:#d9ff6e; font-size:11px; }
@@ -4897,6 +4908,7 @@ function automaticFigure(c,external) {
     // each on the neutral curve before considering other fat distributions.
     let sum=0,total=0;
     for(const key of known) {
+      if(key==='ankle' || key==='wrist') continue;
       const {a,b,t}=massInterval(curve,key,external[key]);
       sum+=shapeWeights[key]*(a.weight+t*(b.weight-a.weight));
       total+=shapeWeights[key];
@@ -4940,10 +4952,17 @@ function figureSource(c,profile) {
   return c.source==='profile'?profile.values||{}:c.dimensions;
 }
 
+function useWeightCurve(c,external) {
+  // An isolated free edit starts from the current template. A tap on an
+  // arm cannot become a new estimate of height or total body weight.
+  return c.source==='free'?c.followWeight && !!(external.height || external.weight):
+    c.autoBuild && Object.keys(external).length>0;
+}
+
 function resolvedCharacter(character,profile={}) {
   const c=characterSettings(character);
   const external=figureSource(c,profile);
-  if((c.autoBuild || c.followWeight) && Object.keys(external).length) {
+  if(useWeightCurve(c,external)) {
     c.build=automaticFigure(c,external).build;
   }
   return c;
@@ -4952,7 +4971,7 @@ function resolvedCharacter(character,profile={}) {
 function figureMeasurements(character, profile = {}) {
   const c=characterSettings(character);
   const external=figureSource(c,profile);
-  const sizes=(c.autoBuild || c.followWeight) && Object.keys(external).length?
+  const sizes=useWeightCurve(c,external)?
     automaticFigure(c,external).sizes:presetSize(c.model,c.build,external.height,external.weight);
   // A missing neighbouring circumference should track its local segment.
   // Never infer an overall change of weight from a single wrist correction.
@@ -5016,7 +5035,8 @@ function adjustBuildScale(original,key,target,pinIndividual) {
 function editFigureSize(raw,key,value) {
   const c=characterSettings(raw);
   if(c.source!=='free' || !Object.hasOwn(figureFields,key) || !Number.isFinite(value)) return c;
-  const result=c.linked.length && (key==='height'||key==='weight')?adjustBuildScale(c,key,value,true):c;
+  const scale=(c.followWeight || c.linked.length) && (key==='height'||key==='weight');
+  const result=scale?adjustBuildScale(c,key,value,true):c;
   result.dimensions[key]=figureClamp(value,figureFields[key][1],figureFields[key][2]);
   result.linked=result.linked.filter(id=>id!==key);
   return result;
@@ -11661,7 +11681,7 @@ vec3 turn(vec3 a) {
 }
 void main() {
   vec3 q = turn(position - vec3(0.,camera.x,pivot));
-  gl_Position = vec4(q.x*camera.z,q.y*camera.y,-q.z*.009,1.);
+  gl_Position = vec4((q.x-camera.w)*camera.z,q.y*camera.y,-q.z*.009,1.);
   n = turn(normal);
   detailUV = detail;
   naturalUV = natural;
@@ -12167,7 +12187,7 @@ function rasterPiece(part,scene,view,frame,depth,style) {
   // Positions, vertex lighting, UVs, local coordinates and article cut.
   for(let i=0;i<points.length;i+=vertexFloats) {
     const x=attributes[i],z=attributes[i+2]-view.pivot;
-    points[i]=width/2+(x*cos+z*sin)*scale;
+    points[i]=width/2+(x*cos+z*sin-(view.pan||0))*scale;
     points[i+1]=height/2+(view.center-attributes[i+1])*scale;
     points[i+2]=z*cos-x*sin;
     let nx=attributes[i+3]*cos+attributes[i+5]*sin;
@@ -12754,7 +12774,7 @@ function createStudioGL() {
     gl.viewport(0,0,w,h);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const {parts,face}=scene;
-    gl.uniform4f(uniform('camera'),view.center,2/view.span,2*h/(w*view.span),0);
+    gl.uniform4f(uniform('camera'),view.center,2/view.span,2*h/(w*view.span),view.pan||0);
     const angle=-view.angle*Math.PI/180;
     gl.uniform2f(uniform('rotation'),Math.cos(angle),Math.sin(angle));
     gl.uniform1f(uniform('pivot'),view.pivot);
@@ -13163,7 +13183,7 @@ async function makeAthlete(raw, profile, portrait) {
   return {c,parts,transform,sizes,face,amount:head.amount,detail,natural,facialHair,radius,crown};
 }
 
-function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measure=''}={}) {
+function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measure='',side=0,lens}={}) {
   const {height,headScale,base,joints}=scene.transform;
   const close=zoom==='face';
   const faceHeight=height+(joints.eye[1]-base)*headScale;
@@ -13179,7 +13199,13 @@ function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measure=''}=
     span=Math.max(237,span);
     center=span*.465;
   }
-  return {angle,heat,span,center,pivot,measure:zoom==='body'?measure:''};
+  let pan=0;
+  if(lens && lens.scale>1) {
+    pan=span*(lens.x-.5)/aspect;
+    center+=span*(.5-lens.y);
+    span/=lens.scale;
+  }
+  return {angle,heat,span,center,pivot,pan,side,measure:close || zoom==='torso' && measure==='height'?'':measure};
 }
 
 // Both figures share the scale in cm, the camera rotation, and the ground
@@ -13188,17 +13214,121 @@ function comparisonCamera(canvas,first,second,view) {
   const height=Math.max(first.crown,second.crown);
   const radius=Math.max(first.radius,second.radius);
   const span=Math.max(height*1.05,radius*2.17*canvas.height/canvas.width);
-  return {angle:view.angle,pivot:3,center:span*.47,span,measure:view.measure,paired:true};
+  return {angle:view.angle,pivot:3,center:span*.47,span,measure:view.measure,side:view.side,paired:true};
 }
 
 function paintAthlete(target,scene,view={},camera=studioCamera(target,scene,view)) {
   return drawAthlete(target,scene,camera);
 }
 
+/* ===== js\character\picking.js ===== */
+
+
+// The camera is orthographic. Cast one ray through the touched point on the
+// current body and interpolate its undeformed coordinates. A hidden upper arm
+// cannot intercept a tap on the visible torso in a side or back view.
+function regionAt(local,scene) {
+  const x=Math.abs(local[0]),h=local[1],arm=local[4];
+  const distance=local[3];
+  if(arm>.39 && distance>=0) {
+    if(distance<.23) return 'shoulders';
+    if(distance<.96) return 'biceps';
+    if(distance<1.73) return 'forearm';
+    return distance<2.14?'wrist':'armLength';
+  }
+  if(h>.888) return 'height';
+  if(h>.835) return 'neck';
+  if(h>.78 && x>7.5) return 'shoulders';
+  if(h>.5*(scene.transform.joints.size.chest[2]/scene.transform.base+.625)) return 'chest';
+  if(h>.605) return 'waist';
+  if(h>.548) return 'belly';
+  if(h>.45) return 'hips';
+  if(h>.303) return 'thigh';
+  if(h>.131) return 'calf';
+  if(h>.055) return 'ankle';
+  return 'inseam';
+}
+
+function pickMeasurement(scene,camera,width,height,x,y) {
+  if(!scene || !camera || !(width>0 && height>0) || x<0 || y<0 || x>width || y>height) return null;
+  const {attributes:v,indices}=scene.parts[0].mesh;
+  const cos=Math.cos(camera.angle*Math.PI/180),sin=Math.sin(camera.angle*Math.PI/180);
+  const scale=camera.span/height;
+  const qx=(x-width*.5)*scale+(camera.pan||0),qy=camera.center+(.5*height-y)*scale;
+  const projected=i=>v[i]*cos-(v[i+2]-camera.pivot)*sin;
+  const depth=i=>v[i]*sin+(v[i+2]-camera.pivot)*cos;
+  const local=new Float32Array(5);
+  let nearest=-Infinity;
+  for(let t=0;t<indices.length;t+=3) {
+    const a=indices[t]*vertexFloats,b=indices[t+1]*vertexFloats,c=indices[t+2]*vertexFloats;
+    const ay=v[a+1]-qy,by=v[b+1]-qy,cy=v[c+1]-qy;
+    if((ay<0 && by<0 && cy<0) || (ay>0 && by>0 && cy>0)) continue;
+    const ax=projected(a)-qx,bx=projected(b)-qx,cx=projected(c)-qx;
+    const area=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay);
+    if(Math.abs(area)<1e-8) continue;
+    const u=(bx*cy-cx*by)/area, w=(cx*ay-ax*cy)/area, k=1-u-w;
+    if(u<-.00001 || w<-.00001 || k<-.00001) continue;
+    const z=u*depth(a)+w*depth(b)+k*depth(c);
+    if(z<=nearest) continue;
+    nearest=z;
+    for(let i=0;i<local.length;i++) local[i]=u*v[a+8+i]+w*v[b+8+i]+k*v[c+8+i];
+  }
+  const hitRegion=point=>({key:regionAt(point,scene),side:point[0]<0?-1:1});
+  if(nearest!==-Infinity) return hitRegion(local);
+  // A small tolerance helps on narrow wrists, ankles and fingers.
+  let distance=(8*scale)**2,hit=-1;
+  for(let i=0;i<v.length;i+=vertexFloats) {
+    const dy=v[i+1]-qy;
+    if(dy*dy>distance) continue;
+    const dx=projected(i)-qx;
+    if(dx*dx+dy*dy<distance) {hit=i;distance=dx*dx+dy*dy;}
+  }
+  return hit===-1?null:hitRegion(v.subarray(hit+8,hit+13));
+}
+
+// Place the adjustment grip outside the tape, keeping the turn and zoom
+// controls usable. It follows the projected endpoint as the body turns.
+function tapeGrip(points,axis,width,height,outer=0) {
+  let anchor,sign=1;
+  if(!points.length) return null;
+  if(axis==='height') {
+    anchor=points[0];
+    sign=-1;
+  } else if(axis==='armLength' || axis==='inseam') {
+    anchor=axis==='armLength'?points.at(-1):points[1];
+    sign=axis==='armLength'?1:-1;
+  } else {
+    let left=points[0],right=points[0];
+    for(const point of points) {
+      if(point[0]<left[0]) left=point;
+      if(point[0]>right[0]) right=point;
+    }
+    // Panning can put the centre of a wrist past the screen centre. Its
+    // outside edge and the drag direction still belong to the same arm.
+    sign=outer || (right[0]+left[0]<width-.5?-1:1);
+    if(sign>0 && right[0]>width-12 && left[0]>=12) sign=-1;
+    else if(sign<0 && left[0]<12 && right[0]<=width-12) sign=1;
+    anchor=sign<0?left:right;
+  }
+  if(anchor[1]<-8 || anchor[1]>height+8) return null;
+  if((anchor[0]<0 || anchor[0]>width) && !points.some(p=>p[0]>=0 && p[0]<=width)) return null;
+  const vertical=['height','armLength','inseam'].includes(axis);
+  const side=vertical?(anchor[0]<width*.5?-1:1):sign;
+  const y=Math.min(height-26,Math.max(26,anchor[1]));
+  const middle=Math.abs(y-height/2)<46;
+  const minX=y<72?Math.min(width*.5,132):y>height-70?101:middle?70:23;
+  const maxX=width-(y>height-70?144:y<70 || middle?70:23);
+  const gap=['waist','belly','chest','hips','thigh','inseam','neck'].includes(axis)?53:28;
+  const left=axis==='height'?anchor[0]-19:anchor[0]+side*gap;
+  const x=Math.max(minX,Math.min(maxX,left));
+  return {x,y,sign,vertical};
+}
+
 /* ===== js\character\tape.js ===== */
 // A measuring tape follows a cross-section of the actual deformed surface.
 // Intersect the reference-height plane (arm axis for arm circumferences) with
 // each triangle once. Keep the 3D intersections so rotations need only project.
+
 
 
 const tapeCache=new WeakMap();
@@ -13258,13 +13388,14 @@ function tapeSection(scene,key) {
 }
 
 function paintMeasurement(canvas,scene,camera,pixel=canvas.width/canvas.clientWidth) {
-  const {measure:key,span,pivot,center,angle}=camera;
+  const {measure:key,span,pivot,center,angle,pan=0}=camera;
   if(!key || key==='weight') return;
   const {width:w,height:h}=canvas;
   const ctx=canvas.getContext('2d');
   const sin=Math.sin(angle*Math.PI/180),cos=Math.cos(angle*Math.PI/180),scale=h/span;
   const yScreen=y=>h/2-(y-center)*scale;
   const lime='#d9ff6e';
+  let handle;
   ctx.save();
   ctx.scale(pixel,pixel);
   ctx.lineCap=ctx.lineJoin='round';
@@ -13275,6 +13406,7 @@ function paintMeasurement(canvas,scene,camera,pixel=canvas.width/canvas.clientWi
     // the opposite side, with room for the rotate and zoom buttons.
     const x=camera.paired?w/pixel-14:canvas.clientWidth-Math.max(84,canvas.clientWidth*.155);
     const floor=yScreen(0)/pixel,top=yScreen(scene.sizes.height)/pixel;
+    if(!camera.paired) handle=tapeGrip([[x,top]],key,canvas.clientWidth,canvas.clientHeight);
     ctx.beginPath();
     ctx.strokeStyle='#e6edfe66';
     ctx.lineWidth=1;
@@ -13298,13 +13430,17 @@ function paintMeasurement(canvas,scene,camera,pixel=canvas.width/canvas.clientWi
     ctx.strokeStyle='#d9ff6eb0';
     ctx.lineWidth=1;
     ctx.beginPath();
-    ctx.moveTo(x-14,top);ctx.lineTo(w/(2*pixel),top);
+    ctx.moveTo(x-14,top);ctx.lineTo((w/2-pan*scale)/pixel,top);
     ctx.stroke();
   } else {
     const {points,single,closed}=tapeSection(scene,key);
-    const sign=single && sin<0?-1:1;
-    const projected=points.map(([x,y,z])=>[(w/2+(x*sign*cos-(z-pivot)*sin)*scale)/pixel,
+    // Follow the limb the user tapped. At a side view keep the tape in
+    // front of the torso, on the nearer of the two symmetric limbs.
+    const sign=!single?1:camera.side && Math.abs(sin)<.64?camera.side:sin<0?-1:1;
+    const projected=points.map(([x,y,z])=>[(w/2+(x*sign*cos-(z-pivot)*sin-pan)*scale)/pixel,
       yScreen(y)/pixel,x*sign*sin+(z-pivot)*cos]);
+    const outer=single && Math.abs(cos)>.3?sign*Math.sign(cos):0;
+    if(!camera.paired) handle=tapeGrip(projected,key,canvas.clientWidth,canvas.clientHeight,outer);
     const depth=projected.reduce((sum,p)=>sum+p[2],0)/projected.length;
     for(const front of (closed?[false,true]:[true])) {
       ctx.setLineDash(front?[]:[2,3]);
@@ -13326,9 +13462,11 @@ function paintMeasurement(canvas,scene,camera,pixel=canvas.width/canvas.clientWi
     }
   }
   ctx.restore();
+  return handle;
 }
 
 /* ===== js\character\viewer.js ===== */
+
 
 
 
@@ -13349,7 +13487,7 @@ function portraitSlot(source) {
 // Only rebuild the mesh when shape, accessories or the source face change.
 function createFigureView(canvas,options={}) {
   const view={angle:options.angle||0,zoom:options.zoom||'body',heat:options.heat||null};
-  let scene,comparison,half,meshKey,meshRecord,frame,queued;
+  let scene,comparison,half,camera,meshKey,meshRecord,frame,queued;
   let revision=0,stopped=false,loading=0;
   function paintComparison(ratio) {
     if(!half) half=document.createElement('canvas');
@@ -13377,16 +13515,16 @@ function createFigureView(canvas,options={}) {
       canvas.width=width;
       canvas.height=height;
     }
-    let camera;
+    let handle;
     if(comparison) camera=paintComparison(ratio);
     else {
       camera=studioCamera(canvas,scene,view);
       paintAthlete(canvas,scene,view,camera);
-      if(view.measure) paintMeasurement(canvas,scene,camera);
+      if(view.measure) handle=paintMeasurement(canvas,scene,camera);
     }
     canvas.dataset.ready='true';
     canvas.setAttribute('aria-busy','false');
-    options.onFrame?.(scene,view,camera,comparison);
+    options.onFrame?.(scene,view,camera,comparison,handle);
   }
   async function render() {
     frame=0;
@@ -13455,7 +13593,14 @@ function createFigureView(canvas,options={}) {
     canvas.setAttribute('aria-busy','true');
     schedule();
   }
-  return {set,stop,update};
+  function pick(x,y) {
+    if(!camera || !scene || view.zoom==='face' || canvas.getAttribute('aria-busy')==='true') return null;
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!comparison) return pickMeasurement(scene,camera,w,h,x,y);
+    const right=x>w*.5, height=half.height*h/canvas.height;
+    return pickMeasurement(right?comparison:scene,camera,w*.5,height,x-(right?w*.5:0),y-.5*(h-height));
+  }
+  return {set,stop,update,pick};
 }
 
 function mountSavedFigure(canvas,options={}) {
@@ -14836,6 +14981,90 @@ function characterSession() {
   return {drafts,remember,travel,commit,copyBuild,active:active?.source==='free'?'free':'profile'};
 }
 
+/* ===== js\character\camera-controls.js ===== */
+// Camera position is a fraction of the original viewport. Keep the point
+// between two fingers stationary while magnifying, even after a previous pan.
+const defaultLens=Object.freeze({scale:1,x:.5,y:.5});
+
+function changeLens(original,from,to,maximum=4) {
+  const scale=Math.min(maximum,Math.max(1,original.scale*to.radius/Math.max(1,from.radius)));
+  if(scale<1.005) return defaultLens;
+  const edge=.5/scale;
+  const center=key=>Math.min(1-edge,Math.max(edge,
+    original[key]+(from[key]-.5)/original.scale-(to[key]-.5)/scale));
+  return {scale,x:center('x'),y:center('y')};
+}
+
+function attachCamera(canvas,actions) {
+  const contacts=new Map();
+  let drag,pinch;
+  function location(e) {
+    const rect=canvas.getBoundingClientRect();
+    return {x:e.clientX-rect.left,y:e.clientY-rect.top};
+  }
+  function frame() {
+    const [a,b]=contacts.values();
+    return {x:(a.x+b.x)/(canvas.clientWidth*2),y:(a.y+b.y)/(canvas.clientHeight*2),
+      radius:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+  }
+  canvas.onpointerdown=e=>{
+    if(e.button!==0 || !actions.enabled() || contacts.size>=2) return;
+    const pos=location(e);
+    contacts.set(e.pointerId,pos);
+    canvas.setPointerCapture(e.pointerId);
+    if(contacts.size===2) {
+      drag=null;
+      pinch=actions.canZoom()?{lens:actions.lens(),from:frame()}:null;
+    } else {
+      drag={...pos,angle:actions.angle(),lens:actions.lens(),pan:e.shiftKey};
+    }
+  };
+  canvas.onpointermove=e=>{
+    if(!contacts.has(e.pointerId)) return;
+    const pos=location(e);
+    contacts.set(e.pointerId,pos);
+    if(pinch && contacts.size===2) {
+      actions.zoom(changeLens(pinch.lens,pinch.from,frame()));
+    } else if(drag) {
+      const dx=pos.x-drag.x,dy=pos.y-drag.y;
+      if(!drag.moved && Math.hypot(dx,dy)<5) return;
+      drag.moved=true;
+      if(drag.pan && drag.lens.scale>1) {
+        const center={x:.5,y:.5,radius:1};
+        actions.zoom(changeLens(drag.lens,center,{x:.5+dx/canvas.clientWidth,y:.5+dy/canvas.clientHeight,radius:1}));
+      } else actions.turn(drag.angle-dx*230/canvas.clientWidth);
+    }
+  };
+  function release(e) {
+    if(!contacts.delete(e.pointerId)) return;
+    pinch=drag=null;
+  }
+  canvas.onpointerup=e=>{
+    if(contacts.has(e.pointerId) && drag && !drag.moved) actions.tap(location(e));
+    release(e);
+  };
+  canvas.onpointercancel=canvas.onlostpointercapture=release;
+  canvas.ondblclick=actions.cycle;
+  canvas.addEventListener('wheel',e=>{
+    if(!actions.canZoom() || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const pos=location(e);
+    const anchor={x:pos.x/canvas.clientWidth,y:pos.y/canvas.clientHeight,radius:1};
+    const delta=e.deltaMode?e.deltaY*20:e.deltaY;
+    actions.zoom(changeLens(actions.lens(),anchor,{...anchor,radius:Math.exp(-delta*.002)}));
+  },{passive:false});
+  canvas.onkeydown=e=>{
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight') {
+      e.preventDefault();
+      actions.turn(actions.angle()+(e.key==='ArrowLeft'?-15:15));
+    } else if(actions.canZoom() && ['-','+','=','0'].includes(e.key)) {
+      e.preventDefault();
+      const center={x:.5,y:.5,radius:1};
+      actions.zoom(e.key==='0'?defaultLens:changeLens(actions.lens(),center,{...center,radius:e.key==='-'?.8:1.25}));
+    }
+  };
+}
+
 /* ===== js\seed.js ===== */
 /* ============================================================
    Демо-данные: чтобы сразу увидеть прогресс и аналитику
@@ -15638,7 +15867,7 @@ function currentSizes(c,profile,dates,until,current,paired) {
       <button class="btn btn--soft" data-profile>${icon('edit',16)} Рост и вес</button>
       <button class="btn btn--soft" data-measure>${icon('plus',17)} Новый замер</button>
     </div>
-    <p>${known?`Учтено ${known} из ${Object.keys(figureFields).length} параметров.`:'Замеров пока нет.'} Недостающие размеры оценены по телосложению. Нажмите на размер, чтобы увидеть его на модели. Записи в профиле и дневнике сохраняются отдельно.</p>
+    <p>${known?`Учтено ${known} из ${Object.keys(figureFields).length} параметров.`:'Замеров пока нет.'} Недостающие размеры оценены по телосложению. Коснитесь нужного места на фигуре или выберите замер ниже. Записи в профиле и дневнике сохраняются отдельно.</p>
     ${dates.length>1?`<label class="look-date">Сравнить по дате
       <select data-until><option value="">Сейчас</option>
       ${dates.slice(1).map(d=>`<option value="${d}" ${d===until?'selected':''}>${fmtDate(d)} ${d.slice(0,4)}</option>`).join('')}
@@ -15663,7 +15892,7 @@ function currentSizes(c,profile,dates,until,current,paired) {
 
 function freeSizes(c) {
   const sizes=figureMeasurements(c);
-  return `<p>Рост и вес задают пропорции. Для точной настройки укажите обхваты. Знак ≈ означает расчётный размер. Профиль не меняется.</p>
+  return `<p>Коснитесь нужного места на фигуре и потяните за стрелку или введите размер ниже. Знак ≈ означает расчётный размер. Профиль не меняется.</p>
     <button class="look-link" data-reset-sizes>Вернуть размеры выбранного телосложения</button>
     ${Object.entries(figureFields).map(([id,[label,min,max,unit]])=>{
       const value=sizes[id];
@@ -16373,6 +16602,7 @@ function previewPortrait(input,c,profile,previous,accept) {
 
 
 
+
 const studioViews = ['Спереди','Спереди слева','Слева','Сзади слева','Сзади','Сзади справа','Справа','Спереди справа'];
 function studioIcon(path) {
   return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -16387,7 +16617,8 @@ function studioLayout() {
   return `<div class="character-stage">
       <div class="look-angle"><span data-view-name>Спереди</span><small data-figure-info></small><time data-figure-date></time></div>
       <div class="look-floor"></div>
-      <canvas data-figure-preview role="img" aria-label="Объёмный персонаж. Тяните для поворота." tabindex="0"></canvas>
+      <canvas data-figure-preview role="img" aria-label="Объёмный персонаж. Тяните для поворота, меняйте масштаб двумя пальцами или клавишами плюс и минус." tabindex="0"></canvas>
+      <div class="look-grip" role="slider" data-grip hidden tabindex="0"></div>
       <div class="look-pair" aria-live="polite" hidden>
         <div><time data-earlier></time><b data-earlier-size></b></div>
         <div>Сейчас<b data-now-size></b></div>
@@ -16413,7 +16644,7 @@ function openCharacter() {
   const session=characterSession();
   let active=session.active, draft=session.drafts[active];
   let tab='body',angle=0,zoom='body',until='',pending=false,expanded=false;
-  let paired=false;
+  let paired=false,lens=defaultLens,side=0;
   let profile,current,dates,view,catalogModel,activeInput,sizeStart,mark='height',heightGuide=false;
   const sh=sheet({
     title:'Персонаж', id:'character-studio', closeOnMask:false, body:studioLayout(),
@@ -16426,11 +16657,27 @@ function openCharacter() {
   const find=q=>sh.el.querySelector(q);
   const controls=find('.character-controls'), canvas=find('[data-figure-preview]');
   const stage=find('.character-stage'), status=find('.look-status'), limit=find('.look-limit');
+  const grip=find('[data-grip]');
+  let handle,gesture;
   find('.sheet__close').insertAdjacentHTML('beforebegin',`<div class="look-modes" role="group" aria-label="Режим персонажа">
     <button data-mode="profile">По замерам</button><button data-mode="free">Свободно</button></div>`);
   view=createFigureView(canvas,{
-    onFrame(scene,current,camera,comparison) {
+    onFrame(scene,current,camera,comparison,position) {
       status.hidden=true;
+      handle=position;
+      grip.hidden=!(position && camera.measure===mark && active==='free' && tab==='sizes');
+      if(!grip.hidden) {
+        const [title,min,max,unit]=figureFields[mark];
+        grip.style.left=position.x+'px';
+        grip.style.top=position.y+'px';
+        grip.textContent=position.vertical?'↕':'↔';
+        grip.setAttribute('aria-label','Изменить на модели · '+title);
+        grip.setAttribute('aria-valuemin',min);
+        grip.setAttribute('aria-valuemax',max);
+        grip.setAttribute('aria-valuenow',scene.sizes[mark]);
+        grip.setAttribute('aria-valuetext',fmt(scene.sizes[mark])+' '+unit);
+        grip.setAttribute('aria-orientation',position.vertical?'vertical':'horizontal');
+      }
       if(current.zoom==='body') {
         const sole=scene.c.shoes==='bare'?0:scene.c.model==='m'?1.5:1;
         stage.style.setProperty('--floor',(50+100*(camera.center+sole)/camera.span)+'%');
@@ -16441,6 +16688,7 @@ function openCharacter() {
       if(!limit.hidden) limit.textContent=`Для этой фигуры ограничены размеры «${limits.map(k=>figureFields[k][0]).join('», «')}». Записи не меняются.`;
     },
     onError() {
+      grip.hidden=true;
       status.hidden=false;
       status.innerHTML='Не удалось загрузить модель. <button data-retry>Повторить</button>';
     },
@@ -16450,6 +16698,7 @@ function openCharacter() {
     // Switching to Free never consults measurement history.
     current=active==='profile'?ownerMeasurements():{};
     if(!until) paired=false;
+    lens=defaultLens;
     if(paired) zoom='body';
     profile=until && active==='profile'?ownerMeasurements(until):current;
     dates=active==='profile'?figureHistoryDates(state.settings,state.measurements,isoDate()):[];
@@ -16467,11 +16716,14 @@ function openCharacter() {
     find('[data-view-name]').textContent=studioViews[Math.round(angle/45)%8];
     find('[data-front] span').textContent=(Math.round(angle)%360)+'°';
     stage.dataset.zoom=zoom;
-    find('button[data-zoom]').textContent=paired?'Одна фигура':{body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
-    view.update({angle,zoom,measure:tab==='sizes'?mark:heightGuide?'height':''});
+    stage.classList.toggle('is-zoomed',lens.scale>1);
+    const zoomBtn=find('button[data-zoom]');
+    zoomBtn.textContent=paired?'Одна фигура':lens.scale>1?'Сбросить ×'+fmt(lens.scale):{body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
+    view.update({angle,zoom,lens,side,measure:tab==='sizes'?mark:heightGuide?'height':''});
   }
   function showSize(key) {
     mark=key;
+    if(active!=='free' || tab!=='sizes' || key==='weight') grip.hidden=true;
     const time=find('[data-figure-date]');
     time.textContent=until?fmtDateShort(until)+'.'+until.slice(0,4):'';
     time.dateTime=until;
@@ -16531,12 +16783,14 @@ function openCharacter() {
   function switchTab(next) {
     if(next!=='sizes' && until) {until='';updateProfile();}
     tab=next;
+    lens=defaultLens;
     zoom=['face','hair','photo'].includes(tab)?'face':'body';
     if(zoom==='face') angle=0;
     render(true);
   }
   function switchView() {
     if(paired) {paired=false;return render();}
+    if(lens.scale>1) {lens=defaultLens;return updateCamera();}
     zoom=({body:'torso',torso:'face',face:'body'})[zoom];
     updateCamera();
   }
@@ -16548,25 +16802,26 @@ function openCharacter() {
     button.setAttribute('aria-label',expanded?'Вернуться к настройкам':'Увеличить область просмотра');
     view.update({});
   }
-  let drag;
-  canvas.onpointerdown=e=>{
-    drag={x:e.clientX,angle};
-    canvas.setPointerCapture(e.pointerId);
-  };
-  canvas.onpointermove=e=>{
-    if(!drag) return;
-    angle=drag.angle-(e.clientX-drag.x)*230/canvas.clientWidth;
-    updateCamera();
-  };
-  canvas.onlostpointercapture=()=>{drag=null;};
-  canvas.ondblclick=switchView;
-  canvas.onkeydown=e=>{
-    if(e.key==='ArrowLeft'||e.key==='ArrowRight') {
-      e.preventDefault();
-      angle+=e.key==='ArrowLeft'?-15:15;
+  attachCamera(canvas,{
+    enabled:()=>!pending && !gesture,
+    canZoom:()=>!paired && !pending && !gesture,
+    lens:()=>lens,angle:()=>angle,cycle:switchView,
+    turn(next) {angle=next;updateCamera();},
+    zoom(next) {lens=next;updateCamera();},
+    tap({x,y}) {
+      if(tab!=='sizes' || pending) return;
+      const hit=view.pick(x,y);
+      if(!hit) return;
+      const {key}=hit;
+      side=hit.side;
+      if(key==='height') {zoom='body';lens=defaultLens;}
+      else if(mark==='height' && zoom==='body') lens=defaultLens;
+      showSize(key);
       updateCamera();
-    }
-  };
+      const target=find(`[data-dimension="${key}"],[data-mark="${key}"]`);
+      if(target && !expanded) target.scrollIntoView({block:'center',inline:'nearest'});
+    },
+  });
 
   function updateDimensions(except) {
     const sizes=figureMeasurements(draft.c);
@@ -16576,10 +16831,58 @@ function openCharacter() {
       row.querySelector('button').disabled=!(key in draft.c.dimensions);
     }
   }
+  function adjustOnFigure(start,value) {
+    if(active!=='free' || pending || mark!==start.key || tab!=='sizes') return;
+    const [,lo,hi]=figureFields[mark];
+    const next=Math.max(lo,Math.min(hi,Math.round(value*10)/10));
+    if(next===start.last) return;
+    if(!start.edited) {
+      recordChange();
+      activeInput=null;
+      start.edited=true;
+    }
+    start.last=next;
+    draft.c=next===start.value?characterSettings(start.c):editFigureSize(start.c,mark,next);
+    updateDimensions();
+    redraw();
+  }
+  function gripStart() {
+    const value=figureMeasurements(draft.c)[mark];
+    return {key:mark,value,last:value,c:characterSettings(draft.c)};
+  }
+  grip.onpointerdown=e=>{
+    if(!e.isPrimary || e.button!==0 || !handle || pending || grip.hidden) return;
+    e.preventDefault();
+    const [,min,max]=figureFields[mark];
+    const distance=handle.vertical?canvas.clientHeight:canvas.clientWidth;
+    gesture={...gripStart(),...handle,id:e.pointerId,x:e.clientX,y:e.clientY,step:(max-min)/Math.max(230,distance*.79)};
+    grip.setPointerCapture(e.pointerId);
+    grip.classList.add('is-moving');
+  };
+  grip.onpointermove=e=>{
+    if(gesture?.id!==e.pointerId) return;
+    const delta=gesture.vertical?e.clientY-gesture.y:e.clientX-gesture.x;
+    if(!gesture.edited && Math.abs(delta)<3) return;
+    adjustOnFigure(gesture,gesture.value+delta*gesture.sign*gesture.step);
+  };
+  grip.onlostpointercapture=()=>{
+    gesture=null;
+    grip.classList.remove('is-moving');
+  };
+  grip.onkeydown=e=>{
+    if(grip.hidden || active!=='free' || pending) return;
+    const [,min,max]=figureFields[mark],start=gripStart();
+    const values={ArrowUp:.1,ArrowRight:.1,ArrowDown:-.1,ArrowLeft:-.1,PageUp:1,PageDown:-1,
+      Home:min-start.value,End:max-start.value};
+    if(!Object.hasOwn(values,e.key)) return;
+    e.preventDefault();
+    adjustOnFigure(start,start.value+values[e.key]);
+  };
   controls.addEventListener('focusin',e=>{
     const id=e.target.dataset.size||e.target.dataset.adjust;
     if(!id) return;
     zoom='body';
+    if(mark!==id) lens=defaultLens;
     showSize(id);
     updateCamera();
   });
@@ -16593,6 +16896,7 @@ function openCharacter() {
     }
   }
   function sizeChange(value,stature) {
+    lens=defaultLens;
     heightGuide=stature;
     const c=draft.c=(stature?reshapeHeight:reshapeWeight)(sizeStart,value);
     const sizes=figureMeasurements(c);
@@ -16641,13 +16945,16 @@ function openCharacter() {
       find(`[data-value="${tune}"]`).textContent=n+(el.min==='0'?'%':'');
       if(tune==='muscularity') showComposition(c);
       if(tune==='hairLength' && ['long','braid','bun'].includes(c.hair)) {
+        lens=defaultLens;
         if(Math.cos(angle*Math.PI/180)>.12) angle=128;
         zoom='torso';
       } else if(tune==='hairReveal') {
+        lens=defaultLens;
         angle=0;
         zoom='face';
       }
       if(tune==='bellyCurve' && Math.abs(Math.sin(angle*Math.PI/180))<.4) {
+        lens=defaultLens;
         angle=75;
         zoom='body';
       }
@@ -16733,7 +17040,7 @@ function openCharacter() {
     if('front' in d) { angle=0; return updateCamera(); }
     if('expand' in d) return expand();
     if('zoom' in d) return switchView();
-    if('compare' in d) {paired=!paired;zoom='body';return render();}
+    if('compare' in d) {paired=!paired;zoom='body';lens=defaultLens;return render();}
     if('retry' in d) {status.textContent='Загружаем модель…'; return redraw();}
     if('file' in d) return input.click();
     if('camera' in d) return selfie.click();
@@ -16742,7 +17049,7 @@ function openCharacter() {
     if('profile' in d) return editProfileSheet(refreshOwner);
     if('copyBuild' in d) return copyBuild();
     if('saveCharacter' in d) return commit(button);
-    if(d.mark) { zoom='body'; showSize(d.mark); return updateCamera(); }
+    if(d.mark) { zoom='body'; lens=defaultLens; showSize(d.mark); return updateCamera(); }
     if(d.characterTab) return switchTab(d.characterTab);
     if(d.mode) {
       if(d.mode===active) return;
@@ -16761,6 +17068,7 @@ function openCharacter() {
     if('random' in d) {
       draft.c=randomLook(c,!!draft.record);
       zoom='body';
+      lens=defaultLens;
       angle=0;
     } else if('clearFace' in d) {
       draft.record=null;

@@ -2,6 +2,7 @@
 // Intersect the reference-height plane (arm axis for arm circumferences) with
 // each triangle once. Keep the 3D intersections so rotations need only project.
 import { vertexFloats } from './palette.js';
+import { tapeGrip } from './picking.js';
 
 const tapeCache=new WeakMap();
 
@@ -60,13 +61,14 @@ export function tapeSection(scene,key) {
 }
 
 export function paintMeasurement(canvas,scene,camera,pixel=canvas.width/canvas.clientWidth) {
-  const {measure:key,span,pivot,center,angle}=camera;
+  const {measure:key,span,pivot,center,angle,pan=0}=camera;
   if(!key || key==='weight') return;
   const {width:w,height:h}=canvas;
   const ctx=canvas.getContext('2d');
   const sin=Math.sin(angle*Math.PI/180),cos=Math.cos(angle*Math.PI/180),scale=h/span;
   const yScreen=y=>h/2-(y-center)*scale;
   const lime='#d9ff6e';
+  let handle;
   ctx.save();
   ctx.scale(pixel,pixel);
   ctx.lineCap=ctx.lineJoin='round';
@@ -77,6 +79,7 @@ export function paintMeasurement(canvas,scene,camera,pixel=canvas.width/canvas.c
     // the opposite side, with room for the rotate and zoom buttons.
     const x=camera.paired?w/pixel-14:canvas.clientWidth-Math.max(84,canvas.clientWidth*.155);
     const floor=yScreen(0)/pixel,top=yScreen(scene.sizes.height)/pixel;
+    if(!camera.paired) handle=tapeGrip([[x,top]],key,canvas.clientWidth,canvas.clientHeight);
     ctx.beginPath();
     ctx.strokeStyle='#e6edfe66';
     ctx.lineWidth=1;
@@ -100,13 +103,17 @@ export function paintMeasurement(canvas,scene,camera,pixel=canvas.width/canvas.c
     ctx.strokeStyle='#d9ff6eb0';
     ctx.lineWidth=1;
     ctx.beginPath();
-    ctx.moveTo(x-14,top);ctx.lineTo(w/(2*pixel),top);
+    ctx.moveTo(x-14,top);ctx.lineTo((w/2-pan*scale)/pixel,top);
     ctx.stroke();
   } else {
     const {points,single,closed}=tapeSection(scene,key);
-    const sign=single && sin<0?-1:1;
-    const projected=points.map(([x,y,z])=>[(w/2+(x*sign*cos-(z-pivot)*sin)*scale)/pixel,
+    // Follow the limb the user tapped. At a side view keep the tape in
+    // front of the torso, on the nearer of the two symmetric limbs.
+    const sign=!single?1:camera.side && Math.abs(sin)<.64?camera.side:sin<0?-1:1;
+    const projected=points.map(([x,y,z])=>[(w/2+(x*sign*cos-(z-pivot)*sin-pan)*scale)/pixel,
       yScreen(y)/pixel,x*sign*sin+(z-pivot)*cos]);
+    const outer=single && Math.abs(cos)>.3?sign*Math.sign(cos):0;
+    if(!camera.paired) handle=tapeGrip(projected,key,canvas.clientWidth,canvas.clientHeight,outer);
     const depth=projected.reduce((sum,p)=>sum+p[2],0)/projected.length;
     for(const front of (closed?[false,true]:[true])) {
       ctx.setLineDash(front?[]:[2,3]);
@@ -128,4 +135,5 @@ export function paintMeasurement(canvas,scene,camera,pixel=canvas.width/canvas.c
     }
   }
   ctx.restore();
+  return handle;
 }

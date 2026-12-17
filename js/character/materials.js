@@ -27,7 +27,7 @@ vec3 turn(vec3 a) {
 }
 void main() {
   vec3 q = turn(position - vec3(0.,camera.x,pivot));
-  gl_Position = vec4(q.x*camera.z,q.y*camera.y,-q.z*.009,1.);
+  gl_Position = vec4((q.x-camera.w)*camera.z,q.y*camera.y,-q.z*.009,1.);
   n = turn(normal);
   detailUV = detail;
   naturalUV = natural;

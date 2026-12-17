@@ -52,12 +52,23 @@
   width:var(--floor-width,46%); height:5.1%; border:1px solid #d5e5ff29; border-radius:50%;
   background:radial-gradient(ellipse,#09101dc4 9%,#10162388 37%,transparent 72%);
 }
-.character-stage:not([data-zoom=body]) .look-floor { display:none; }
+.character-stage:not([data-zoom=body]) .look-floor,.character-stage.is-zoomed .look-floor { display:none; }
 .character-stage canvas {
   position:absolute; inset:0; display:block; width:100%; height:100%; cursor:grab;
   touch-action:none; user-select:none; -webkit-user-select:none;
 }
 .character-stage canvas:active { cursor:grabbing; }
+.look-grip {
+  position:absolute; transform:translate(-50%,-50%); width:42px; height:42px;
+  display:grid; place-items:center; touch-action:none; user-select:none; cursor:ew-resize;
+  font:700 19px/1 system-ui,sans-serif; color:#15210c;
+}
+.look-grip::before {
+  content:""; position:absolute; z-index:-1; width:30px; height:30px; border-radius:50%;
+  background:#d9ff6e; box-shadow:0 2px 6px #0006,0 0 0 4px #d9ff6e30;
+}
+.look-grip[aria-orientation=vertical] { cursor:ns-resize; }
+.look-grip.is-moving::before,.look-grip:focus-visible::before { box-shadow:0 0 0 2px #fff,0 0 0 7px #d9ff6e40; }
 .look-angle { position:absolute; left:13px; top:12px; font-size:12px; font-weight:600; line-height:1.3; z-index:1; pointer-events:none; text-shadow:0 1px 5px #000b; }
 .look-angle small { display:block; font-size:11px; font-weight:500; margin-top:3px; color:#d5dfea; }
 .look-angle time:not(:empty) { display:block; margin-top:2px; color:#d9ff6e; font-size:11px; }

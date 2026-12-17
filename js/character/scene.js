@@ -67,7 +67,7 @@ export async function makeAthlete(raw, profile, portrait) {
   return {c,parts,transform,sizes,face,amount:head.amount,detail,natural,facialHair,radius,crown};
 }
 
-export function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measure=''}={}) {
+export function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measure='',side=0,lens}={}) {
   const {height,headScale,base,joints}=scene.transform;
   const close=zoom==='face';
   const faceHeight=height+(joints.eye[1]-base)*headScale;
@@ -83,7 +83,13 @@ export function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measu
     span=Math.max(237,span);
     center=span*.465;
   }
-  return {angle,heat,span,center,pivot,measure:zoom==='body'?measure:''};
+  let pan=0;
+  if(lens && lens.scale>1) {
+    pan=span*(lens.x-.5)/aspect;
+    center+=span*(.5-lens.y);
+    span/=lens.scale;
+  }
+  return {angle,heat,span,center,pivot,pan,side,measure:close || zoom==='torso' && measure==='height'?'':measure};
 }
 
 // Both figures share the scale in cm, the camera rotation, and the ground
@@ -92,7 +98,7 @@ export function comparisonCamera(canvas,first,second,view) {
   const height=Math.max(first.crown,second.crown);
   const radius=Math.max(first.radius,second.radius);
   const span=Math.max(height*1.05,radius*2.17*canvas.height/canvas.width);
-  return {angle:view.angle,pivot:3,center:span*.47,span,measure:view.measure,paired:true};
+  return {angle:view.angle,pivot:3,center:span*.47,span,measure:view.measure,side:view.side,paired:true};
 }
 
 export function paintAthlete(target,scene,view={},camera=studioCamera(target,scene,view)) {

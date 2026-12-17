@@ -8,6 +8,8 @@ import { runFaceGraph } from '../js/character/face-network.js';
 import { hairFrame,readHairLibrary,rankHairModels } from '../js/character/hair-match.js';
 import { chooseFace } from '../js/character/portrait.js';
 import { tapeSection } from '../js/character/tape.js';
+import { pickMeasurement,tapeGrip } from '../js/character/picking.js';
+import { changeLens,defaultLens } from '../js/character/camera-controls.js';
 import { validPortraitFit } from '../js/photos.js';
 import { MUSCLES } from '../js/muscles.js';
 import { muscleHeat } from '../js/anatomy360.js';
@@ -175,6 +177,21 @@ for(const model of ['m','f']) {
   const weight=model==='m'?83:66;
   const near=await makeAthlete({...fixed,bellyCurve:0},{values:{height,weight}});
   const far=await makeAthlete({...fixed,bellyCurve:100},{values:{height,weight}});
+  const view={width:400,height:574};
+  const from={radius:50,x:.38,y:.52},to={radius:130,x:.42,y:.30};
+  const lens=changeLens(defaultLens,from,to);
+  const normal=studioCamera(view,near,{});
+  const zoom=studioCamera(view,near,{lens});
+  assert.ok(Math.abs(normal.span-zoom.span*2.6)<1e-8);
+  const screenCoordinate=(p,camera)=>[
+    camera.pan+(p.x-.5)*camera.span*view.width/view.height,
+    camera.center+(.5-p.y)*camera.span,
+  ];
+  assert.ok(distance([...screenCoordinate(from,normal),0],[...screenCoordinate(to,zoom),0])<1e-6);
+  assert.deepEqual(changeLens(lens,to,from),defaultLens);
+  const maximum=changeLens(defaultLens,from,{radius:1400,x:-.7,y:1.55});
+  assert.equal(maximum.scale,4);
+  assert.ok(maximum.x<=.875 && maximum.y>=.125);
   const front=scene=>Math.max(...tapeSection(scene,'belly').points.map(p=>p[2]));
   checkTape(near);
   checkTape(far);
@@ -190,6 +207,33 @@ for(const model of ['m','f']) {
     }
   }
   for(const scene of shapes) checkTape(scene);
+  for(const scene of shapes) {
+    const w=390,h=640;
+    for(const angle of [0,180]) {
+      const camera=studioCamera({width:w,height:h},scene,{angle});
+      assert.equal(pickMeasurement(scene,camera,w,h,-1,0),null);
+      assert.equal(pickMeasurement(scene,camera,w,h,4,5),null);
+      for(const field of ['neck','chest','waist','belly','hips','biceps','forearm','wrist','thigh','calf','ankle']) {
+        const {points}=tapeSection(scene,field);
+        const middle=i=>(Math.min(...points.map(p=>p[i]))+Math.max(...points.map(p=>p[i])))/2;
+        const x=w*.5+(angle===180?-1:1)*middle(0)*h/camera.span;
+        const y=h*.5+(camera.center-middle(1))*h/camera.span;
+        const hit=pickMeasurement(scene,camera,w,h,x,y);
+        assert.equal(hit?.key,field,model+' '+angle+'° '+field);
+        if(tapeSection(scene,field).single) {
+          assert.equal(hit.side,1);
+          assert.deepEqual(pickMeasurement(scene,camera,w,h,w-x,y),{key:field,side:-1});
+        }
+      }
+    }
+  }
+  assert.equal(tapeGrip([[100,240],[187,240]],'waist',330,500).sign,-1);
+  assert.equal(tapeGrip([[120,240],[217,240]],'waist',330,500).sign,1);
+  assert.equal(tapeGrip([[120,240],[95,245]],'armLength',330,500).vertical,true);
+  assert.equal(tapeGrip([[210,206],[243,214]],'biceps',330,500,-1).sign,-1);
+  assert.equal(tapeGrip([[100,240],[355,240]],'waist',330,500).sign,-1);
+  assert.equal(tapeGrip([[-100,240],[-10,240]],'waist',330,500),null);
+  assert.equal(studioCamera(view,near,{zoom:'torso',measure:'chest'}).measure,'chest');
   for(const key of ['waist','belly','biceps','thigh','calf','wrist','ankle']) {
     const [low,mid,high]=shapes.map(scene=>tapeLength(tapeSection(scene,key).points));
     assert.ok(low<mid && mid<high,key);

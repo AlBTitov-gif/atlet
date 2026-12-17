@@ -48,7 +48,7 @@ function rasterPiece(part,scene,view,frame,depth,style) {
   // Positions, vertex lighting, UVs, local coordinates and article cut.
   for(let i=0;i<points.length;i+=vertexFloats) {
     const x=attributes[i],z=attributes[i+2]-view.pivot;
-    points[i]=width/2+(x*cos+z*sin)*scale;
+    points[i]=width/2+(x*cos+z*sin-(view.pan||0))*scale;
     points[i+1]=height/2+(view.center-attributes[i+1])*scale;
     points[i+2]=z*cos-x*sin;
     let nx=attributes[i+3]*cos+attributes[i+5]*sin;

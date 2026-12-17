@@ -52,6 +52,13 @@ for(const model of ['m','f']) {
   assert.ok(short.waist>tall.waist);
   const automatic=characterSettings({model,source:'free',followWeight:true});
   const reference=figureMeasurements(automatic);
+  for(const id of Object.keys(figureFields)) {
+    const isolated=figureMeasurements(editFigureSize(automatic,id,reference[id]+.1));
+    for(const k of ['height','weight','waist','chest','biceps','thigh']) {
+      if(k!==id) assert.ok(Math.abs(isolated[k]-reference[k])<.25,'small input caused a jump in '+k+' after '+id);
+    }
+  }
+  assert.equal(body({wrist:21}).weight,body({ankle:21}).weight);
   const lower=figureMeasurements(reshapeHeight(automatic,152));
   const higher=figureMeasurements(reshapeHeight(automatic,195));
   assert.equal(lower.weight,reference.weight);

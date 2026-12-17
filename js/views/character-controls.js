@@ -85,7 +85,7 @@ function currentSizes(c,profile,dates,until,current,paired) {
       <button class="btn btn--soft" data-profile>${icon('edit',16)} Рост и вес</button>
       <button class="btn btn--soft" data-measure>${icon('plus',17)} Новый замер</button>
     </div>
-    <p>${known?`Учтено ${known} из ${Object.keys(figureFields).length} параметров.`:'Замеров пока нет.'} Недостающие размеры оценены по телосложению. Нажмите на размер, чтобы увидеть его на модели. Записи в профиле и дневнике сохраняются отдельно.</p>
+    <p>${known?`Учтено ${known} из ${Object.keys(figureFields).length} параметров.`:'Замеров пока нет.'} Недостающие размеры оценены по телосложению. Коснитесь нужного места на фигуре или выберите замер ниже. Записи в профиле и дневнике сохраняются отдельно.</p>
     ${dates.length>1?`<label class="look-date">Сравнить по дате
       <select data-until><option value="">Сейчас</option>
       ${dates.slice(1).map(d=>`<option value="${d}" ${d===until?'selected':''}>${fmtDate(d)} ${d.slice(0,4)}</option>`).join('')}
@@ -110,7 +110,7 @@ function currentSizes(c,profile,dates,until,current,paired) {
 
 function freeSizes(c) {
   const sizes=figureMeasurements(c);
-  return `<p>Рост и вес задают пропорции. Для точной настройки укажите обхваты. Знак ≈ означает расчётный размер. Профиль не меняется.</p>
+  return `<p>Коснитесь нужного места на фигуре и потяните за стрелку или введите размер ниже. Знак ≈ означает расчётный размер. Профиль не меняется.</p>
     <button class="look-link" data-reset-sizes>Вернуть размеры выбранного телосложения</button>
     ${Object.entries(figureFields).map(([id,[label,min,max,unit]])=>{
       const value=sizes[id];
