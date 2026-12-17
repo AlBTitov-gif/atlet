@@ -152,7 +152,7 @@ export function cloudSheet() {
   const panel = sheet({id:'cloud-panel',title:'Синхронизация',body:`
     <div style="display:grid;gap:14px;line-height:1.45">
       <strong data-cloud-status role="status" style="overflow-wrap:anywhere"></strong>
-      <p class="sub">Дневник, программы, замеры, шаги, цели, профиль и фото с портретами передаются в зашифрованном виде. Устройства обмениваются записями при открытии и после сохранения. Таймер и текущая тренировка остаются на устройстве.</p>
+      <p class="sub">Дневник, программы, замеры тела, шаги, цели, профиль и фото с портретами передаются в зашифрованном виде. Устройства обмениваются записями при открытии и после сохранения. Результаты анализов, таймер и текущая тренировка остаются на устройстве.</p>
       ${!paired ? `<label>Код подключения<input type="password" class="input" style="margin-top:8px;width:100%" autocomplete="off" autocapitalize="off" spellcheck="false" data-code></label>
         <p class="tiny">Используйте код из настройки личного облака на обоих устройствах. Не передавайте код другим людям.</p>
         <button class="btn btn--primary" data-connect>Подключить и объединить данные</button>` :

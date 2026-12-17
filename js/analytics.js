@@ -512,6 +512,9 @@ export function enduranceTarget() {
 export function historyStart() {
   const dates = finishedWorkouts().map(w => w.date || isoDate(w.startedAt));
   dates.push(...Object.keys(state.steps || {}));
+  for (const row of state.labs || []) dates.push(row.date);
+  dates.push(state.settings.profileWeightDate, state.settings.profileHeightDate);
+  dates.push(state.settings.profileFallback?.height?.date, state.settings.profileFallback?.weight?.date);
   dates.push(...(state.measurements || []).map(m => m.date), ...(state.photos || []).map(p => p.date));
   const today = isoDate(new Date());
   return dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today).sort()[0] || today;

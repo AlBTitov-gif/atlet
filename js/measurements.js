@@ -57,12 +57,13 @@ export function saveProfileFields(patch) {
   return false;
 }
 
-export function saveMeasureRows(rows) {
-  const {measurements,settings}=state;
+export function saveMeasureRows(rows, nextLabs=state.labs) {
+  const {measurements,settings,labs}=state;
+  state.labs=nextLabs;
   state.settings=profileWithReadings(settings,measurements,rows);
   state.measurements=rows;
   if(save({immediate:true})) return true;
-  Object.assign(state,{measurements,settings});
+  Object.assign(state,{measurements,settings,labs});
   return false;
 }
 
@@ -72,7 +73,8 @@ export function addReadings(date,values,note='') {
   return addReadingDays([{date,values,note}]);
 }
 
-export function addReadingDays(days) {
+export function addReadingDays(days, nextLabs=state.labs) {
+  if (!days.length) return saveMeasureRows(state.measurements, nextLabs);
   const rows=state.measurements.slice();
   const indices=new Map(rows.map((row,i)=>[row.date,i]));
   for(const {date,values,note=''} of days) {
@@ -83,5 +85,5 @@ export function addReadingDays(days) {
       rows.push({id:uid('m'),date,...values,note,createdAt:Date.now()});
     }
   }
-  return saveMeasureRows(rows.sort((a,b)=>a.date.localeCompare(b.date)));
+  return saveMeasureRows(rows.sort((a,b)=>a.date.localeCompare(b.date)), nextLabs);
 }
