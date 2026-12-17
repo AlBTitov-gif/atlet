@@ -14,7 +14,7 @@ $js = Join-Path $node 'bin\node.exe'
 function Invoke-AtletWrangler {
     if ((Test-Path -LiteralPath $pnpm) -and (Test-Path -LiteralPath $js)) {
         $env:Path = (Split-Path $js) + ';' + $env:Path
-        & $js $pnpm dlx wrangler@4.175.0 @args
+        & $js $pnpm --config.cache-dir="$root\cache" --config.store-dir="$root\store" dlx wrangler@4.175.0 @args
     } else {
         & npx.cmd --yes wrangler@4.175.0 @args
     }

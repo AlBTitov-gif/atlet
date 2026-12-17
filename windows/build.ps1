@@ -16,6 +16,7 @@ $core = 'Microsoft.Web.WebView2.Core.dll'
 $forms = 'Microsoft.Web.WebView2.WinForms.dll'
 Copy-Item -LiteralPath "$sdk\lib\net462\$core","$sdk\lib\net462\$forms","$sdk\runtimes\win-x64\native\WebView2Loader.dll" -Destination $Output
 Copy-Item -LiteralPath "$sdk\LICENSE.txt","$sdk\NOTICE.txt" -Destination $Output
+Copy-Item -LiteralPath "$PSScriptRoot\README.md" -Destination $Output
 $app = Join-Path $Output 'app'
 New-Item -ItemType Directory -Force -Path $app | Out-Null
 foreach ($dir in 'assets','css','js','icons') {
