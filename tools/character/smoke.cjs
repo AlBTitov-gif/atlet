@@ -2,6 +2,7 @@
 // The test uses new contexts, two fictional dates, and the bundled face atlas.
 const assert=require('node:assert/strict');
 const path=require('node:path');
+const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const {chromium,webkit}=require('playwright');
 
@@ -18,6 +19,69 @@ const fixture={
     {id:'later',date:'2025-05-01',weight:75,waist:81},
   ],
 };
+
+async function checkOriginal(p,button,saved) {
+  const editor=p.locator('[data-original-editor]');
+  const draw=async action=>{
+    const before=await editor.getAttribute('data-rendered');
+    await action();
+    await p.waitForFunction(n=>document.querySelector('[data-original-editor]').dataset.rendered!==n,before);
+  };
+  const change=sel=>draw(()=>button(sel));
+  const size=key=>p.locator('[data-size='+key+']').inputValue();
+  const rotate=k=>change('[data-view="'+k+'"]');
+  await button('[data-tab=profile]');
+  await button('.oc-link');
+  await p.locator('[data-original-editor][data-rendered]').waitFor();
+  for(let k=0;k<8;k++) {
+    await rotate(k);
+    const file=String(45*k).padStart(3,'0')+'-body.webp';
+    const data=readFileSync(path.join(root,'assets/anatomy',file),'base64');
+    const exact=await p.locator('[data-figure-out]').evaluate(async (canvas,src)=>{
+      const image=new Image();
+      image.src='data:image/webp;base64,'+src;
+      await image.decode();
+      const c=document.createElement('canvas');
+      c.width=image.naturalWidth;c.height=image.naturalHeight;
+      c.getContext('2d',{willReadFrequently:true}).drawImage(image,0,0);
+      const read=el=>el.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      const a=read(canvas),b=read(c);
+      let count=0,max=0;
+      for(let i=0;i<a.length;i++) if(a[i]!==b[i]) {
+        count++;max=Math.max(max,Math.abs(a[i]-b[i]));
+      }
+      return {count,max};
+    },data);
+    assert.deepEqual(exact,{count:0,max:0},'original artwork differs at '+45*k);
+  }
+  await rotate(0);
+  await change('[data-mass-mode]');
+  await draw(()=>p.locator('[data-slider=weight]').fill('144'));
+  assert.equal(await size('waist'),'137.6');
+  await change('[data-free-mode]');
+  assert.equal(await size('waist'),'82');
+  await change('[data-use-me]');
+  await change('[data-pair]');
+  await draw(()=>p.locator('[data-history]').selectOption('2025-03-03'));
+  assert.match(await p.locator('[data-baseline]').textContent(),/104 кг/);
+  assert.match(await p.locator('[data-current]').textContent(),/75 кг/);
+  await button('[data-expand]');
+  await button('[data-part=torso]');
+  await draw(()=>p.locator('[data-light]').selectOption('75'));
+  await button('[data-part=legs]');
+  await rotate(2);
+  await p.keyboard.press('Escape');
+  await p.locator('.oc-layout>.oc-model').waitFor();
+  assert.equal(await p.locator('[data-figure-out]').getAttribute('data-original-view'),'90');
+  await button('#original-male-editor [data-apply]');
+  await p.locator('#original-male-editor').waitFor({state:'detached'});
+  const data=await saved();
+  assert.equal(data.settings.originalMale.source,'profile');
+  assert.deepEqual(data.measurements,fixture.measurements);
+  await button('[data-tab=progress]');
+  await p.locator('.f360-original[data-original-view="0"]').waitFor();
+  assert.equal(await p.locator('.f360-athlete').count(),0);
+}
 
 async function run(browser,start,width,height) {
   const context=await browser.newContext({serviceWorkers:'block',viewport:{width,height},hasTouch:true,isMobile:width<540});
@@ -40,10 +104,11 @@ async function run(browser,start,width,height) {
     const button=s=>p.locator(s).first().click();
     const ready=(id='data-figure-preview')=>p.locator('['+id+'][data-ready=true][aria-busy=false]').waitFor();
     const tab=async key=>{await button('.character-tabs [data-character-tab='+key+']');await ready();};
-    const open=async()=>{await button('[data-tab=profile]');await button('.character-link');await ready();};
+    const open=async()=>{await button('[data-tab=profile]');await button('.character-link[data-action=character]');await ready();};
     const save=async()=>{await button('[data-save-character]');await p.locator('#character-studio').waitFor({state:'detached'});};
     const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('atlet.state.v1')));
     await p.goto(start.href);
+    await checkOriginal(p,button,saved);
     await open();
     await tab('sizes');
     await button('[data-mark=waist]');
@@ -164,7 +229,7 @@ async function run(browser,start,width,height) {
     await ready();
     assert.equal(await p.locator('.look-portrait img').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS',start.protocol,width+'x'+height,renderer,'dated measurements, comparison, undo, portrait and reload');
+    console.log('PASS',start.protocol,width+'x'+height,renderer,'eight exact male views, height and weight, diary, zoom, comparison, undo, portrait and reload');
   } finally {await context.close();}
 }
 

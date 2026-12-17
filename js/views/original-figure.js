@@ -1,6 +1,7 @@
 import { state,save } from '../store.js';
 import { sheet,refresh,toast } from '../ui.js';
-import { figureMeasurements } from '../character.js';
+import { figureHistoryDates,figureMeasurements } from '../character.js';
+import { isoDate } from '../utils.js';
 import { originalSettings } from '../character/original-sizes.js';
 import { ownerMeasurements } from '../character/viewer.js';
 import { mountOriginalEditor } from '../character/original-editor.js';
@@ -29,9 +30,11 @@ export function openOriginalMale(load) {
   apply.dataset.apply='';
   apply.textContent='Сохранить';
   modal.el.querySelector('.sheet__close').before(apply);
+  const today=isoDate();
   mountOriginalEditor(modal.el.querySelector('[data-original-editor]'),{
     apply,
-    profile:ownerMeasurements(),saved:state.settings.originalMale,load,
+    profile:ownerMeasurements(today),saved:state.settings.originalMale,load,
+    dates:figureHistoryDates(state.settings,state.measurements,today),atDay:ownerMeasurements,
     save(value) {
       const previous=state.settings;
       state.settings={...previous,originalMale:originalSettings(value)};

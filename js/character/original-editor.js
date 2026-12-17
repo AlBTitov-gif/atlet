@@ -18,6 +18,15 @@ const plateHelp={
 };
 const plateNames={thin:'Худое',slim:'Стройное',regular:'Среднее',fit:'Исходное',central:'С животом',lower:'С бёдрами',broad:'Крупное',full:'Полное'};
 
+const plateDate=date=>date.split('-').reverse().join('.');
+function plateSummary(sizes,readings) {
+  function n(key) {
+    const approx=readings && !readings[key]?'≈':'';
+    return approx+String(sizes[key]).replace('.',',');
+  }
+  return n('height')+' см · '+n('weight')+' кг';
+}
+
 function studioPlateRange(key) {
   const [label,lo,hi,unit]=key==='definition'?['Рельеф мышц',0,100,'%']:figureFields[key];
   const step=key==='definition'?1:.1;
@@ -41,20 +50,41 @@ export function mountOriginalEditor(root,options={}) {
   let lastAuto=user.followWeight?user:null;
   let frame=0,mode='off',paired=false;
   const byProfile=originalSettings({source:'profile'});
+  let previous=null;
   const measurements=()=>follow?figureMeasurements(byProfile,options.profile):figureMeasurements(user);
   let queued=0,sequence=0,active=false;
   const samples={chest:92,back:76,shoulders:35,biceps:82,triceps:47,forearms:22,
     core:52,glutes:67,quads:100,hamstrings:58,calves:18};
   const items=(keys,prefix,names)=>keys.map(k=>`<button type="button" data-${prefix}="${k}">${names[k]}</button>`).join('');
+  const samplesTitle=options.load?'Моя нагрузка':'Пример по группам';
+  const levels=[0,25,50,75,100];
   root.innerHTML=`<div class="oc-layout">
     <div class="oc-model">
       <div class="oc-bar">
         <span class="oc-angle"></span>
         <button type="button" data-pair aria-pressed="false">Сравнить</button>
+        <button type="button" data-expand aria-haspopup="dialog" aria-label="Увеличить фигуру" title="Увеличить фигуру">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>
+            <path d="m5 5 14 14m0-14L5 19"/>
+          </svg>
+        </button>
       </div>
       <div class="oc-stage" tabindex="0" role="group" aria-label="Ракурс персонажа">
-        <figure hidden><canvas data-base width="480" height="800" aria-label="Оригинал"></canvas><figcaption>Оригинал</figcaption></figure>
-        <figure><canvas data-figure-out width="480" height="800" aria-label="Выбранная фигура"></canvas><figcaption hidden>Мой вариант</figcaption></figure>
+        <figure hidden>
+          <div class="oc-drawing"><canvas data-base width="480" height="800" aria-label="Оригинал"></canvas></div>
+          <figcaption>
+            <label class="oc-history">
+              <span data-before>Оригинал</span>
+              <select data-history hidden aria-label="С чем сравнить фигуру"><option value="">Оригинал</option></select>
+            </label>
+            <span data-baseline></span>
+          </figcaption>
+        </figure>
+        <figure>
+          <div class="oc-drawing"><canvas data-figure-out width="480" height="800" aria-label="Выбранная фигура"></canvas></div>
+          <figcaption hidden><span data-after></span><span data-current></span></figcaption>
+        </figure>
       </div>
       <div class="oc-stepper">
         <button type="button" data-rotate="-1" aria-label="Повернуть влево">‹</button>
@@ -75,17 +105,74 @@ export function mountOriginalEditor(root,options={}) {
       <div class="oc-title">Подсветка мышц</div>
       <div class="oc-heat">
         <button type="button" data-sample="off">Без цвета</button>
-        <button type="button" data-sample="groups">${options.load?'Моя нагрузка':'Пример по группам'}</button>
-        ${[0,25,50,75,100].map(v=>`<button type="button" data-sample="${v}">${v}%</button>`).join('')}
+        <button type="button" data-sample="groups">${samplesTitle}</button>
+        ${levels.map(v=>`<button type="button" data-sample="${v}">${v}%</button>`).join('')}
       </div>
+      <p class="oc-help oc-shared-heat" hidden>Обе фигуры показывают одну нагрузку. Дата сравнения меняет только замеры.</p>
       <div class="oc-title">Замеры</div>
       ${Object.entries(plateFields).map(([name,keys])=>`<details><summary>${name}</summary><p class="oc-help">${plateHelp[name]}</p>${keys.map(studioPlateRange).join('')}</details>`).join('')}
       <p class="oc-note" role="status">${options.save?'Изменения фигуры не меняют записи в дневнике.':'Примерка на устройстве. После закрытия настройки сбросятся.'}</p>
     </div>
+    <dialog class="oc-inspect" aria-label="Крупный план фигуры" data-area="full">
+      <div class="oc-inspect-controls">
+        <div role="group" aria-label="Область просмотра">
+          <button type="button" data-part="full" aria-pressed="true">Целиком</button>
+          <button type="button" data-part="torso" aria-pressed="false">Корпус</button>
+          <button type="button" data-part="legs" aria-pressed="false">Ноги</button>
+        </div>
+        <label class="oc-light-picker">
+          <span data-light-label>Без цвета</span>
+          <select data-light aria-label="Подсветка мышц">
+            <option value="off">Без цвета</option>
+            <option value="groups">${samplesTitle}</option>
+            ${levels.map(v=>`<option value="${v}">${v}%</option>`).join('')}
+          </select>
+        </label>
+      </div>
+    </dialog>
   </div>`;
   const one=sel=>root.querySelector(sel);
   const stage=one('.oc-stage');
   const current=one('[data-figure-out]'),ref=one('[data-base]');
+  const model=one('.oc-model'),dialog=one('.oc-inspect');
+  const expand=one('[data-expand]'),picker=one('[data-light]');
+  const slot=document.createElement('div');
+  expand.hidden=typeof dialog.showModal!=='function';
+  function region(name) {
+    dialog.dataset.area=name;
+    for(const button of dialog.querySelectorAll('[data-part]')) {
+      button.setAttribute('aria-pressed',String(button.dataset.part===name));
+    }
+  }
+  function focusView(open) {
+    const title=open?'Вернуться к настройкам':'Увеличить фигуру';
+    expand.title=title;
+    expand.setAttribute('aria-label',title);
+    expand.focus({preventScroll:true});
+  }
+  expand.addEventListener('click',()=>{
+    if(dialog.open) {dialog.close();return;}
+    // Move the existing canvases, including their cached views. The
+    // placeholder keeps the exact scroll position of a long edit form.
+    slot.style.height=model.offsetHeight+'px';
+    model.replaceWith(slot);
+    dialog.prepend(model);
+    region('full');
+    dialog.showModal();
+    focusView(true);
+  });
+  dialog.addEventListener('close',()=>{
+    slot.replaceWith(model);
+    focusView(false);
+  });
+  picker.addEventListener('change',()=>{light(picker.value);queue();});
+  const history=one('[data-history]');
+  for(const date of options.dates||[]) history.add(new Option(plateDate(date),date));
+  history.hidden=history.options.length<2;
+  history.addEventListener('change',()=>{
+    previous=history.value?options.atDay(history.value):null;
+    queue();
+  });
   const msg=one('.oc-note');
   const status=msg.textContent;
   const readings=options.profile?.values||{};
@@ -121,7 +208,7 @@ export function mountOriginalEditor(root,options={}) {
       release.hidden=follow || !fixed;
       const date=options.profile?.dates?.[key];
       note.hidden=!follow && !(auto && !massField && !fixed);
-      if(follow) note.textContent=!readings[key]?'Расчёт':date?date.split('-').reverse().join('.'):'Профиль';
+      if(follow) note.textContent=!readings[key]?'Расчёт':date?plateDate(date):'Профиль';
       else if(auto) note.textContent='Расчёт';
     }
     const template=!follow && !auto && user.definition==null?figureMeasurements(preset(user.build)):null;
@@ -136,11 +223,27 @@ export function mountOriginalEditor(root,options={}) {
       queued=0;
       const id=sequence;
       const heat=mode==='off'?null:muscleHeat(mode==='groups'?options.load||samples:Object.fromEntries(MUSCLES.map(key=>[key,Number(mode)])),'goal');
-      const jobs=[drawOriginal(current,measurements(),follow?byProfile:user,frame,heat)];
-      if(paired) jobs.push(drawOriginal(ref,baseSizes,base,frame,heat));
+      const sizes=measurements();
+      const before=paired && previous?figureMeasurements(byProfile,previous):baseSizes;
+      const jobs=[drawOriginal(current,sizes,follow?byProfile:user,frame,heat)];
+      if(paired) jobs.push(drawOriginal(ref,before,previous?byProfile:base,frame,heat));
       try {
         await Promise.all(jobs);
         if(id!==sequence) return;
+        if(paired) {
+          // A common scale and a fixed point at the soles keep the heights
+          // meaningful while preserving the original pixels on both canvases.
+          const height=Math.max(before.height,sizes.height);
+          ref.style.setProperty('--oc-scale',before.height/height);
+          current.style.setProperty('--oc-scale',sizes.height/height);
+          const title=previous?plateDate(history.value):'Оригинал';
+          one('[data-before]').textContent=title;
+          one('[data-baseline]').textContent=plateSummary(before,previous?.values);
+          one('[data-after]').textContent=follow?'Сейчас':'Вариант';
+          one('[data-current]').textContent=plateSummary(sizes,follow?readings:null);
+          ref.setAttribute('aria-label',previous?'Фигура на '+title:title);
+        } else current.style.removeProperty('--oc-scale');
+        one('.oc-shared-heat').hidden=!(paired && previous && heat);
         one('.oc-angle').textContent=plateViews[frame]+' · '+frame*45+'°';
         for(const b of root.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed',String(Number(b.dataset.view)===frame));
         msg.textContent=note;
@@ -179,7 +282,7 @@ export function mountOriginalEditor(root,options={}) {
   function turn(step) {frame=(frame+step+8)%8;queue();}
   let start=0,down=0;
   stage.addEventListener('pointerdown',e=>{
-    if(!e.isPrimary || e.button!==0) return;
+    if(!e.isPrimary || e.button!==0 || e.target.closest('figcaption')) return;
     stage.setPointerCapture?.(e.pointerId);active=true;start=e.clientX;down=frame;
   });
   stage.addEventListener('pointermove',e=>{
@@ -190,27 +293,32 @@ export function mountOriginalEditor(root,options={}) {
   });
   for(const name of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(name,()=>{active=false;});
   stage.addEventListener('keydown',e=>{
+    if(e.target!==stage) return;
     if(e.key==='ArrowRight'||e.key==='ArrowLeft') {e.preventDefault();turn(e.key==='ArrowRight'?1:-1);}
   });
   function light(value) {
     mode=value;
+    picker.value=value;
+    one('[data-light-label]').textContent=value==='groups'?(options.load?'Нагрузка':'Пример'):picker.selectedOptions[0].textContent;
     for(const b of root.querySelectorAll('[data-sample]')) b.setAttribute('aria-pressed',String(mode===b.dataset.sample));
   }
   root.addEventListener('click',e=>{
     const button=e.target.closest('button');
     if(!button || !root.contains(button)) return;
     const d=button.dataset;
+    if(d.part) return region(d.part);
     if(d.rotate) return turn(Number(d.rotate));
     if('view' in d) frame=Number(d.view);
     else if(d.bodyshape || 'reset' in d) {
       follow=false;lastAuto=null;user=preset(d.bodyshape||'fit');
-      if(!d.bodyshape) {frame=0;light('off');}
+      if(!d.bodyshape) {frame=0;light('off');history.value='';previous=null;}
     } else if('sample' in d) light(d.sample);
     else if('pair' in d) {
       paired=!paired;
       button.setAttribute('aria-pressed',String(paired));
-      ref.parentElement.hidden=!paired;
-      current.nextElementSibling.hidden=!paired;
+      stage.classList.toggle('oc-paired',paired);
+      ref.closest('figure').hidden=!paired;
+      current.closest('figure').querySelector('figcaption').hidden=!paired;
     } else if('useMe' in d) follow=true;
     else if('freeMode' in d) {
       if(user.followWeight) {lastAuto=user;user=user.manual;}
