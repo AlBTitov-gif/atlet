@@ -160,6 +160,7 @@ function updateStepsDisplay(changed = false) {
 
 /** Фоновый опрос — раз в минуту; при запуске и возврате сразу проверяем свежие шаги. */
 export async function autoSyncSteps({ force = false } = {}) {
+  if (typeof document !== 'undefined' && document.documentElement?.hasAttribute?.('data-desktop')) return;
   const c = syncConfig();
   if (!c.enabled || !c.url) return;
   if (!force && c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
@@ -167,6 +168,7 @@ export async function autoSyncSteps({ force = false } = {}) {
 }
 
 export function stepsSyncStatus() {
+  if (typeof document !== 'undefined' && document.documentElement?.hasAttribute?.('data-desktop')) return 'Шаги из дневника. Подключите синхронизацию с телефоном в профиле.';
   const c = state.settings.stepsSync || state.stepsSync;
   if (!c || !c.enabled) return 'Apple «Фитнес»: подключите шаги через «Команды»';
   if (c.lastError) return `${c.lastError}. Показаны сохранённые шаги.`;

@@ -46,6 +46,7 @@ import { seedDemo } from './seed.js';
 import { openImporter, fixNoNameWorkouts } from './views/import.js';
 import { openSportPicker, recordSport, askDurationAndStart } from './views/sport.js';
 import { openSystemTimerSetup } from './views/system-timer.js';
+import { cloudSheet, startCloud, refreshCloudLabel } from './cloud-sync.js';
 
 /* ---------- хранилище навигации ---------- */
 const history = [];
@@ -148,6 +149,7 @@ function paint() {
   if (window.__DSH_DEBUG) console.log('[paint]', ui.view, 'renderer', renderer.name, 'res', res && typeof res, res?.html?.length);
   const app = document.getElementById('app');
   app.innerHTML = res.html || '';
+  refreshCloudLabel();
   if (!app.innerHTML && ui.view) {
     console.error('[paint] пустой HTML для экрана', ui.view, ui.params);
     app.innerHTML = `<div class="pad" style="padding-top:40px"><div class="card card--pad"><div class="h3">Не удалось открыть экран</div><div class="muted" style="margin-top:6px">Проверьте консоль. Экран: ${ui.view}</div></div></div>`;
@@ -559,6 +561,7 @@ export function openWorkoutWhenSheet(w, onSaved) {
 }
 
 action('steps-sync', () => openStepsSyncSheet());
+action('cloud-sync', () => cloudSheet());
 
 action('import-steps', () => {
   const input = document.createElement('input');
@@ -934,4 +937,5 @@ setInterval(() => {
   }
 }, 60 * 1000);
 let lastCalendarDay = isoDate(new Date());
+startCloud();
 window.addEventListener('pagehide', () => save({ immediate: true }));

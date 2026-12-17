@@ -3769,7 +3769,17 @@ html.timer-alert .rest-pill {
   display:block; width:min(100%,46dvh,450px); aspect-ratio:1; border-radius:16px;
   touch-action:none; cursor:crosshair; margin:auto;
 }
-#character-side .look-date select { max-width:76%; }
+#character-side .portrait-tools button:disabled { opacity:.48; }
+#character-side .portrait-tools button:not(:disabled) { color:var(--look-green); }
+#character-side .look-date { position:relative; }
+#character-side .look-date select {
+  max-width:79%; min-height:42px; -webkit-appearance:none; appearance:none;
+  padding-inline:10px 28px; background:var(--surface); color:var(--text); -webkit-text-fill-color:var(--text);
+}
+#character-side .look-date::after {
+  content:""; position:absolute; right:12px; top:calc(50% - 5px); width:7px; height:7px;
+  transform:rotate(45deg); border:solid currentColor; border-width:0 2px 2px 0; pointer-events:none;
+}
 #character-side .sheet__foot button { min-width:0; padding-inline:8px; }
 #character-side [data-side-compare] .portrait-comparison { gap:6px; }
 #character-side .portrait-comparison canvas { cursor:default; }
@@ -4592,16 +4602,55 @@ function measureSide(points) {
   return validSideFit(rounded)?rounded:null;
 }
 
+// The frontal portrait validator intentionally rejects large yaw. Read the
+// raw network output here instead. The visible eye is on the near cheek.
+// Coordinates must be mapped out of the square crop, including mirror retries.
+function sideGuides(coords,frame,width,height) {
+  if(coords.length!==478*3 || !Number.isFinite(frame.side) || frame.side<=0) return null;
+  const scale=frame.side/256, flip=frame.mirror?-1:1;
+  function point(i) {
+    return {x:frame.x+flip*(coords[i*3]-128)*scale,y:frame.y+(coords[i*3+1]-128)*scale};
+  }
+  const dz=(coords[454*3+2]-coords[234*3+2])*scale;
+  const dx=point(454).x-point(234).x, dir=Math.sign(dz)*flip;
+  if(!dir || Math.abs(dz)<Math.abs(dx)*.93) return null;
+  const iris=point(dz<0?473:468);
+  const chin=point(199), nose=point(4), base=point(1);
+  const span=chin.y-iris.y;
+  if(span<Math.max(28,.075*height,.26*frame.side) || span>.7*frame.side ||
+     Math.abs(point(468).x-point(473).x)>.54*span) return null;
+  // A side view foreshortens the iris. Use the visible front of the eye
+  // as the origin and use contour search to refine the three extrema.
+  const eye={x:iris.x+dir*.043*span,y:iris.y-.023*span};
+  const tip={x:nose.x,y:nose.y*.6+base.y*.4};
+  const guides=[eye,tip,chin,point(168),point(195),point(0),point(17)];
+  if(!guides.every(p=>p.x>=0 && p.x<width && p.y>=0 && p.y<height)) return null;
+  if((tip.x-eye.x)*dir<.1*span || !measureSide(guides)) return null;
+  return guides;
+}
+
 // Follow a continuous colour boundary through a narrow strip spanning the
-// forehead, nose, lips and chin. Anchor the search at the two user-marked
-// extrema. On weak edges keep the initial estimate and request review.
-function traceSide({data,width,height},[eye,tip,chin]) {
+// forehead, nose, lips and chin. Three manual markers are fixed. Seven
+// network predictions are soft priors and may snap to the silhouette.
+function traceSide({data,width,height},marks) {
+  const [eye,tip,chin,root,ridge,upper,lower]=marks;
+  const auto=marks.length===7;
   const span=chin.y-eye.y, dir=Math.sign(tip.x-eye.x);
   const nose=dir*(tip.x-eye.x)/span, jaw=dir*(chin.x-eye.x)/span, h=(tip.y-eye.y)/span;
   if(span<Math.max(28,height*.075) || nose<=.1 || nose>.6 || h<=.19 || h>=.59 ||
      jaw<-.25 || jaw>.6) return null;
-  const levels=[-.12,0,h*.54,h,h+.24*(1-h),h+.43*(1-h),h+.63*(1-h),1];
-  const depths=[.14,.11,nose*.68,nose,nose*.53,nose*.48+jaw*.2,nose*.3+jaw*.48,jaw];
+  const depth=p=>dir*(p.x-eye.x)/span;
+  const level=p=>(p.y-eye.y)/span;
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+  // From the side the network may put the upper lip near the underside
+  // of the nose. Keep its search centred in the mouth, below the philtrum.
+  const topPrior=h+.44*(1-h), bottomPrior=h+.63*(1-h);
+  const lipTop=auto?clamp((level(upper)+topPrior)/2,h+.42*(1-h),h+.53*(1-h)):h+.43*(1-h);
+  const lipBottom=auto?clamp((level(lower)+bottomPrior)/2,lipTop+.08,.89):bottomPrior;
+  const levels=[-.12,0,h*.54,h,h+.24*(1-h),lipTop,lipBottom,1];
+  const depths=auto?[depth(root),depth(root),depth(ridge),nose+.025,
+    depth(upper),depth(upper),depth(lower),jaw+.035]:
+    [.14,.11,nose*.68,nose,nose*.53,nose*.48+jaw*.2,nose*.3+jaw*.48,jaw];
   const columns=129, step=1/160, start=-.22, top=-19, radius=Math.max(1,Math.round(span*.014));
   const offset=(x,y)=>(y*width+x)*4;
   function edge(x,y) {
@@ -4617,12 +4666,13 @@ function traceSide({data,width,height},[eye,tip,chin]) {
   const pos=i=>eye.x+dir*(start+i*step)*span;
   let previous=new Float64Array(columns),segment=1;
   const back=[];
-  for(let row=top;row<=160;row++) {
+  const last=auto?174:160;
+  for(let row=top;row<=last;row++) {
     const t=row*step;
     while(segment<levels.length-1 && t>levels[segment]) segment++;
     const blend=(t-levels[segment-1])/(levels[segment]-levels[segment-1]);
     const prior=depths[segment-1]*(1-blend)+depths[segment]*blend;
-    const anchored=row===Math.round(h/step) || row===160;
+    const anchored=!auto && (row===Math.round(h/step) || row===160);
     const next=new Float64Array(columns),from=new Uint8Array(columns);
     for(let i=0;i<columns;i++) {
       const d=start+i*step-prior;
@@ -4638,7 +4688,7 @@ function traceSide({data,width,height},[eye,tip,chin]) {
   }
   let col=previous.indexOf(Math.max(...previous));
   const path=[];
-  for(let row=160;row>=top;row--) {
+  for(let row=last;row>=top;row--) {
     path[row-top]={x:pos(col),y:eye.y+row*step*span};
     col=back[row-top][col];
   }
@@ -4651,6 +4701,14 @@ function traceSide({data,width,height},[eye,tip,chin]) {
       if(score>best) {best=score;point=p;}
     }
     return {x:Math.max(0,Math.min(width-1,point.x)),y:Math.max(0,Math.min(height-1,point.y))};
+  }
+  if(auto) {
+    const nosePoint=peak(h,.091,1), jawPoint=peak(1,.067,1);
+    const lipRange=Math.min(.065,(lipBottom-lipTop)*.47);
+    const minUpper=level(nosePoint)*.65+.35;
+    const proposed=[eye,nosePoint,jawPoint,peak(-.01,.115,-1),peak(level(nosePoint)*.51,.012,1),
+      peak(Math.max(lipTop,minUpper+lipRange),lipRange,1),peak(lipBottom,lipRange,1)];
+    return measureSide(proposed)?proposed:measureSide(marks)?marks:null;
   }
   return [eye,tip,chin,peak(-.01,.105,-1),peak(h*.51,.012,1),
     peak(levels[5],.065,1),peak(levels[6],.058,1)];
@@ -4768,21 +4826,21 @@ function photosForExport(photos) {
   });
 }
 
-async function saveImportBackup(json) {
+async function saveImportBackup(json, slot = 'before-import') {
   const db = await openPhotoDatabase();
   await new Promise((resolve, reject) => {
     const tx = db.transaction('backups', 'readwrite');
-    tx.objectStore('backups').put(json, 'before-import');
+    tx.objectStore('backups').put(json, slot);
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error('Не удалось создать копию перед импортом'));
   });
 }
 
-async function readImportBackup() {
+async function readImportBackup(slot = 'before-import') {
   const db = await openPhotoDatabase();
   return new Promise((resolve, reject) => {
-    const req = db.transaction('backups').objectStore('backups').get('before-import');
+    const req = db.transaction('backups').objectStore('backups').get(slot);
     req.onsuccess = () => resolve(req.result || null);
     req.onerror = () => reject(req.error);
   });
@@ -8198,7 +8256,8 @@ function applySettings(s) {
   settings.keepAwake = s.keepAwake !== false;
   settings.autoTimer = s.autoTimer !== false;
   settings.restSec = Math.max(5, Math.round(Number(s.restSec) || 90));
-  settings.engine = s.restEngine === 'iphone' ? 'iphone' : 'web';
+  const desktop = typeof document !== 'undefined' && document.documentElement?.hasAttribute?.('data-desktop');
+  settings.engine = !desktop && s.restEngine === 'iphone' ? 'iphone' : 'web';
   settings.shortcutName = s.restShortcutName || DEFAULT_TIMER_SHORTCUT;
   settings.shortcutReady = s.restShortcutReady === true;
 }
@@ -9254,6 +9313,7 @@ function updateStepsDisplay(changed = false) {
 
 /** Фоновый опрос — раз в минуту; при запуске и возврате сразу проверяем свежие шаги. */
 async function autoSyncSteps({ force = false } = {}) {
+  if (typeof document !== 'undefined' && document.documentElement?.hasAttribute?.('data-desktop')) return;
   const c = syncConfig();
   if (!c.enabled || !c.url) return;
   if (!force && c.lastAttempt && Date.now() - c.lastAttempt < SYNC_INTERVAL) return 0;
@@ -9261,6 +9321,7 @@ async function autoSyncSteps({ force = false } = {}) {
 }
 
 function stepsSyncStatus() {
+  if (typeof document !== 'undefined' && document.documentElement?.hasAttribute?.('data-desktop')) return 'Шаги из дневника. Подключите синхронизацию с телефоном в профиле.';
   const c = state.settings.stepsSync || state.stepsSync;
   if (!c || !c.enabled) return 'Apple «Фитнес»: подключите шаги через «Команды»';
   if (c.lastError) return `${c.lastError}. Показаны сохранённые шаги.`;
@@ -12006,6 +12067,7 @@ async function prepareHead(c,face,transform,memo) {
 
 
 
+
 // The worker receives only a local pixel buffer and static weights. No URL,
 // storage access or image survives the individual inference.
 async function inferPortrait(name,input) {
@@ -12113,6 +12175,42 @@ function chooseFaces(boxes,scores,frame,threshold=.12) {
 
 function chooseFace(boxes,scores,frame) {
   return chooseFaces(boxes,scores,frame)[0]||null;
+}
+
+// In profile the line between the two predicted eyes is almost vertical
+// or degenerate, so do not roll the crop by the frontal eye-line angle.
+async function locateSide(canvas,active=()=>true) {
+  const {width,height}=canvas, side=Math.max(width,height);
+  const tile=squareCanvas(256);
+  const area={x:width/2,y:height/2,side,angle:0};
+  // A near-occluded eye can suppress detection from one direction. Retry
+  // the full detection mirrored, not just the subsequent landmark crop.
+  const regions=[area,{...area,mirror:true}];
+  if(height>width*1.25) regions.push({...area,y:height*.32,side:Math.max(width,height*.64)});
+  else regions.push({...area,side:side*.8});
+  for(const region of regions) {
+    if(!active()) return null;
+    paintCrop(tile,canvas,region);
+    const [boxes,scores]=await inferPortrait('detector',scaledPixels(tile,128,true));
+    if(!active()) return null;
+    const faces=chooseFaces(boxes,scores,region,-.48).map(f=>
+      region.mirror?{...f,x:2*region.x-f.x}:f).filter(f=>
+      f.x>0 && f.x<width && f.y>0 && f.y<height && f.side>height*.13);
+    if(faces.length>1 && chooseFaces(boxes,scores,region,.4).length>1) return null;
+    if(!faces.length) continue;
+    const face=faces[0];
+    for(const alternate of [false,true]) {
+      const frame={...face,side:face.side*(alternate?.92:.82),angle:0,mirror:!!region.mirror!==alternate};
+      paintCrop(tile,canvas,frame);
+      const [coords,score]=await inferPortrait('landmarks',scaledPixels(tile,256,false));
+      if(!active()) return null;
+      if(!(score[0]>=0)) continue;
+      const guides=sideGuides(coords,frame,width,height);
+      if(!guides) continue;
+      return traceSide(canvas.getContext('2d').getImageData(0,0,width,height),guides);
+    }
+  }
+  return null;
 }
 
 async function locatePortraits(img,active=()=>true) {
@@ -15405,7 +15503,7 @@ function renderHealth({from, to, steps, endurance, total, progressPanels}) {
     ${guideMarkup(age, settings.gender)}
     ${healthButton('new','+ Добавить анализ',true)}
     ${resultRows || '<div class="health-note">За период анализов нет. Для старых результатов выберите «Всё».</div>'}
-    <div class="health-note">Сравнение по границам бланка не является диагнозом. Для динамики лучше использовать одну лабораторию. Результаты хранятся на устройстве и входят в резервную копию.</div>
+    <div class="health-note">Сравнение по границам бланка не является диагнозом. Для динамики лучше использовать одну лабораторию. Анализы хранятся на устройстве и входят в резервную копию. Для переноса на другое устройство используйте CSV. Замеры тела синхронизируются при подключении личного облака.</div>
     ${actions}${healthButton('export','Скачать замеры и анализы за период')}`);
   return {html:bodyPanel + labPanel, mount() {
     for (const btn of document.querySelectorAll('[data-body-key]')) btn.onclick = () => {
@@ -16102,13 +16200,17 @@ function previewSidePhoto(file,c,profile,record,accept) {
   const prompts=['Коснитесь центра зрачка','Отметьте кончик носа','Отметьте самую выступающую точку подбородка'];
   const src=document.createElement('canvas'), link=URL.createObjectURL(file);
   let img=new Image(),points=[],frame,focus=0,drag,viewer,angle,newRecord,fit,frontData;
+  let automatic=null,recognizing=false;
+  const history=[];
   const sh=sheet({
     title:'Фото в профиль',id:'character-side',
     body:`<div class="portrait-message" role="status" data-side-note>Открываем снимок…</div>
+      <button class="look-link" data-side-skip hidden>Перейти к ручной разметке</button>
       <div data-side-editor hidden>
         <canvas tabindex="0" aria-label="Точки лица. Перемещайте их пальцем или стрелками." data-side-image width="860" height="860"></canvas>
         <div class="portrait-tools">
-          <button data-side-back>Назад</button>
+          <button data-side-back>Отменить</button>
+          <button data-side-auto hidden>Вернуть авто</button>
           <button data-side-reset>Сначала</button>
         </div>
         <label class="look-date" data-side-focus hidden>Точка<select aria-label="Выберите точку">
@@ -16131,6 +16233,7 @@ function previewSidePhoto(file,c,profile,record,accept) {
       <p>Приложение сохранит только пропорции лица. Снимок сбоку в дневник не попадёт.</p>`,
     foot:'<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-side-next disabled>Сравнить</button>',
     onClose(){
+      recognizing=false;
       viewer?.stop();
       URL.revokeObjectURL(link);
       img.close?.();
@@ -16144,6 +16247,14 @@ function previewSidePhoto(file,c,profile,record,accept) {
   const note=find('[data-side-note]'),next=find('[data-side-next]');
   const choose=find('[data-side-focus]'),select=choose.querySelector('select');
   const back=find('[data-side-back]'),reset=find('[data-side-reset]');
+  const restore=find('[data-side-auto]'),manual=find('[data-side-skip]');
+  function snapshot() {
+    return {points:points.map(p=>({...p})),frame:{...frame},focus};
+  }
+  function remember(mark) {
+    history.push(mark);
+    if(history.length>32) history.shift();
+  }
   function paint() {
     paintCrop(canvas,src,frame);
     const scale=canvas.width/frame.side;
@@ -16176,20 +16287,33 @@ function previewSidePhoto(file,c,profile,record,accept) {
   function refreshMarks(error) {
     const complete=points.length===7;
     choose.hidden=!complete;
-    back.disabled=reset.disabled=!points.length;
+    back.disabled=!history.length;
+    restore.hidden=!automatic;
+    restore.disabled=!!automatic && points.length===7 && points.every((p,i)=>p.x===automatic[i].x && p.y===automatic[i].y);
+    reset.disabled=!points.length;
+    reset.textContent=automatic && complete?'Вручную':'Сначала';
     next.disabled=!measureSide(points);
     select.value=String(focus);
-    note.textContent=error || (complete?(next.disabled?'Проверьте порядок точек носа и губ':'Проверьте контур носа, губ и подбородка'):
+    const instruction=automatic && restore.disabled?'Все 7 точек расставлены автоматически':'Проверьте контур носа, губ и подбородка';
+    note.textContent=error || (complete?(next.disabled?'Проверьте положение точек от глаза до подбородка':instruction):
       (points.length+1)+' из 3 · '+prompts[points.length]);
-    find('[data-side-help]').textContent=complete?'Передвигайте белые точки по краю лица. Выбранная точка отмечена зелёным. Стрелки на клавиатуре уточняют её положение.':
+    find('[data-side-help]').textContent=complete?'Проверьте зрачок и контур лица. Если всё верно, нажмите «Сравнить». Любую точку можно перетащить или сдвинуть стрелками.':
       'Коснитесь нужного места и двигайте палец для точной установки. Для снимка держите голову ровно.';
     paint();
   }
   function fullFrame() {
     frame={x:src.width/2,y:src.height/2,side:Math.max(src.width,src.height),angle:0};
   }
+  function focusFace(marks) {
+    points=marks.map(p=>({...p}));
+    const [eye,tip,chin]=points;
+    const span=chin.y-eye.y;
+    frame={x:(eye.x+tip.x)/2,y:eye.y+.43*span,side:1.55*span,angle:0};
+    focus=0;
+  }
   function finish() {
     if(!drag) return;
+    const {prior,added,before:origin}=drag;
     drag=null;
     if(points.length===3) {
       const proposed=traceSide(src.getContext('2d').getImageData(0,0,src.width,src.height),points);
@@ -16197,12 +16321,9 @@ function previewSidePhoto(file,c,profile,record,accept) {
         points.pop();focus=1;
         return refreshMarks('Не удалось определить профиль. Проверьте зрачок, кончик носа и выступ подбородка.');
       }
-      points=proposed;
-      const [eye,tip,chin]=points;
-      const span=chin.y-eye.y;
-      frame={x:(eye.x+tip.x)/2,y:eye.y+.43*span,side:1.55*span,angle:0};
-      focus=3;
+      focusFace(proposed);
     }
+    if(added || points[focus].x!==origin.x || points[focus].y!==origin.y) remember(prior);
     refreshMarks();
   }
   function location(e) {
@@ -16213,7 +16334,7 @@ function previewSidePhoto(file,c,profile,record,accept) {
   }
   canvas.onpointerdown=e=>{
     if(drag || e.button!==0) return;
-    const p=location(e);
+    const prior=snapshot(),p=location(e);
     const added=points.length<3;
     if(added) {focus=points.length;points.push(p);}
     else {
@@ -16222,7 +16343,7 @@ function previewSidePhoto(file,c,profile,record,accept) {
       if(nearest>frame.side*.1) return;
       focus=dist.indexOf(nearest);
     }
-    drag={id:e.pointerId,added,before:points[focus],start:p};
+    drag={id:e.pointerId,added,before:points[focus],start:p,prior};
     canvas.setPointerCapture(e.pointerId);
     select.value=String(focus);
     paint();
@@ -16245,23 +16366,41 @@ function previewSidePhoto(file,c,profile,record,accept) {
   canvas.onkeydown=e=>{
     if(!points.length || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) return;
     e.preventDefault();
+    if(!e.repeat) remember(snapshot());
     const p=points[focus],step=frame.side/500;
     p.x=Math.min(src.width-1,Math.max(0,p.x+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft'))));
     p.y=Math.min(src.height-1,Math.max(0,p.y+step*((e.key==='ArrowDown')-(e.key==='ArrowUp'))));
     refreshMarks();
   };
   select.onchange=()=>{focus=Number(select.value);paint();canvas.focus({preventScroll:true});};
-  reset.onclick=()=>{points=[];focus=0;fullFrame();refreshMarks();};
-  back.onclick=()=>{points.length=points.length===7?2:Math.max(0,points.length-1);focus=Math.max(0,points.length-1);fullFrame();refreshMarks();};
-  function showEditor() {
+  reset.onclick=()=>{
+    remember(snapshot());
+    points=[];focus=0;fullFrame();refreshMarks();
+  };
+  restore.onclick=()=>{
+    remember(snapshot());
+    focusFace(automatic);
+    refreshMarks();
+  };
+  back.onclick=()=>{
+    if(!history.length) return;
+    ({points,frame,focus}=history.pop());
+    refreshMarks();
+  };
+  function showEditor(message='') {
     viewer?.stop();
     viewer=null;
     compare.hidden=true;
     editor.hidden=false;
     next.textContent='Сравнить';
-    refreshMarks();
+    refreshMarks(message);
   }
-  find('[data-side-edit]').onclick=showEditor;
+  find('[data-side-edit]').onclick=()=>showEditor();
+  manual.onclick=()=>{
+    recognizing=false;
+    manual.hidden=true;
+    showEditor();
+  };
   const before=find('[data-side-before]'),after=find('[data-side-after]');
   function compareShape(previous) {
     before.setAttribute('aria-pressed',String(previous));
@@ -16322,9 +16461,23 @@ function previewSidePhoto(file,c,profile,record,accept) {
       const scale=Math.min(1,1440/Math.max(img.width,img.height));
       src.width=Math.round(img.width*scale);
       src.height=Math.round(img.height*scale);
-      src.getContext('2d').drawImage(img,0,0,src.width,src.height);
+      src.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0,src.width,src.height);
       fullFrame();
-      showEditor();
+      recognizing=true;
+      note.textContent='Ищем точки лица на устройстве…';
+      manual.hidden=false;
+      const active=()=>recognizing && sh.el.isConnected;
+      const marks=await locateSide(src,active).catch(()=>null);
+      if(!active()) return;
+      recognizing=false;
+      manual.hidden=true;
+      if(marks) {
+        automatic=marks;
+        focusFace(automatic);
+        showEditor();
+      } else {
+        showEditor('Профиль не распознан. Укажите центр зрачка или выберите другое фото.');
+      }
     } catch { note.textContent='Не удалось прочитать фото. Попробуйте снимок JPEG, WebP или PNG.'; }
   }
   load();
@@ -16655,10 +16808,367 @@ function seedDemo() {
   return workouts.length;
 }
 
+/* ===== js\cloud-records.js ===== */
+// Only diary fields cross devices. Timer, active session and connection
+// credentials are properties of the current device.
+const recordLists = ['workouts','measurements','photos','programs','customExercises'];
+const sharedFields = [
+  'name','height','weight','gender','birthYear','unit','weeklyGoal','stepsGoal',
+  'enduranceGoal','muscleWeeklyGoal','muscleMonthlyGoal','character','altCharacter',
+  'profileHeightDate','profileWeightDate','profileFallback','e1rmFormula','classicMap',
+];
+
+function diaryRecords(data) {
+  const out = Object.create(null);
+  for (const list of recordLists) for (const item of data[list]) {
+    const key = list + '/' + item.id;
+    if (out[key]) throw new Error('В дневнике повторяется идентификатор записи. Сделайте резервную копию.');
+    out[key] = {...item};
+    if (list === 'programs' && item.preset) delete out[key].createdAt;
+  }
+  for (const field of sharedFields) if (data.settings[field] !== undefined) out['settings/' + field] = data.settings[field];
+  for (const [date, count] of Object.entries(data.steps || {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(count) || count < 0) throw new Error('Проверьте шаги в дневнике');
+    out['steps/' + date] = count;
+  }
+  for (const field of ['portrait','freePortrait']) if (data[field]) out[field] = data[field];
+  if (data.activeProgramId) out.active = [data.activeProgramId, data.programStart];
+  return out;
+}
+
+function recordsToDiary(local, rows) {
+  const data = {...local, settings:{...local.settings}, steps:{}, activeProgramId:null, programStart:null, portrait:null, freePortrait:null};
+  for (const field of sharedFields) delete data.settings[field];
+  for (const list of recordLists) data[list] = [];
+  for (const [key,value] of Object.entries(rows)) {
+    const [list,id] = key.split('/');
+    if (recordLists.includes(list) && value.id === id) data[list].push(value);
+    else if (list === 'steps' && /^\d{4}-\d{2}-\d{2}$/.test(id) && Number.isInteger(value) && value >= 0) data.steps[id] = value;
+    else if (list === 'settings' && sharedFields.includes(id)) data.settings[id] = value;
+    else if (key === 'portrait' || key === 'freePortrait') data[key] = value;
+    else if (key === 'active') [data.activeProgramId,data.programStart] = value;
+    else throw new Error('Неизвестный формат дневника. Обновите Атлет.');
+  }
+  data.measurements.sort((a,b) => a.date.localeCompare(b.date));
+  return data;
+}
+
+// Three-way merge by record. Absence after a previous sync is a deletion.
+// On first pairing only, two different non-default versions require a choice.
+function mergeDiary(base, local, remote, defaults, choice) {
+  const merged = Object.create(null), conflicts = [];
+  for (const key of new Set([...Object.keys(local), ...Object.keys(remote), ...Object.keys(base || {})])) {
+    const a = local[key], b = remote[key], previous = base?.[key];
+    let take;
+    if (a === b) take = a;
+    else if (base && a === previous) take = b;
+    else if (base && b === previous) take = a;
+    else if (!base && !a) take = b;
+    else if (!base && !b) take = a;
+    else if (!base && a === defaults[key]) take = b;
+    else if (!base && b === defaults[key]) take = a;
+    else if (choice === 'local') take = a;
+    else if (choice === 'cloud') take = b;
+    else conflicts.push(key);
+    if (take) merged[key] = take;
+  }
+  return {merged, conflicts};
+}
+
+/* ===== js\cloud-transfer.js ===== */
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+function hex(bytes) { return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2,'0')).join(''); }
+async function digest(text) {
+  return hex(await crypto.subtle.digest('SHA-256',encoder.encode(text)));
+}
+async function fingerprints(rows) {
+  const values = Object.entries(rows);
+  const out = Object.create(null);
+  for (let i=0;i<values.length;i+=64) {
+    await Promise.all(values.slice(i,i+64).map(async ([name,row]) => {
+      out[name] = await digest(JSON.stringify(row));
+    }));
+  }
+  return out;
+}
+
+async function openCloud(code, signal) {
+  const match = /^([a-z0-9-]+\.[a-z0-9-]+\.workers\.dev)#([a-f0-9]{64})$/.exec(code);
+  if (!match) throw new Error('Проверьте код подключения');
+  const raw = Uint8Array.from(match[2].match(/../g), s=>parseInt(s,16));
+  const key = await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+  const access = await digest('atlet-access-v1:' + match[2]);
+  async function request(path, body, revision) {
+    const headers = {Authorization:'Bearer ' + access};
+    if (revision !== undefined) headers['If-Match'] = String(revision);
+    const res = await fetch('https://' + match[1] + '/' + path, {
+      method:body ? 'PUT':'GET', headers, body, signal, cache:'no-store', credentials:'omit', redirect:'error',
+    });
+    if (res.status === 403) throw new Error('Код доступа отклонён');
+    if (res.status === 409) throw new Error('Дневник изменился на другом устройстве. Повторим автоматически.');
+    if (!res.ok) throw new Error('Облако недоступно (' + res.status + ')');
+    return res;
+  }
+  // The head starts with an encrypted directory. The directory authenticates
+  // the exact order of the remaining blocks, including reused photos.
+  async function upload(value) {
+    const data = encoder.encode(JSON.stringify(value)), ids = [];
+    for (let i=0; i<data.length; i+=768000) {
+      const id = hex(crypto.getRandomValues(new Uint8Array(16)));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const cipher = await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(id)},key,data.subarray(i,i+768000));
+      await request('block/'+id,new Blob([iv,cipher]));
+      ids.push(id);
+    }
+    return ids;
+  }
+  async function download(ids) {
+    const parts = [];
+    for (const id of ids) {
+      if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('Некорректный блок');
+      const buf = new Uint8Array(await (await request('block/'+id)).arrayBuffer());
+      parts.push(await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12),additionalData:encoder.encode(id)},key,buf.subarray(12)));
+    }
+    return JSON.parse(decoder.decode(await new Blob(parts).arrayBuffer()));
+  }
+  return {
+    identity: await digest('atlet-device-v1:' + code),
+    async head() { return (await request('head')).json(); },
+    async read(head) {
+      if (head.revision === 0) return {rows:{},media:{}};
+      const index = await download([head.ids[0]]);
+      if (index.version !== 1 || index.revision !== head.revision) throw new Error('Проверьте версию Атлета');
+      return {rows:await download(index.rows), media:index.media};
+    },
+    download,
+    async write(revision, rows, known) {
+      const data = {...rows}, media = {};
+      for (const [name,value] of Object.entries(rows)) {
+        if (name.startsWith('photos/') || name==='portrait' || name==='freePortrait') {
+          media[name] = known[name] || await upload(value);
+          delete data[name];
+        }
+      }
+      const blocks = await upload(data);
+      const index = await upload({version:1,revision:revision+1,rows:blocks,media});
+      if (index.length !== 1) throw new Error('Слишком много фотографий');
+      const list = [...index,...blocks,...Object.values(media).flat()];
+      if (list.length > 4000) throw new Error('Достигнут лимит облачного дневника');
+      const updated = await request('head',JSON.stringify(list),revision);
+      return {revision:Number(await updated.text()),media};
+    },
+  };
+}
+
+/* ===== js\cloud-sync.js ===== */
+
+
+
+
+
+
+
+
+const cloudKey = 'atlet.cloud.v1';
+let statusText = 'Не подключено', busy = false, changeNumber = 0, pending, controller, conflictInfo;
+let lastCheck = -1;
+function deviceCode() { try { return localStorage.getItem(cloudKey); } catch { return null; } }
+function showStatus(message) {
+  statusText = message;
+  for (const el of document.querySelectorAll('[data-cloud-status]')) el.textContent = message;
+}
+function sameMap(a,b) {
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => a[k] === b[k]);
+}
+function available() {
+  const panel = topSheet();
+  return !state.session && !document.getElementById('character-studio') &&
+    (!panel || panel.el.id === 'cloud-panel') && !['program-edit','session'].includes(ui.view);
+}
+
+function startCloud() {
+  if (deviceCode()) showStatus('Ожидание сети');
+  subscribe(type => {
+    if (type !== 'change') return;
+    changeNumber++;
+    if (!deviceCode()) return;
+    clearTimeout(pending);
+    pending = setTimeout(() => runCloud(), 1700);
+  });
+  const resume = () => { if (!document.hidden) runCloud(); };
+  window.addEventListener('online',resume);
+  document.addEventListener('visibilitychange',resume);
+  setInterval(resume,45000);
+  resume();
+}
+
+function disconnectCloud() {
+  controller?.abort();
+  try { localStorage.removeItem(cloudKey); } catch {}
+  lastCheck = -1;
+  conflictInfo = null;
+  showStatus('Не подключено');
+}
+
+async function runCloud(choice, expected) {
+  const code = deviceCode();
+  if (!code || busy || (conflictInfo && !choice)) return;
+  if (!available()) { showStatus('После завершения ввода или тренировки'); return; }
+  busy = true;
+  controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 180000);
+  try {
+    if (storageStatus.error || navigator.onLine === false) throw new Error('Ожидание сохранения или сети');
+    const signal = controller.signal;
+    const remote = await openCloud(code,signal);
+    const head = await remote.head();
+    const meta = await readImportBackup('cloud-meta');
+    const base = meta?.identity === remote.identity ? meta : null;
+    if (base && head.revision < base.revision) throw new Error('В облаке более старая версия. Обмен остановлен.');
+    if (expected && (expected.revision !== head.revision || expected.number !== changeNumber)) {
+      conflictInfo = null;
+      throw new Error('Записи изменились. Повторите проверку.');
+    }
+    const number = changeNumber;
+    if (base && head.revision === base.revision && lastCheck === number) {
+      showStatus('Проверено в ' + new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}));
+      return;
+    }
+    const check = () => {
+      if (number !== changeNumber || signal.aborted || deviceCode() !== code || !available())
+        throw new Error('Изменения в процессе. Повторим автоматически.');
+    };
+    await loadPhotos();
+    check();
+    const raw = exportJSON();
+    const local = inspectBackup(raw);
+    const here = diaryRecords(local);
+    const localHash = await fingerprints(here);
+    const unchanged = base && base.revision === head.revision;
+    const other = unchanged ? {rows:{},media:base.media} : await remote.read(head);
+    const known = {...other.media};
+    if (!unchanged) {
+      for (const [k,ids] of Object.entries(other.media)) {
+        const reusable = base && base.hash[k] === localHash[k] && localHash[k] && JSON.stringify(base.media[k]) === JSON.stringify(ids);
+        other.rows[k] = reusable ? here[k] : await remote.download(ids);
+      }
+    }
+    const thereHash = unchanged ? base.hash : await fingerprints(other.rows);
+    const defaults = base ? {} : await fingerprints(diaryRecords({...defaultState(),programs:presetPrograms()}));
+    const {merged,conflicts} = mergeDiary(base?.hash,localHash,thereHash,defaults,choice);
+    check();
+    if (conflicts.length) {
+      conflictInfo = {revision:head.revision, number, conflicts};
+      showStatus('Совпавшие изменения · ' + conflicts.length);
+      toast('Выберите версию в разделе «Синхронизация»','info',5000);
+      if (topSheet()?.el.id === 'cloud-panel') { topSheet().close(); cloudSheet(); }
+      return;
+    }
+    conflictInfo = null;
+    const rows = Object.create(null);
+    for (const [k,h] of Object.entries(merged)) {
+      rows[k] = localHash[k] === h ? here[k] : other.rows[k];
+      if (thereHash[k] !== h) delete known[k];
+    }
+    const pull = !sameMap(localHash,merged);
+    const push = !sameMap(thereHash,merged);
+    let next;
+    if (pull) {
+      next = inspectBackup(JSON.stringify(recordsToDiary(local,rows)));
+      // A separate snapshot is retained before resolving divergent versions.
+      if (choice || !base) await saveImportBackup(raw,'before-cloud');
+    }
+    let revision = head.revision, media = other.media;
+    if (push) {
+      check();
+      showStatus('Отправка изменений…');
+      ({revision,media} = await remote.write(head.revision,rows,known));
+    }
+    if (pull) {
+      check();
+      const portraits = ['portrait','freePortrait'].filter(key=>next[key]);
+      const images = next.photos.concat(portraits.map(key => next[key]));
+      const metadata = await storePhotos(images.filter(p=>!localHash['photos/'+p.id] || merged['photos/'+p.id] !== localHash['photos/'+p.id]));
+      const stored = new Map(metadata.map(p=>[p.id,p]));
+      next.photos = next.photos.map(p=>stored.get(p.id) || state.photos.find(item=>item.id===p.id));
+      for (const k of portraits) next[k] = {id:next[k].id};
+      check();
+      delete next.app;
+      delete next.exportedAt;
+      const y = window.scrollY;
+      replaceState(next);
+      refresh();
+      window.scrollTo(0,y);
+    }
+    const settled = pull ? changeNumber : number;
+    if (push || pull || !base || !unchanged) await saveImportBackup({identity:remote.identity,hash:merged,media,revision},'cloud-meta');
+    lastCheck = settled;
+    showStatus('Проверено в ' + new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}));
+  } catch (error) {
+    if (deviceCode() === code) showStatus(error.name === 'TypeError' || error.name === 'AbortError' ? 'Нет связи. Повторим автоматически.' : error.message);
+  } finally { clearTimeout(timeout); busy = false; }
+}
+
+function cloudSheet() {
+  const paired = !!deviceCode();
+  const conflict = conflictInfo;
+  const panel = sheet({id:'cloud-panel',title:'Синхронизация',body:`
+    <div style="display:grid;gap:14px;line-height:1.45">
+      <strong data-cloud-status role="status" style="overflow-wrap:anywhere"></strong>
+      <p class="sub">Дневник, программы, замеры тела, шаги, цели, профиль и фото с портретами передаются в зашифрованном виде. Устройства обмениваются записями при открытии и после сохранения. Результаты анализов, таймер и текущая тренировка остаются на устройстве.</p>
+      ${!paired ? `<label>Код подключения<input type="password" class="input" style="margin-top:8px;width:100%" autocomplete="off" autocapitalize="off" spellcheck="false" data-code></label>
+        <p class="tiny">Используйте код из настройки личного облака на обоих устройствах. Не передавайте код другим людям.</p>
+        <button class="btn btn--primary" data-connect>Подключить и объединить данные</button>` :
+        `${conflict ? `<p>Одна и та же запись изменена в двух местах. Выберите источник для спорных записей. Остальные изменения объединятся. Сохраним копию этого устройства перед заменой.</p>
+        <div class="sub" data-conflicts></div>
+        <button class="btn btn--primary" data-choice="cloud">Взять из облака</button>
+        <button class="btn btn--soft" data-choice="local">Оставить с этого устройства</button>` :
+        '<button class="btn btn--primary" data-now>Синхронизировать сейчас</button>'}
+        <button class="btn btn--outline" data-disconnect>Отключить на этом устройстве</button>`}
+      <button class="link" data-recovery hidden>Скачать копию до объединения</button>
+    </div>`});
+  const get = selector => panel.el.querySelector(selector);
+  showStatus(statusText);
+  readImportBackup('before-cloud').then(text => {
+    if (!text || !panel.el.isConnected) return;
+    const recovery = get('[data-recovery]');
+    recovery.hidden = false;
+    recovery.onclick = () => download('atlet-before-cloud.json',text);
+  }).catch(()=>{});
+  if (!paired) {
+    get('[data-connect]').onclick = async () => {
+      const code = get('[data-code]').value.trim();
+      try {
+        showStatus('Проверка кода…');
+        const cloud = await openCloud(code,AbortSignal.timeout(20000));
+        await cloud.head();
+        if (!panel.el.isConnected) return;
+        localStorage.setItem(cloudKey,code);
+        panel.close(); cloudSheet(); runCloud();
+      } catch { showStatus('Не удалось подключиться. Проверьте код и интернет.'); }
+    };
+  } else {
+    if (conflict) {
+      const labels = {workouts:'Тренировки',measurements:'Замеры',settings:'Профиль и цели',photos:'Фото',steps:'Шаги',programs:'Программы',customExercises:'Упражнения',active:'Выбор программы',portrait:'Портрет',freePortrait:'Свободный портрет'};
+      get('[data-conflicts]').textContent = [...new Set(conflict.conflicts.map(k=>labels[k.split('/')[0]]))].join(', ');
+      for (const b of panel.el.querySelectorAll('[data-choice]')) b.onclick = async () => {
+        if (!await confirmDialog({title:'Применить выбранную версию?',text:'Изменятся спорные записи на всех подключённых устройствах.',ok:'Применить'})) return;
+        panel.close();
+        await runCloud(b.dataset.choice,conflict);
+        cloudSheet();
+      };
+    } else get('[data-now]').onclick = () => runCloud();
+    get('[data-disconnect]').onclick = () => { disconnectCloud(); panel.close(); refresh(); };
+  }
+}
+function refreshCloudLabel() { showStatus(statusText); }
+
 /* ===== js\views\profile.js ===== */
 /* ============================================================
    Профиль: настройки, программа, данные, установка
    ============================================================ */
+
 
 
 
@@ -16808,6 +17318,11 @@ function renderProfile() {
     <div class="section-title"><h2>Данные</h2></div>
     <div class="pad">
       <div class="list">
+        <button class="list__row" data-action="cloud-sync">
+          <span class="list__icon list__icon--accent">${icon('bolt',18)}</span>
+          <span class="grow"><span class="list__label" style="display:block">Синхронизация</span>
+            <span class="list__sub" data-cloud-status></span></span>${icon('chevronRight',18,'list__chev')}
+        </button>
         <button class="list__row" data-action="export-data">
           <span class="list__icon">${icon('download', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Экспорт резервной копии</span>
@@ -16876,12 +17391,12 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.13.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.14.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
       <div class="tiny" style="text-align:center;margin-top:14px;line-height:1.5">
-        История и фото хранятся на устройстве.<br>Шаги передаются через ваш приёмник.<br>Никаких подписок и рекламы.
+        История и фото хранятся на устройстве.<br>При подключении синхронизации зашифрованная копия также хранится в вашем облаке.
       </div>
     </div>`;
 
@@ -17040,12 +17555,12 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.13.0',
+    sub: 'Дневник тренировок v2.14.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
       <div class="tiny" style="line-height:1.7">
-        • Работает офлайн, данные в вашем телефоне<br>
+        • Работает офлайн, данные на устройстве<br>
         • Экспорт и импорт резервной копии<br>
         • Расчёт 1ПМ по формуле Эпли<br>
         • Готовые программы: масса, сила, тонус, похудение
@@ -17200,6 +17715,7 @@ async function doReset() {
     ok: 'Удалить всё',
   });
   if (!ok) return;
+  disconnectCloud();
   await resetAll();
   applySettings(state.settings);
   toast('Данные удалены');
@@ -17394,7 +17910,7 @@ function studioPhoto({c,record,hasMetadata,hasPhotos}) {
         <button class="btn btn--soft btn--block" data-side-file>${icon('camera',18)} ${calibrated?'Заменить фото в профиль':'Добавить фото в профиль'}</button>
         ${calibrated?`<p>Профиль уточнён по второму снимку.</p>
           <button class="look-link" data-clear-side>Вернуть расчёт по одному фото</button>`:
-          '<p>По фото анфас глубина лица приблизительная. Уточните форму носа, губ и подбородка по снимку строго сбоку. Держите голову ровно.</p>'}
+          '<p>По фото анфас глубина лица приблизительная. Загрузите фото строго сбоку. Точки появятся автоматически, их можно поправить пальцем.</p>'}
       </div>
       ${studioRange('likeness','Сходство с фото',c.likeness)}`:''}
     <button class="btn btn--primary btn--block" data-file>${icon('camera',18)} ${ready?'Заменить фото':'Создать лицо по фото'}</button>
@@ -19918,6 +20434,7 @@ function addSportToSession(sport) {
 
 
 
+
 /* ---------- хранилище навигации ---------- */
 const history = [];
 
@@ -20019,6 +20536,7 @@ function paint() {
   if (window.__DSH_DEBUG) console.log('[paint]', ui.view, 'renderer', renderer.name, 'res', res && typeof res, res?.html?.length);
   const app = document.getElementById('app');
   app.innerHTML = res.html || '';
+  refreshCloudLabel();
   if (!app.innerHTML && ui.view) {
     console.error('[paint] пустой HTML для экрана', ui.view, ui.params);
     app.innerHTML = `<div class="pad" style="padding-top:40px"><div class="card card--pad"><div class="h3">Не удалось открыть экран</div><div class="muted" style="margin-top:6px">Проверьте консоль. Экран: ${ui.view}</div></div></div>`;
@@ -20430,6 +20948,7 @@ function openWorkoutWhenSheet(w, onSaved) {
 }
 
 action('steps-sync', () => openStepsSyncSheet());
+action('cloud-sync', () => cloudSheet());
 
 action('import-steps', () => {
   const input = document.createElement('input');
@@ -20805,6 +21324,7 @@ setInterval(() => {
   }
 }, 60 * 1000);
 let lastCalendarDay = isoDate(new Date());
+startCloud();
 window.addEventListener('pagehide', () => save({ immediate: true }));
 
 

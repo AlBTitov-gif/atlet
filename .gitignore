@@ -3,5 +3,6 @@ atlet-server.log
 .verify-sa/
 /экспорт.zip
 .deploy/
+.wrangler/
 .env
 .env.*

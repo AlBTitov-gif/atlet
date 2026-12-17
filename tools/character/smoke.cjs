@@ -115,6 +115,35 @@ async function run(browser,start,width,height) {
     await ready();
     const renderer=await p.locator('[data-figure-preview]').getAttribute('data-renderer');
     assert.ok(['webgl','canvas'].includes(renderer));
+    // Use this fictional head as the profile photo. The editor must place
+    // all seven landmarks before the first pointer or keyboard correction.
+    await button('[data-face-angle="90"]');
+    await ready();
+    const png=await p.locator('[data-figure-preview]').evaluate(source=>{
+      const c=document.createElement('canvas');
+      c.width=source.width;c.height=source.height;
+      const ctx=c.getContext('2d');
+      ctx.fillStyle='#283244';ctx.fillRect(0,0,c.width,c.height);
+      ctx.drawImage(source,0,0);
+      return c.toDataURL().split(',')[1];
+    });
+    await p.locator('[data-local-side]').setInputFiles({name:'profile.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await p.locator('[data-side-image]').waitFor();
+    assert.match(await p.locator('[data-side-note]').textContent(),/7 точек/);
+    const restore=p.locator('[data-side-auto]');
+    assert.ok(await restore.isDisabled());
+    await button('[data-side-next]');
+    await ready('data-side-model');
+    await button('[data-side-edit]');
+    await p.locator('[data-side-focus] select').selectOption('1');
+    await p.locator('[data-side-image]').press('ArrowRight');
+    assert.ok(await restore.isEnabled());
+    await button('[data-side-back]');
+    assert.ok(await restore.isDisabled());
+    await button('[data-side-next]');
+    await ready('data-side-model');
+    await button('[data-side-next]');
+    await ready();
     await save();
     const state=await saved();
     assert.equal(state.settings.character.source,'free');
@@ -130,6 +159,7 @@ async function run(browser,start,width,height) {
     await open();
     await tab('photo');
     await p.locator('.look-portrait img').waitFor();
+    await p.locator('[data-clear-side]').waitFor();
     await button('[data-mode=profile]');
     await ready();
     assert.equal(await p.locator('.look-portrait img').count(),0);

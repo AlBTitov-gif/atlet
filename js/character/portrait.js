@@ -1,3 +1,4 @@
+import { sideGuides,traceSide } from './profile-fit.js';
 import { characterBinary } from './assets.js';
 import { runFaceGraph } from './face-network.js';
 import { faceOutline } from './face-shape.js';
@@ -110,6 +111,42 @@ export function chooseFaces(boxes,scores,frame,threshold=.12) {
 
 export function chooseFace(boxes,scores,frame) {
   return chooseFaces(boxes,scores,frame)[0]||null;
+}
+
+// In profile the line between the two predicted eyes is almost vertical
+// or degenerate, so do not roll the crop by the frontal eye-line angle.
+export async function locateSide(canvas,active=()=>true) {
+  const {width,height}=canvas, side=Math.max(width,height);
+  const tile=squareCanvas(256);
+  const area={x:width/2,y:height/2,side,angle:0};
+  // A near-occluded eye can suppress detection from one direction. Retry
+  // the full detection mirrored, not just the subsequent landmark crop.
+  const regions=[area,{...area,mirror:true}];
+  if(height>width*1.25) regions.push({...area,y:height*.32,side:Math.max(width,height*.64)});
+  else regions.push({...area,side:side*.8});
+  for(const region of regions) {
+    if(!active()) return null;
+    paintCrop(tile,canvas,region);
+    const [boxes,scores]=await inferPortrait('detector',scaledPixels(tile,128,true));
+    if(!active()) return null;
+    const faces=chooseFaces(boxes,scores,region,-.48).map(f=>
+      region.mirror?{...f,x:2*region.x-f.x}:f).filter(f=>
+      f.x>0 && f.x<width && f.y>0 && f.y<height && f.side>height*.13);
+    if(faces.length>1 && chooseFaces(boxes,scores,region,.4).length>1) return null;
+    if(!faces.length) continue;
+    const face=faces[0];
+    for(const alternate of [false,true]) {
+      const frame={...face,side:face.side*(alternate?.92:.82),angle:0,mirror:!!region.mirror!==alternate};
+      paintCrop(tile,canvas,frame);
+      const [coords,score]=await inferPortrait('landmarks',scaledPixels(tile,256,false));
+      if(!active()) return null;
+      if(!(score[0]>=0)) continue;
+      const guides=sideGuides(coords,frame,width,height);
+      if(!guides) continue;
+      return traceSide(canvas.getContext('2d').getImageData(0,0,width,height),guides);
+    }
+  }
+  return null;
 }
 
 export async function locatePortraits(img,active=()=>true) {
