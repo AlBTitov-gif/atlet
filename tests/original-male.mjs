@@ -87,6 +87,26 @@ for(let frame=0;frame<8;frame++) {
 assert.deepEqual(originalPixels(pixels,{...base,biceps:43},0).slice(470*480*4),pixels.slice(470*480*4));
 assert.deepEqual(pixels,before);
 
+// A change in the upper part of the weight curve must be visible from
+// both the front and the side. Use a simple torso, with no external assets.
+for(const frame of [0,2]) {
+  const shape=new Uint8ClampedArray(pixels.length);
+  const xStart=frame===2?200:174,xEnd=frame===2?293:302;
+  for(let y=135;y<402;y++) for(let x=xStart;x<=xEnd;x++) {
+    shape.set([175,155,105,255],(y*480+x)*4);
+  }
+  const widths=[53,70,83,98,118,144].map(weight=>{
+    const values={height:180,weight};
+    const sizes=figureMeasurements({source:'profile',model:'m',autoBuild:true},{values});
+    const result=originalPixels(shape,sizes,frame);
+    let span=0;
+    for(let x=0;x<480;x++) if(result[(302*480+x)*4]>80) span++;
+    return span;
+  });
+  for(let i=1;i<widths.length;i++) assert.ok(widths[i]>widths[i-1]+6);
+  assert.ok(widths.at(-1)>1.11*widths.at(-2));
+}
+
 // Synthetic hand markers on both sides of the source. A short arm and
 // shorter inseam used to expose a second set of fingers below each palm.
 const short={...base,armLength:47,inseam:67};
