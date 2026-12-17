@@ -2,6 +2,7 @@
 // The test uses new contexts, two fictional dates, and the bundled face atlas.
 const assert=require('node:assert/strict');
 const path=require('node:path');
+const {readFileSync}=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const {chromium,webkit}=require('playwright');
 
@@ -18,6 +19,159 @@ const fixture={
     {id:'later',date:'2025-05-01',weight:75,waist:81},
   ],
 };
+
+async function checkOriginal(p,button,saved) {
+  const editor=p.locator('[data-original-editor]');
+  const draw=async action=>{
+    const before=await editor.getAttribute('data-rendered');
+    await action();
+    await p.waitForFunction(n=>document.querySelector('[data-original-editor]').dataset.rendered!==n,before);
+  };
+  const change=sel=>draw(()=>button(sel));
+  const rotate=k=>change('[data-view="'+k+'"]');
+  // The very first view of Progress must already have the same continuous
+  // colours as the editor. This profile has no workouts, so the chest is blue.
+  await button('[data-tab=progress]');
+  const plate=p.locator('.f360-original[aria-busy=false]');
+  await plate.waitFor();
+  const sample=(el,x,y)=>el.evaluate((c,[x,y])=>Array.from(c.getContext('2d').getImageData(x,y,1,1).data),[x,y]);
+  const blue=await sample(plate,198,197);
+  assert.ok(blue[2]>blue[1] && blue[1]>blue[0]);
+  const tap=async(el,x,y)=>{
+    const box=await el.boundingBox(),s=Math.min(box.width/480,box.height/800);
+    await p.touchscreen.tap(box.x+box.width/2+(x-240)*s,box.y+box.height/2+(y-400)*s);
+  };
+  await plate.evaluate(c=>c.scrollIntoView({block:'center',behavior:'instant'}));
+  await tap(plate,200,185);
+  const detail=p.locator('.sheet:has(.mprog)');
+  await detail.waitFor();
+  // Wait through the synthetic click following pointerup on a phone.
+  await p.waitForTimeout(300);
+  assert.equal(await detail.locator('.sheet__title').innerText(),'Грудь');
+  assert.match(await detail.locator('.mprog__delta').innerText(),/Всего тренировок/);
+  await detail.locator('.mprog__compare summary').click();
+  await detail.locator('.mprog__compare[aria-busy=false]').waitFor();
+  assert.equal(await detail.locator('canvas[data-load-view]').count(),2);
+  assert.deepEqual(await sample(detail.locator('[data-load-view="1"]'),198,197),blue);
+  await detail.locator('.sheet__close').click();
+  const face=await sample(plate,238,62);
+  const clothes=await sample(plate,237,381);
+  await button('.f360 [data-heat]');
+  await plate.waitFor();
+  const plain=await sample(plate,198,197);
+  assert.ok(plain[0]>plain[1] && plain[1]>plain[2]);
+  assert.deepEqual(await sample(plate,238,62),face);
+  assert.deepEqual(await sample(plate,237,381),clothes);
+  await p.locator('.f360 [data-stage]').press('ArrowLeft');
+  await p.locator('.f360-original[data-original-view="315"]').waitFor();
+  await button('[data-tab=profile]');
+  await button('.oc-link');
+  await p.locator('[data-original-editor][data-rendered]').waitFor();
+  if(new URL(p.url()).protocol==='http:') {
+    // Drop one local request only. Never present an old drawing under
+    // the new angle. A retry should keep the rest of the draft intact.
+    await p.route('**/assets/anatomy/135-body.webp',r=>r.abort(),{times:1});
+    await button('[data-view="3"]');
+    await editor.locator('.oc-recovery').waitFor();
+    assert.equal(await editor.locator('[data-figure-out]').isVisible(),false);
+    await change('[data-retry]');
+    assert.equal(await editor.locator('[data-figure-out]').isVisible(),true);
+    assert.equal(await editor.locator('[data-figure-out]').getAttribute('data-original-view'),'135');
+  }
+  for(let k=0;k<8;k++) {
+    await rotate(k);
+    const file=String(45*k).padStart(3,'0')+'-body.webp';
+    const data=readFileSync(path.join(root,'assets/anatomy',file),'base64');
+    const exact=await p.locator('[data-figure-out]').evaluate(async (canvas,src)=>{
+      const image=new Image();
+      image.src='data:image/webp;base64,'+src;
+      await image.decode();
+      const c=document.createElement('canvas');
+      c.width=image.naturalWidth;c.height=image.naturalHeight;
+      c.getContext('2d',{willReadFrequently:true}).drawImage(image,0,0);
+      const read=el=>el.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      const a=read(canvas),b=read(c);
+      let count=0,max=0;
+      for(let i=0;i<a.length;i++) if(a[i]!==b[i]) {
+        count++;max=Math.max(max,Math.abs(a[i]-b[i]));
+      }
+      return {count,max};
+    },data);
+    assert.deepEqual(exact,{count:0,max:0},'original artwork differs at '+45*k);
+  }
+  await rotate(0);
+  assert.deepEqual(await sample(p.locator('[data-figure-out]'),198,197),plain);
+  const output=p.locator('[data-figure-out]');
+  assert.equal(await editor.locator('[data-bodyshape],[data-size],[data-slider],[data-mass-mode],[data-use-me]').count(),0);
+  await change('[data-mode-view=map]');
+  await change('[data-sample="0"]');
+  assert.deepEqual(await sample(output,198,197),blue);
+  const panel=key=>change('[data-look-tab='+key+']');
+  await panel('face');
+  await change('[data-tone=skin][data-shade=deep]');
+  assert.ok((await sample(output,198,197))[0]<plain[0]);
+  await change('[data-mode-view=map]');
+  assert.deepEqual(await sample(output,198,197),blue);
+  await change('[data-reset]');
+  await change('[data-mode-view=body]');
+  assert.deepEqual(await sample(output,198,197),plain);
+  // Styling the head must leave every pixel below it unchanged.
+  const sampleBody=()=>output.evaluate(canvas=>{
+    const d=canvas.getContext('2d').getImageData(0,116,480,684).data;
+    if(!window.plainBody) window.plainBody=d;
+    return window.plainBody.every((v,i)=>v===d[i]);
+  });
+  assert.ok(await sampleBody());
+  await panel('hair');
+  await change('[data-option=curls]');
+  await change('[data-tone=hair][data-shade=chestnut]');
+  await panel('face');
+  await change('[data-option=trim]');
+  await panel('extras');
+  await change('[data-option=sun]');
+  await change('[data-option=cap]');
+  await change('[data-tone=fabric][data-shade=ruby]');
+  assert.ok(await sampleBody());
+  const red=await sample(output,228,30);
+  assert.ok(red[0]>red[1]*1.5);
+  await change('[data-undo-fit]');
+  assert.notDeepEqual(await sample(output,228,30),red);
+  await change('[data-redo-fit]');
+  assert.deepEqual(await sample(output,228,30),red);
+  await panel('hair');
+  await change('[data-uncover]');
+  assert.equal(await editor.locator('[data-option=curls]').getAttribute('aria-pressed'),'true');
+  await change('[data-undo-fit]');
+  assert.deepEqual(await sample(output,228,30),red);
+  const allowUpdate=()=>p.evaluate(()=>window.dispatchEvent(new Event('atlet-before-update',{cancelable:true})));
+  assert.equal(await allowUpdate(),false);
+  await p.locator('#original-male-editor .sheet__mask').dispatchEvent('click');
+  assert.equal(await editor.isVisible(),true);
+  assert.equal((await saved()).settings.originalMale,undefined);
+  await button('[data-expand]');
+  await rotate(2);
+  await p.keyboard.press('Escape');
+  await p.locator('.oc-layout>.oc-model').waitFor();
+  assert.equal(await output.getAttribute('data-original-view'),'90');
+  await panel('face');
+  await change('[data-tone=skin][data-shade=tan]');
+  await panel('kit');
+  await change('[data-tone=shorts][data-shade=navy]');
+  await button('#original-male-editor [data-apply]');
+  await p.locator('#original-male-editor').waitFor({state:'detached'});
+  assert.equal(await allowUpdate(),true);
+  const data=await saved();
+  assert.deepEqual(data.settings.originalMale,{model:'m',look:{skin:'tan',hair:'chestnut',shorts:'navy',
+    style:'curls',glasses:'sun',beard:'trim',hat:'cap',fabric:'ruby'}});
+  const avatar=p.locator('canvas.oc-avatar[data-original-view="0"]');
+  await avatar.waitFor();
+  assert.deepEqual(await sample(avatar,228,30),red);
+  assert.deepEqual(data.measurements,fixture.measurements);
+  await button('[data-tab=progress]');
+  await p.locator('.f360-original[data-original-view="0"]').waitFor();
+  assert.deepEqual(await sample(plate,228,30),red);
+  assert.equal(await p.locator('.f360-athlete').count(),0);
+}
 
 async function run(browser,start,width,height) {
   const context=await browser.newContext({serviceWorkers:'block',viewport:{width,height},hasTouch:true,isMobile:width<540});
@@ -40,10 +194,11 @@ async function run(browser,start,width,height) {
     const button=s=>p.locator(s).first().click();
     const ready=(id='data-figure-preview')=>p.locator('['+id+'][data-ready=true][aria-busy=false]').waitFor();
     const tab=async key=>{await button('.character-tabs [data-character-tab='+key+']');await ready();};
-    const open=async()=>{await button('[data-tab=profile]');await button('.character-link');await ready();};
+    const open=async()=>{await button('[data-tab=profile]');await button('.character-link[data-action=character]');await ready();};
     const save=async()=>{await button('[data-save-character]');await p.locator('#character-studio').waitFor({state:'detached'});};
     const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('atlet.state.v1')));
     await p.goto(start.href);
+    await checkOriginal(p,button,saved);
     await open();
     await tab('sizes');
     await button('[data-mark=waist]');
@@ -53,7 +208,7 @@ async function run(browser,start,width,height) {
     assert.match(await p.locator('[data-now-size]').textContent(),/81 см/);
     await button('[data-mode=free]');
     await tab('body');
-    await button('[data-key=model][data-choice=f]');
+    assert.equal(await p.locator('[data-key=model]').count(),0);
     await button('[data-compare-free]');
     await ready();
     const left=p.locator('[data-earlier-size]'),right=p.locator('[data-now-size]');
@@ -74,7 +229,7 @@ async function run(browser,start,width,height) {
       return {between:difference(...pixels),change:ref?pixels.map((a,i)=>difference(a,frames[ref][i])):[]};
     },[save,reference]);
     assert.ok((await halves('first')).between<.1);
-    await button('[data-key=model][data-choice=m]');
+    await button('[data-key=build][data-choice=full]');
     await ready();
     const mixed=await halves('mixed','first');
     assert.ok(mixed.change[0]<.1 && mixed.change[1]>.5 && mixed.between>.5);
@@ -84,7 +239,7 @@ async function run(browser,start,width,height) {
     await button('[data-front]');
     await ready();
     assert.ok((await halves(null,'mixed')).change.every(n=>n<.1));
-    await button('[data-key=model][data-choice=f]');
+    await button('[data-undo]');
     await ready();
     assert.ok((await halves(null,'first')).change.every(n=>n<.1));
     await p.locator('[data-reshape]').fill('92');
@@ -163,8 +318,17 @@ async function run(browser,start,width,height) {
     await button('[data-mode=profile]');
     await ready();
     assert.equal(await p.locator('.look-portrait img').count(),0);
+    await button('#character-studio .sheet__close');
+    await button('.oc-secondary[data-action=original-male]');
+    await p.locator('[data-original-editor][data-rendered]').waitFor();
+    await button('#original-male-editor [data-apply]');
+    await p.locator('.oc-link').waitFor();
+    const switched=await saved();
+    assert.deepEqual(switched.settings.character,state.settings.character);
+    assert.deepEqual(switched.settings.originalMale,state.settings.originalMale);
+    assert.equal(switched.settings.useOriginalMale,true);
     assert.deepEqual(errors,[]);
-    console.log('PASS',start.protocol,width+'x'+height,renderer,'dated measurements, comparison, undo, portrait and reload');
+    console.log('PASS',start.protocol,width+'x'+height,renderer,'fixed male views, styles, diary, zoom, undo, female comparison, portrait and reload');
   } finally {await context.close();}
 }
 

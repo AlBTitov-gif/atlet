@@ -6,7 +6,9 @@
 
 import { muscleLayers, muscleClipPath, muscleMaskStyle, anatomyImage } from './anatomy-regions.js';
 import { mountSavedFigure, positionFigureFloor } from './character/viewer.js';
-import { MUSCLES } from './muscles.js';
+import { drawOriginal } from './character/original-canvas.js';
+import { originalGestures } from './character/original-gestures.js';
+import { MUSCLES, MUSCLE_LABEL } from './muscles.js';
 
 const FRAME_COUNT = 8;
 const DEG_PER_FRAME = 360 / FRAME_COUNT;
@@ -104,36 +106,40 @@ function frameHtml(index, heat, prefix) {
  * @param {'goal'|'share'} mode — как считать цвет
  */
 let figureId = 0;
-export function anatomy360Html(pct = {}, mode = 'goal', character = null) {
+export function anatomy360Html(pct = {}, mode = 'goal', character = null, original = null) {
+  const custom=!!(character || original);
   const prefix = 'muscle-clip-' + (++figureId);
-  const heat = muscleHeat(pct, mode);
-  const clips = character ? '' : Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
-  const definitions = `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${clips}</defs></svg>`;
-  const frames = character ? `<canvas class="f360-athlete" role="img" aria-label="Ваш персонаж и нагрузка мышц"></canvas>
+  const heat = character ? null : muscleHeat(pct, mode);
+  const description = original && heat ? Object.entries(heat).map(([key,{value}])=>
+    MUSCLE_LABEL[key]+' '+Number(value.toFixed(1)).toLocaleString('ru-RU')+'%'
+  ).join(', ') : '';
+  const clips = custom ? '' : Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
+  const definitions = custom ? '': `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${clips}</defs></svg>`;
+  const frames = custom ? `<canvas class="${character?'f360-athlete':'f360-original'}" width="480" height="800" role="img" aria-label="Ваш персонаж и нагрузка мышц"${description?` aria-description="${description}"`:''}></canvas>
       <span class="f360-status" role="status">Загружаем модель…</span>` :
     Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, heat, prefix)).join('');
   const dots = Array.from({ length: 8 }, (_, k) =>
     `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-pressed="${k===0}" aria-label="${VIEW_NAME[k * 45]}"></button>`
   ).join('');
   return `<div class="f360 ${character?'f360--model':''}" data-angle="0">${definitions}
-    <div class="f360__stage" data-stage>
+    <div class="f360__stage" data-stage${original?' tabindex="0" role="group" aria-label="Ракурс мужской фигуры"':''}>
       ${frames}
       <span class="f360__badge" data-badge>Спереди</span>
     </div>
-    ${character?'<button class="f360-toggle" data-heat aria-pressed="true">Показать без подсветки</button>':''}
+    ${(character || original)?'<button class="f360-toggle" data-heat aria-pressed="true">Показать без подсветки</button>':''}
     <div class="f360__legend"><span>меньше</span><i class="f360__grad"></i><span>больше</span></div>
     <div class="f360__nav">
       <button class="f360__arrow" data-dir="-1" aria-label="Повернуть влево">‹</button>
       <div class="f360__dots">${dots}</div>
       <button class="f360__arrow" data-dir="1" aria-label="Повернуть вправо">›</button>
     </div>
-    <div class="f360__hint">Тяните фигуру — поворот плавный</div>
+    <div class="f360__hint">${!character && original?'Тяните для поворота · нажмите на мышцу':'Тяните фигуру — поворот плавный'}</div>
   </div>`;
 }
 
 
 /** Навешивает плавное вращение: перетаскивание, кнопки, точки */
-export function mountAnatomy360(root = document,pct={},mode='goal') {
+export function mountAnatomy360(root = document,pct={},mode='goal',original=null,onMuscle=null) {
   const fig = root.querySelector('.f360');
   if (!fig) return;
   const frames = [...fig.querySelectorAll('.f360-frame')];
@@ -152,13 +158,45 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
     },
     onError() { status.textContent='Не удалось загрузить модель. Доступна карта «Анатомия».'; },
   });
+  const plate=fig.querySelector('.f360-original');
+  let shown=-1,lit=true,request=0;
+  async function paintPlate(frame) {
+    if(!plate || !original || shown===frame) return;
+    shown=frame;
+    const id=++request;
+    plate.setAttribute('aria-busy','true');
+    const render=colors=>drawOriginal(plate,original,frame,colors).catch(()=>null);
+    let ok=await render(lit?heat:null);
+    if(request!==id) return;
+    const missingMask=!ok && lit;
+    if(missingMask) {
+      // A missing colour mask should not hide a perfectly good body image.
+      ok=await render(null);
+      if(request!==id) return;
+      if(ok) {lit=false;showHeat(false);}
+    }
+    plate.setAttribute('aria-busy','false');
+    status.hidden=ok && !missingMask;
+    if(!ok) {
+      shown=-1;
+      status.textContent='Не удалось загрузить ракурс. Попробуйте повернуть фигуру.';
+      return;
+    }
+    if(missingMask) status.textContent='Подсветка недоступна. Повторите попытку.';
+    plate.setAttribute('aria-label',nameForFrame(frame)+(lit?' · Нагрузка мышц':' · Без подсветки'));
+    badge.textContent=nameForFrame(frame);
+  }
   const toggle=fig.querySelector('[data-heat]');
-  toggle?.addEventListener('click',()=>{
-    const show=toggle.getAttribute('aria-pressed')!=='true';
+  function showHeat(show) {
     toggle.setAttribute('aria-pressed',String(show));
     toggle.textContent=show?'Показать без подсветки':'Показать нагрузку';
     fig.querySelector('.f360__legend').style.visibility=show?'visible':'hidden';
-    viewer.update({heat:show?heat:null});
+  }
+  toggle?.addEventListener('click',()=>{
+    const show=toggle.getAttribute('aria-pressed')!=='true';
+    showHeat(show);
+    if(plate) {lit=show;shown=-1;paintPlate(Math.round(normalize(pos))%N);}
+    else if(viewer) viewer.update({heat:show?heat:null});
   });
 
   let pos = 0;
@@ -166,7 +204,7 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
   const normalize = (v) => ((v % N) + N) % N;
 
   const paint = () => {
-    const p = normalize(pos);
+    const p = normalize(original?Math.round(pos):pos);
     viewer?.update({angle:p*DEG_PER_FRAME});
     const i0 = Math.floor(p);
     const i1 = (i0 + 1) % N;
@@ -179,13 +217,14 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
       fr.style.zIndex = o > 0.5 ? '2' : '1';
     });
     const near = Math.round(p) % N;
+    paintPlate(near);
     dots.forEach(d => {
       const selected=Number(d.dataset.goto)===near;
       if(d.classList.contains('is-on')===selected) return;
       d.classList.toggle('is-on',selected);
       d.setAttribute('aria-pressed',String(selected));
     });
-    if (badge) badge.textContent = nameForFrame(near);
+    if (badge && !plate) badge.textContent = nameForFrame(near);
     fig.dataset.angle = String(Math.round(near * DEG_PER_FRAME));
   };
 
@@ -196,6 +235,7 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
 
   const animateTo = (next, duration = 320) => {
     stopAnim();
+    if(original) {pos=normalize(Math.round(next));paint();return;}
     const start = pos;
     let delta = normalize(next) - normalize(start);
     if (delta > N / 2) delta -= N;
@@ -223,49 +263,55 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
     b.addEventListener('click', () => animateTo(Math.round(pos) + Number(b.dataset.dir)));
   }
 
-  let dragging = false;
-  let lastX = 0;
-  let lastT = 0;
-  let vel = 0;
+  if(original && plate) {
+    originalGestures(stage,plate,{
+      current:()=>Math.round(normalize(pos))%N,
+      rotate:next=>{clearTimeout(stage._wt);animateTo(next);},
+      select:onMuscle?hit=>onMuscle(hit.muscle):null
+    });
+  } else {
+    let dragging = false;
+    let lastX = 0;
+    let lastT = 0;
+    let vel = 0;
 
-  stage.addEventListener('pointerdown', (e) => {
-    stopAnim();
-    dragging = true;
-    lastX = e.clientX;
-    lastT = performance.now();
-    vel = 0;
-    stage.style.cursor = 'grabbing';
-    stage.setPointerCapture?.(e.pointerId);
-  });
+    stage.addEventListener('pointerdown', (e) => {
+      stopAnim();
+      dragging = true;
+      lastX = e.clientX;
+      lastT = performance.now();
+      vel = 0;
+      stage.style.cursor = 'grabbing';
+      stage.setPointerCapture?.(e.pointerId);
+    });
 
-  stage.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const now = performance.now();
-    const dx = e.clientX - lastX;
-    const dt = Math.max(16, now - lastT);
-    lastX = e.clientX;
-    lastT = now;
-    const width = stage.clientWidth || 320;
-    const dPos = (-dx / width) * (viewer?4.5:2.4);
-    pos = normalize(pos + dPos);
-    vel = dPos / (dt / 1000);
-    stage.classList.add('is-moving');
-    paint();
-  });
+    stage.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const now = performance.now();
+      const dx = e.clientX - lastX;
+      const dt = Math.max(16, now - lastT);
+      lastX = e.clientX;
+      lastT = now;
+      const width = stage.clientWidth || 320;
+      const dPos = (-dx / width) * (viewer?4.5:2.4);
+      pos = normalize(pos + dPos);
+      vel = dPos / (dt / 1000);
+      stage.classList.add('is-moving');
+      paint();
+    });
 
-  const finish = () => {
-    if (!dragging) return;
-    dragging = false;
-    stage.style.cursor = '';
-    stage.classList.remove('is-moving');
-    if(!viewer) animateTo(Math.round(normalize(pos + vel * 0.08)), 220);
-  };
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      stage.style.cursor = '';
+      stage.classList.remove('is-moving');
+      if(!viewer) animateTo(Math.round(normalize(pos + vel*.08)), 220);
+    };
 
-  stage.addEventListener('pointerup', finish);
-  stage.addEventListener('pointercancel', finish);
-  stage.addEventListener('pointerleave', () => {
-    if (dragging) finish();
-  });
+    stage.addEventListener('pointerup', finish);
+    stage.addEventListener('pointercancel', finish);
+    stage.addEventListener('pointerleave',finish);
+  }
 
   stage.addEventListener(
     'wheel',

@@ -16,7 +16,8 @@ import {
 import { GROUPS, GROUP_ORDER, MUSCLE_GROUPS } from '../exercises.js';
 import { bodyMapSvg } from '../body-map.js';
 import { anatomySvg, LABEL_META } from '../anatomy.js';
-import { anatomy360Html, mountAnatomy360, heatColor } from '../anatomy360.js';
+import { anatomy360Html, mountAnatomy360, heatColor, muscleHeat } from '../anatomy360.js';
+import { drawOriginal } from '../character/original-canvas.js';
 import { muscleLoad, muscleLoadDetail, muscleSessionStats, muscleTarget, muscleProgress, sportBreakdown, enduranceStats } from '../analytics.js';
 import { MUSCLE_LABEL } from '../muscles.js';
 import { topbar, emptyState, refresh, sheet, confirmDialog, toast, promptDialog } from '../ui.js';
@@ -26,6 +27,7 @@ import { stepsSyncStatus, autoSyncSteps } from '../stepsync.js';
 import { stepsTarget, enduranceTarget, historyStart, comparePeriods } from '../analytics.js';
 import { photoSource } from '../photos.js';
 import { PROGRESS_PERIODS, progressRange, periodBins } from '../periods.js';
+import { openOriginalMale,savedOriginal } from './original-figure.js';
 import { renderHealth } from './health.js';
 
 let period = 'month';
@@ -54,6 +56,7 @@ export default function renderProgress() {
       ...muscleProgress(s.sessionsEff, period, periodDays),
     };
   });
+  const original=savedOriginal();
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
   const sports = sportBreakdown(from, isoDate(new Date()));
   const endurance = enduranceStats(from, to);
@@ -148,15 +151,15 @@ export default function renderProgress() {
       </details>
     </div>
 
-    <div class="section-title"><h2>Прогресс по мышцам</h2><button class="link" data-action="character">Персонаж</button></div>
+    <div class="section-title"><h2>Прогресс по мышцам</h2>${original?'<button class="link" data-edit-original>Внешность</button>':'<button class="link" data-action="character">Персонаж</button>'}</div>
     <div class="pad">
       <div class="card card--pad bodymap-card">
-        ${state.settings.character ? `<div class="segmented" data-figure-mode>
+        ${!original && state.settings.character ? `<div class="segmented" data-figure-mode>
           <button data-figure="character" aria-pressed="${!state.settings.classicMap}" class="${state.settings.classicMap?'':'is-on'}">Мой персонаж</button>
           <button data-figure="classic" aria-pressed="${!!state.settings.classicMap}" class="${state.settings.classicMap?'is-on':''}">Анатомия</button>
         </div>` : ''}
         <div class="anatomy-wrap">
-          ${anatomy360Html(mMap, 'goal', state.settings.classicMap ? null : state.settings.character)}
+          ${anatomy360Html(mMap, 'goal', original || state.settings.classicMap ? null : state.settings.character,original)}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
@@ -167,7 +170,7 @@ export default function renderProgress() {
             .slice()
             .sort((a, b) => b.pct - a.pct || b.sessionsEff - a.sessionsEff)
             .map((s) => {
-              const shown = s.pct >= 100 ? '100' : s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
+              const shown = musclePercent(s.pct);
               const width = s.pct;
               const color = heatColor(s.pct);
               const info = `${fmt(s.sessionsEff, 2)}/${fmt(mTarget, 2)}`;
@@ -319,7 +322,8 @@ export default function renderProgress() {
       }) + `<div class="view">${body}</div>`,
     mount() {
       health.mount();
-      mountAnatomy360(document,mMap);
+      document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalMale(mMap));
+      mountAnatomy360(document,mMap,'goal',original,openMuscleSheet);
       for (const button of document.querySelectorAll('[data-figure]')) {
         button.addEventListener('click', () => {
           const classic = button.dataset.figure === 'classic';
@@ -366,6 +370,83 @@ export default function renderProgress() {
 
 
 /* ---------- свод по одной мышце ---------- */
+// The list and the detail ring use the same localised labels. A rounded
+// near-target value should not read as 100% while the goal is still open.
+function musclePercent(pct) {
+  if(pct>=100) return '100';
+  if(pct>=99.5) return fmt(Math.min(99.9,pct),1);
+  return fmt(pct,pct<10?1:0);
+}
+
+// Display the same saved build twice. Only the chosen muscle's colour
+// changes between adjacent periods. A change in load is not a tape reading.
+function muscleComparison(muscle,periods,target) {
+  const clothed=muscle==='glutes';
+  const date=d=>d.slice(2).split('-').reverse().join('.');
+  const figures=periods.map(({from,to,pct,title,eff},index)=>{
+    const percent=musclePercent(pct)+'%';
+    const label=MUSCLE_LABEL[muscle]+', '+title.toLowerCase()+', '+percent;
+    return `<figure style="--load-color:${heatColor(pct)}" data-load-pct="${pct}">
+      <figcaption>${title}<span>${date(from)} – ${date(to)}</span></figcaption>
+      ${clothed?'':`<canvas width="480" height="800" data-load-view="${index}" aria-label="${label}"></canvas>`}
+      <strong>${percent}</strong><span>${fmt(eff,2)} из ${fmt(target,2)}</span>
+    </figure>`;
+  }).join('');
+  const title=clothed?(periods.length>1?'Нагрузка по периодам':'Нагрузка за всё время'):
+    (periods.length>1?'Сравнить на фигуре':'Нагрузка на фигуре');
+  const help=clothed?'Ягодицы закрыты шортами. Цвет показан рядом с процентом.':
+    (periods.length===1?'':'Размеры обеих фигур одинаковые. ')+'Цвет показывает выполнение цели для выбранной группы мышц.';
+  return `<details class="mprog__compare">
+    <summary>${title}</summary>
+    <div class="mprog__figures">${figures}</div>
+    <p>${help}</p>
+    <button type="button" class="link" data-load-retry hidden>Повторить загрузку фигуры</button>
+  </details>`;
+}
+
+function mountMuscleComparison(root,original,muscle,periods) {
+  const details=root.querySelector('.mprog__compare');
+  if(!details || muscle==='glutes') return;
+  const frame=({back:4,triceps:3,hamstrings:4,calves:4})[muscle] || 0;
+  const retry=details.querySelector('[data-load-retry]');
+  const views=[...details.querySelectorAll('[data-load-view]')];
+  let pending=false,done=false;
+  async function paint() {
+    if(!details.open || done || pending) return;
+    pending=true;
+    retry.hidden=true;
+    details.setAttribute('aria-busy','true');
+    try {
+      await Promise.all(views.map((canvas,i)=>{
+        const palette=muscleHeat({[muscle]:periods[i].pct},'goal');
+        return drawOriginal(canvas,original,frame,{[muscle]:palette[muscle]});
+      }));
+      done=true;
+      details.classList.remove('is-unavailable');
+    } catch {
+      details.classList.add('is-unavailable');
+      retry.hidden=false;
+    } finally {
+      pending=false;
+      details.setAttribute('aria-busy','false');
+    }
+  }
+  details.addEventListener('toggle',()=>{
+    if(!details.open) return;
+    // Keep the entire pair visible on short phone screens when possible.
+    // The surrounding sheet owns the scroll position, not the main page.
+    const scroller=details.closest('.sheet__body');
+    if(scroller) {
+      const area=scroller.getBoundingClientRect(),box=details.getBoundingClientRect();
+      if(box.bottom>area.bottom && box.top>area.top) {
+        scroller.scrollTop+=Math.min(box.top-area.top,box.bottom-area.bottom+8);
+      }
+    }
+    paint();
+  });
+  retry.addEventListener('click',paint);
+}
+
 export function openMuscleSheet(muscle) {
   const isWeek = period === 'week';
   const { from, to, days } = progressRange(period);
@@ -374,13 +455,20 @@ export function openMuscleSheet(muscle) {
   const prevFrom = isoDate(addDays(parseDate(from), -days));
 
   const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
-  const prev = muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
+  const prev = period==='all' ? null :
+    muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
   const { pct, rawPct } = muscleProgress(eff, period, days);
-  const goalDone = pct >= 10 ? String(Math.round(pct)) : pct.toFixed(1);
+  const goalDone = musclePercent(pct);
   const avgIntensity = cur.sets > 0 ? cur.score / cur.sets : 0;
 
-  const delta = cur.sessions - prev.sessions;
+  const original=savedOriginal();
+  const periods=[{from,to,pct,eff,title:period==='all'?'Всё время':'Сейчас'}];
+  if(period!=='all') periods.unshift({
+    from:prevFrom,to:prevTo,title:'Ранее',eff:prev.sessionsEff,
+    pct:muscleProgress(prev.sessionsEff,period,days).pct
+  });
+  const delta = prev ? cur.sessions - prev.sessions : 0;
   const color = heatColor(pct);
   const status = eff >= target
       ? "Цель выполнена"
@@ -409,30 +497,32 @@ export function openMuscleSheet(muscle) {
           <b>${goalDone}%</b><span>${periodLabel(period)}</span>
         </div>
         <div class="mprog__info">
-          <div class="mprog__status" style="color:${color}">${status}</div>
+          <div class="mprog__status" style="--tone:${color}">${status}</div>
           <div class="mprog__sub">${subtitle}</div>
           <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}" ${period === 'all' ? 'hidden' : ''}>
-            ${delta > 0 ? "+" : ""}${delta} к прошлому периоду
+            Всего тренировок <span class="nowrap">${prev?.sessions??0} → ${cur.sessions}</span>
           </div>
         </div>
       </div>
 
-      <div class="metrics" style="margin-top:14px">
-        <div class="metric"><div class="metric__v">${eff.toFixed(1)}</div><div class="metric__l">Тренировок (взвеш.)</div></div>
+      <div class="metrics mprog__totals" style="margin-top:14px">
+        <div class="metric"><div class="metric__v">${fmt(eff, 2)}</div><div class="metric__l metric__l--wrap">Взвешенных тренировок</div></div>
         <div class="metric"><div class="metric__v">${cur.sets}</div><div class="metric__l">Подходов</div></div>
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
+      ${original?muscleComparison(muscle,periods,target):''}
       <div class="section-title" style="margin-top:16px"><h2>Цель выбранного периода</h2></div>
-      <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
+      <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${fmt(avgIntensity, 2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
 
       <div class="section-title" style="margin-top:16px"><h2>Последний раз</h2></div>
       <div class="hint-box">${cur.lastDate ? fmtDateFull(new Date(cur.lastDate), true) : "Пока не было"}</div>
 
       <div class="section-title" style="margin-top:16px"><h2>Упражнения</h2></div>
-      <div class="card">${topRows}</div>
+      <div class="card mprog__exercises">${topRows}</div>
     `,
   });
+  if(original) mountMuscleComparison(sh.el,original,muscle,periods);
   return sh;
 }
 

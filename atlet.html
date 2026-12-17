@@ -3319,28 +3319,65 @@ html.timer-alert .rest-pill {
   font-weight: 700;
 }
 .mprog__ring span {
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--text-2);
 }
 .mprog__info {
   min-width: 0;
 }
 .mprog__status {
+  color:var(--text);
+  color:color-mix(in srgb,var(--tone) 61%,var(--text));
   font-size: 16px;
   font-weight: 650;
 }
-.mprog__sub {
-  font-size: 12px;
-  color: var(--text-3);
-  margin-top: 3px;
+.mprog__sub,
+.mprog__delta,
+.mprog ~ .hint-box,
+.mprog__exercises .hint-box {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
 }
-.mprog__delta {
-  font-size: 12px;
-  color: var(--text-3);
-  margin-top: 6px;
-}
+.mprog__sub {margin-top: 3px}
+.mprog__delta {margin-top: 6px}
+.mprog__totals .metric__l {color: var(--text-2)}
 .mprog__delta.is-up {
   color: var(--accent);
+}
+.mprog__compare {margin-top:14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2)}
+.mprog__compare summary {list-style:none;padding:13px 14px;cursor:pointer;font-size:14px;font-weight:650}
+.mprog__compare summary::-webkit-details-marker {display:none}
+.mprog__compare summary::after {content:'＋';color:var(--text-2);float:right}
+.mprog__compare[open] summary::after {content:'−'}
+.mprog__figures {display:flex;justify-content:center;gap:7px;padding:0 7px;font-variant-numeric:tabular-nums}
+.mprog__figures figure {
+  text-align:center;flex:1;min-width:0;margin:0;max-width:225px;padding:10px 0 11px;
+  background:#0a0d11;border-radius:12px;color:#f3f5f8;font-size:13px;font-weight:600
+}
+.mprog__figures canvas {display:block;width:100%;height:auto;margin:5px auto 0}
+.mprog__figures span {display:block;color:#bbc4d0;font-size:12px;font-weight:500;line-height:1.45;margin-top:3px}
+.mprog__figures strong {display:block;font-size:18px;margin-top:5px;line-height:1.2}
+.mprog__figures strong::before {content:'';display:inline-block;width:10px;height:10px;border-radius:50%;
+  margin-right:6px;vertical-align:2px;background:var(--load-color)}
+.mprog__compare p {color:var(--text-2);font-size:13px;line-height:1.43;margin:10px 13px 12px}
+.mprog__compare.is-unavailable canvas,.mprog__compare [data-load-retry][hidden] {display:none}
+.mprog__compare [data-load-retry] {margin:0 12px 12px}
+@media (max-width:370px) {.mprog__figures span {font-size:11px}}
+[data-theme=light] .mprog__status {color:color-mix(in srgb,var(--tone) 40%,var(--text))}
+[data-theme=light] .mprog__delta.is-up {color:#456c00}
+[data-theme=light] .mprog__delta.is-down {color:#96430c}
+.mprog__exercises .mrow__val {color:var(--text-2)}
+.mprog__exercises .mrow {padding:12px}
+.mprog__exercises .mrow__name {white-space:normal;overflow-wrap:anywhere}
+.mprog__totals .metric__v {
+  font-size:clamp(16px,5vw,21px);
+  overflow-wrap:anywhere;
+}
+@media (max-width:370px) {
+  .mprog__totals {gap:6px}
+  .mprog__totals .metric {padding-inline:7px}
+  .mprog__totals .metric__l {font-size:11px}
 }
 .mprog__delta.is-down {
   color: #f18c38;
@@ -3923,6 +3960,146 @@ html.timer-alert .rest-pill {
   .character-stage.is-paired [data-zoom]::after { content:'Одна'; font-size:11px; }
   .character-stage.is-zoomed [data-zoom] { font-size:0; padding:0 9px; }
   .character-stage.is-zoomed [data-zoom]::after { content:'Сброс'; font-size:11px; }
+}
+
+/* css/original.css */
+#original-male-editor .sheet__panel {width:min(100%,1030px);max-width:100%;height:min(94dvh,870px)}
+#original-male-editor .sheet__body {padding:0;overflow:hidden;flex:1;min-height:0;background:#0e1116}
+[data-original-editor] {height:100%;min-height:0}
+.oc-apply {background:var(--accent);color:#161d0b;border-radius:12px;min-height:36px;
+  font-size:14px;font-weight:700;padding:6px 14px;cursor:pointer}
+.oc-apply:disabled {opacity:.55}
+.character-avatar:has(.oc-avatar) {position:relative;background:#0a0c10}
+.character-avatar .oc-avatar {position:absolute;width:342%;max-width:none;left:-120%;top:0;height:auto}
+.character-link.oc-secondary {margin-top:4px;background:transparent;color:var(--text-2);font-size:14px;padding-block:10px}
+.character-link.oc-secondary .ic:first-child {color:inherit}
+
+.oc-layout {
+  --ink:#f3f5fa;--quiet:#a3afbf;--accent:#d1fa63;--line:#303640;
+  display:grid;grid-template-columns:minmax(0,1.1fr) minmax(354px,1fr);
+  height:100%;min-height:0;grid-template-rows:minmax(0,1fr);
+  color:var(--ink);font:500 15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  gap:14px;max-width:1050px;margin:auto;padding:14px;
+}
+.oc-layout * {box-sizing:border-box}
+.oc-layout [hidden] {display:none!important}
+.oc-layout button {font:inherit;font-weight:600;cursor:pointer;background:#222932;color:var(--ink);
+  border:1px solid transparent;border-radius:11px;padding:9px;min-height:40px;line-height:1.16}
+.oc-layout button:disabled {opacity:.36;cursor:default}
+.oc-layout button:focus-visible,.oc-stage:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.oc-model,.oc-controls {display:flex;flex-direction:column;min-height:0;min-width:0;border-radius:20px;
+  background:#161b22;border:1px solid #2a303a;overflow:hidden}
+.oc-model {background:#0a0c10}
+.oc-actions,.oc-bar,.oc-modes,.oc-stepper,.oc-tabs,.oc-light {display:flex;align-items:center;justify-content:center;flex:none}
+.oc-bar {gap:8px;padding:12px 10px 5px}
+.oc-modes {background:#1b2028;border-radius:13px;padding:3px;gap:2px}
+.oc-bar button,.oc-tabs button,.oc-light button {font-size:13px;min-height:34px;padding:7px 10px;background:none;color:var(--quiet)}
+.oc-modes button[aria-pressed=true],.oc-light button[aria-pressed=true] {background:#353d49;color:var(--ink)}
+.oc-layout [data-expand] {display:grid;place-items:center;min-width:34px;padding:0}
+.oc-layout [data-expand] path+path,.oc-inspect [data-expand] path:first-child {display:none}
+.oc-inspect [data-expand] path+path {display:block}
+.oc-stage {container-type:size;position:relative;display:grid;place-items:center;overflow:hidden;min-height:0;flex:1;
+  cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.oc-stage canvas {width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+.oc-model[data-focus=face] canvas {width:min(264cqw,307cqh,1450px);height:auto;max-width:none;
+  left:50%;top:50%;transform:translate(-50%,-9%);pointer-events:none}
+.oc-recovery {position:absolute;inset:0;display:grid;align-content:center;text-align:center;justify-items:center;
+  gap:6px;font-size:13px;cursor:auto}
+.oc-stepper {gap:3px;padding:4px 8px 12px}
+.oc-stepper button[data-rotate] {width:42px;height:42px;font-size:25px;padding:0 0 3px;border-radius:50%;margin:0 7px}
+.oc-stepper button.oc-dot {background:transparent;padding:0;width:22px;min-height:36px;border:none;position:relative}
+.oc-dot::before {content:'';position:absolute;inset:calc(50% - 4px);border-radius:50%;background:#3a424e}
+.oc-dot[aria-pressed=true]::before {background:var(--accent);transform:scale(1.38)}
+.oc-light {gap:2px;padding:0 5px 8px}
+.oc-light button {padding-inline:6px}
+.oc-tabs {gap:2px;padding:6px;border-bottom:1px solid var(--line)}
+.oc-tabs button {flex:auto;padding:10px 6px}
+.oc-tabs button[aria-pressed=true] {color:var(--accent);background:#2b3437}
+.oc-options {flex:1;min-height:0;padding:0 16px 12px;overflow-y:auto;overscroll-behavior:contain}
+.oc-title {display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:650;font-size:15px;margin:18px 0 10px}
+.oc-title span {font-weight:500;color:var(--quiet);font-size:13px}
+.oc-tones,.oc-cards {display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));gap:7px}
+.oc-cards button {background:#0a0c10;border:1px solid #343c49;padding:4px 2px 0;overflow:hidden}
+.oc-cards canvas {display:block;width:100%;height:clamp(54px,9dvh,88px);object-fit:contain}
+.oc-cards span {display:block;color:var(--quiet);font-size:12px;padding:8px 0}
+.oc-cards button[aria-pressed=true] {border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.oc-cards button[aria-pressed=true] span {color:var(--accent)}
+.oc-tones button {display:grid;place-items:center;min-width:0;min-height:44px;padding:0;background:transparent}
+.oc-tones button::before {content:'';border-radius:50%;width:min(80%,40px);aspect-ratio:1;
+  background:var(--swatch);box-shadow:inset 0 0 0 1px #ffffff30}
+.oc-tones button[aria-pressed=true]::before {outline:2px solid var(--accent);outline-offset:2px}
+.oc-layout [data-uncover] {background:none;color:var(--accent);font-size:13px;padding-inline:0}
+.oc-actions {border-top:1px solid var(--line);gap:6px;padding:10px}
+.oc-actions button {font-size:13px;padding-inline:9px}
+.oc-actions button:has(svg) {display:grid;place-items:center;flex:none;width:38px;padding:0}
+.oc-actions [data-redo-fit] svg {transform:scaleX(-1)}
+.oc-actions [data-random-look] {flex:1;color:var(--accent)}
+.oc-actions [data-reset] {background:none;color:var(--quiet)}
+.oc-inspect {inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;overflow:hidden;
+  border:0;background:#0a0c10;color:var(--ink);
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px)
+    max(8px,env(safe-area-inset-bottom,0px)) env(safe-area-inset-left,0px)}
+.oc-inspect::backdrop {background:#0a0c10}
+.oc-inspect .oc-model {height:100%;border:none}
+@media (hover:hover) {
+ .oc-layout button:not(:disabled):hover {border-color:#78818c}
+ .oc-layout button[aria-pressed=true]:hover {border-color:var(--accent)}
+}
+@media(max-width:760px) and (orientation:portrait), (max-width:549px) {
+ .oc-layout {grid-template-columns:minmax(0,1fr);grid-template-rows:46% minmax(0,1fr);gap:8px;padding:6px 8px 8px}
+ .oc-layout[data-section=kit] {grid-template-rows:minmax(0,1fr) 202px}
+ .oc-layout[data-section=extras] {grid-template-rows:38% minmax(0,1fr)}
+ .oc-layout[data-section=extras] .oc-cards canvas {height:clamp(38px,6.2dvh,62px)}
+ .oc-model,.oc-controls {border-radius:17px}
+ .oc-actions {padding:6px}
+ .oc-options {padding-inline:12px}
+ .oc-title {font-size:14px;margin:11px 0 6px}
+ .oc-tabs {padding:4px}
+ .oc-cards canvas {height:clamp(44px,7.3dvh,68px)}
+ .oc-cards span {padding:5px 0}
+}
+@media(max-width:840px), (max-height:580px) {
+ .oc-bar {padding:6px 6px 0;gap:5px}
+ .oc-stepper {gap:1px;padding:0 4px 5px}
+ .oc-stepper button[data-rotate] {margin-inline:4px;height:35px;width:35px;min-height:35px}
+ .oc-stepper button.oc-dot {width:19px}
+ .oc-light {gap:0;padding-bottom:3px}
+ .oc-light button {font-size:12px;padding-inline:5px}
+ .oc-tones {gap:3px}
+ .oc-bar button {font-size:12px;padding:6px 8px;min-height:32px}
+}
+@media(max-width:370px),(max-height:540px) {
+ #original-male-editor .sheet__head {padding-inline:9px;gap:6px}
+ #original-male-editor .sheet__title {font-size:16px}
+ .oc-apply {font-size:13px;padding-inline:10px}
+ .oc-layout {padding:4px;gap:4px}
+ .oc-actions,.oc-tabs {gap:3px;padding:3px}
+ .oc-actions button,.oc-tabs button {font-size:12px;padding-inline:4px}
+ .oc-options {padding-inline:8px}
+ .oc-actions button:has(svg) {width:33px}
+ .oc-cards {gap:4px}
+ .oc-cards span {font-size:11px}
+ .oc-light button {font-size:11px;padding-inline:3px}
+}
+@media(max-width:370px) {
+ .oc-layout[data-section=kit] {grid-template-rows:minmax(0,1fr) 178px}
+}
+@media(min-width:550px) and (max-width:760px) and (orientation:landscape) {
+ .oc-layout {grid-template-columns:minmax(0,1fr) 52%;gap:4px;padding:4px}
+ .oc-stepper button.oc-dot {width:15px}
+ .oc-stepper button[data-rotate] {margin:0}
+ .oc-bar button {font-size:11px;padding-inline:4px}
+ .oc-bar {gap:2px}
+ .oc-light button {font-size:10px;padding-inline:2px}
+}
+@media(max-width:549px) and (max-height:620px) {
+ .oc-layout:not([data-section=kit]) {grid-template-rows:41% minmax(0,1fr)}
+ .oc-title {margin:5px 0 2px;font-size:13px}
+ .oc-options {padding-bottom:4px}
+ .oc-actions button,.oc-tabs button {min-height:32px}
+ .oc-tabs button {padding-block:6px}
+ .oc-cards span {padding:3px 0}
+ .oc-model[data-focus=map] .oc-light button {min-height:26px;padding-block:4px}
 }
 
 :root {
@@ -5368,6 +5545,47 @@ function applyFigurePreset(raw,build) {
   return c;
 }
 
+/* ===== js\character\original-look.js ===== */
+// Compact, allow-listed style choices for the eight original plates.
+const originalTones={
+  skin:{light:['Светлый','#dfbca7'],source:['Исходный','#bd9780'],gold:['Золотистый','#c78f63'],
+    tan:['Смуглый','#a16e50'],brown:['Коричневый','#7e5139'],deep:['Тёмный','#673f2e']},
+  hair:{black:['Чёрные','#201e20'],source:['Исходные','#382d27'],chestnut:['Каштановые','#543323'],
+    copper:['Рыжие','#84452b'],wheat:['Русые','#8d7355'],ash:['Седые','#818081']},
+  shorts:{black:['Чёрные','#26282e'],source:['Исходные','#575659'],navy:['Тёмно-синие','#273b5d'],
+    blue:['Синие','#225c98'],green:['Зелёные','#2c625b'],wine:['Бордовые','#782d40'],
+    ruby:['Красные','#ae3142'],ice:['Светлые','#b4b7b8']}
+};
+
+const originalStyles={
+  style:{source:'Классика',crew:'Бокс',waves:'Зачёс',curls:'Кудри'},
+  beard:{source:'Без бороды',stubble:'Щетина',trim:'Борода'},
+  glasses:{source:'Без очков',clear:'Оправа',sun:'Тёмные',sport:'Спорт'},
+  hat:{source:'Без убора',cap:'Кепка',band:'Повязка'}
+};
+const originalFabric={
+  source:['Графит','#383f4b'],navy:['Синий','#294b7c'],pine:['Зелёный','#286258'],
+  ruby:['Красный','#ab3043'],sand:['Песочный','#b6956e'],ice:['Белый','#c9cbd0']
+};
+const styleChoices={...originalTones,...originalStyles,fabric:originalFabric};
+
+function originalLook(raw) {
+  if(!raw || typeof raw!=='object' || Array.isArray(raw)) return undefined;
+  const look={};
+  for(const [part,choices] of Object.entries(styleChoices)) {
+    const name=Object.hasOwn(raw,part)?raw[part]:undefined;
+    if(typeof name==='string' && name!=='source' && Object.hasOwn(choices,name)) look[part]=name;
+  }
+  return Object.keys(look).length?look:undefined;
+}
+
+// Older drafts may contain body presets or a link to the diary.
+// Only the cosmetic choices belong to this fixed male model.
+function originalSettings(raw) {
+  const look=originalLook(raw?.look);
+  return look?{model:'m',look}:{model:'m'};
+}
+
 /* ===== js\health.js ===== */
 
 
@@ -5637,6 +5855,7 @@ function previewHealthCsv(text, measures, labs, today = isoDate()) {
 
 
 
+
 const KEY = 'atlet.state.v1';
 const BACKUP_KEY = 'atlet.backup.v1';
 const portraitSlots = ['portrait','freePortrait'];
@@ -5748,6 +5967,11 @@ function migrate(data) {
     if(original.source==null && original.tintEyes==null && !data.portrait?.id &&
       typeof original.eyes==='string' && /^#[a-f0-9]{6}$/i.test(original.eyes)) c.tintEyes=true;
     next.settings.character=c;
+  }
+  if (next.settings.originalMale) {
+    const saved=next.settings.originalMale;
+    if(typeof saved==='object' && !Array.isArray(saved)) next.settings.originalMale=originalSettings(saved);
+    else delete next.settings.originalMale;
   }
   if (next.settings.altCharacter) next.settings.altCharacter = characterSettings(next.settings.altCharacter);
   for (const slot of portraitSlots) {
@@ -14627,12 +14851,1129 @@ function mountSavedFigure(canvas,options={}) {
   return controller;
 }
 
+/* ===== js\character\original.js ===== */
+// The pre-editor male illustrations are 480 × 800. Coordinates here are in
+// those plates, including the original stance, hands, feet and clothing.
+// Adjacent views are never blended. Muscle colours follow the same pixels.
+function easePlate(a,b,x) {
+  if(a<b) {
+    if(x<=a) return 0;
+    if(x>=b) return 1;
+  } else {
+    if(a===b) return x>=b?1:0;
+    if(x<=b) return 1;
+    if(x>=a) return 0;
+  }
+  const t=(x-a)/(b-a);
+  return t*t*(3-2*t);
+}
+function rowValue(y,knots,col=1) {
+  if(y<=knots[0][0]) return knots[0][col];
+  for(let i=1;i<knots.length;i++) {
+    const a=knots[i-1],b=knots[i];
+    if(y<=b[0]) return a[col]+(b[col]-a[col])*(y-a[0])/(b[0]-a[0]);
+  }
+  return knots[knots.length-1][col];
+}
+
+// Shape-preserving interpolation of muscle boundaries and garment seams.
+function plateCurve(y,knots) {
+  if(y<=knots[0][0]) return knots[0][1];
+  for(let i=1;i<knots.length;i++) {
+    const a=knots[i-1],b=knots[i];
+    if(y>b[0]) continue;
+    const length=b[0]-a[0],d=(b[1]-a[1])/length;
+    if(!d) return a[1];
+    const prev=knots[i-2],next=knots[i+1];
+    const l=prev?(a[1]-prev[1])/(a[0]-prev[0]):0;
+    const r=next?(next[1]-b[1])/(next[0]-b[0]):0;
+    const left=d*l>0?2*l*d/(d+l):0;
+    const right=d*r>0?2*r*d/(d+r):0;
+    const t=(y-a[0])/length;
+    return a[1]+t*t*(3-2*t)*(b[1]-a[1])+length*t*(1-t)*((1-t)*left-t*right);
+  }
+  return knots.at(-1)[1];
+}
+
+// Visible forearm and fingertips in both profiles.
+const palmOutline=[
+  [190,238,300],[203,239,300],[222,239,296],[238,240,292],[245,241,289],
+  [250,244,287],[255,250,286],[260,253,285],[270,249,285],[280,245,284],
+  [290,243,283],[300,242,281],[310,242,279],[318,242,276],[328,241,271],[336,240,268],
+  [346,238,263],[354,236,261],[358,232,261],[360,225,261],[366,220,257],
+  [370,216,257],[374,216,256],[378,212,255],[382,209,255],[386,208,254],
+  [388,209,254],[389,224,254],[400,221,252],[412,218,250],[422,216,247],
+  [426,216,246],[428,224,245],[439,223,236]
+];
+const palmTips=[[215,425],[219,427],[222,423],[225,435],[229,438],
+  [231,432],[233,436],[236,436],[239,428],[242,431],[245,424],[248,421]];
+function profileArmCoverage(x,y) {
+  if(y<190 || y>439 || x<204 || x>302) return 0;
+  const inset=easePlate(300,320,y)*easePlate(372,355,y);
+  const left=rowValue(y,palmOutline)+inset,right=rowValue(y,palmOutline,2)-easePlate(324,300,y)-1.25*inset;
+  let alpha=easePlate(left-1.6,left+.9,x)*easePlate(right+1.5,right-.9,x);
+  if(y>379 && y<389) {
+    const edge=rowValue(y,[[379,224],[382,219],[386,216],[389,212]]);
+    alpha*=1-easePlate(edge-1,edge+1,x)*easePlate(225,223,x);
+  }
+  if(y>420) alpha*=easePlate(-1.1,1.1,rowValue(x,palmTips)-y);
+  return alpha;
+}
+
+/* ===== js\character\original-style.js ===== */
+
+
+// The plates are mirrored past the back view. All coordinates refer to
+// the unscaled artwork. Draw only the top 116 rows, at triple resolution
+// for the fine rims, seams and hair. A fixed seed keeps texture stable.
+const detailLayers=new Map();
+function drawHeadwear(ctx,frame,look) {
+  // Clothing and muscle colours never affect the hair or face.
+  const key=JSON.stringify([frame,look.style,look.hair,look.skin,look.beard,look.glasses,look.hat,look.fabric]);
+  let layer=detailLayers.get(key);
+  if(!layer) {
+    layer=headLayer(ctx.canvas,frame,look);
+    if(detailLayers.size>=24) detailLayers.delete(detailLayers.keys().next().value);
+  }
+  detailLayers.set(key,layer);
+  ctx.save();
+  if(frame>4) {ctx.translate(480,0);ctx.scale(-1,1);}
+  ctx.drawImage(layer,166,0);
+  ctx.restore();
+}
+
+function headLayer(plate,frame,look) {
+  const tile=document.createElement('canvas');
+  tile.width=144*3;tile.height=116*3;
+  const g=tile.getContext('2d',{willReadFrequently:true});
+  const view=Math.min(frame,8-frame);
+  g.setTransform(3,0,0,3,-166*3,0);
+  g.lineCap='round';g.lineJoin='round';
+  let seed=2137+view;
+  const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+  const tone=hex=>{
+    const rgb=hex.slice(1).match(/../g).map(h=>parseInt(h,16));
+    return (k=1,alpha=1,light=0)=>'rgba('+rgb.map(v=>Math.round(v*k+light)).join(',')+','+alpha+')';
+  };
+  const path=p=>typeof p==='string'?new Path2D(p):p;
+  function fill(p,color) {
+    g.fillStyle=color;g.fill(path(p),'evenodd');
+  }
+  function line(p,color,width) {
+    g.strokeStyle=color;g.lineWidth=width;g.stroke(path(p));
+  }
+  function inside(p,draw) {
+    g.save();g.clip(path(p),'evenodd');draw();g.restore();
+  }
+  function ellipse(x,y,w,h,a=0) {
+    const p=new Path2D();
+    p.ellipse(x,y,w,h,a,0,2*Math.PI);
+    return p;
+  }
+  function gradient(coords,...stops) {
+    const ramp=coords.length===4?g.createLinearGradient(...coords):g.createRadialGradient(...coords);
+    stops.forEach((color,i)=>ramp.addColorStop(i/(stops.length-1),color));
+    return ramp;
+  }
+  const hair=tone(originalTones.hair[look.hair||'source'][1]);
+  const skin=tone(originalTones.skin[look.skin||'source'][1]);
+  const fabric=tone(originalFabric[look.fabric||'source'][1]);
+  // Batch tiny strokes by shade to avoid thousands of colour changes.
+  function grain(count,palette,point) {
+    const dots=palette.map(()=>[]);
+    for(let i=0;i<count;i++) {
+      const [x,y,w,h,angle,shade]=point();
+      dots[shade].push(x-w,y-h,w*2,h*2,angle);
+    }
+    dots.forEach((batch,i)=>{
+      g.fillStyle=palette[i];
+      for(let j=0;j<batch.length;j+=5) {
+        const x=batch[j],y=batch[j+1],w=batch[j+2],h=batch[j+3],a=batch[j+4];
+        const dx=.18*h*Math.sin(a);
+        g.fillRect(x+dx,y,w,h*.51);
+        g.fillRect(x-dx,y+h*.49,w,h*.51);
+      }
+    });
+  }
+  const tools={plate,grain,mirror:frame>4,g,view,hair,skin,fabric,fill,line,inside,ellipse,gradient,random};
+  if(look.style) styleHair(tools,look.style,look.hat);
+  seed=541+view;
+  if(look.beard && view<4) styleBeard(tools,look.beard==='trim');
+  if(look.glasses && view<4) styleGlasses(tools,look.glasses);
+  seed=47+view;
+  if(look.hat==='cap') styleCap(tools);
+  if(look.hat==='band') styleBand(tools,look.style);
+  const layer=document.createElement('canvas');
+  layer.width=144;layer.height=116;
+  const out=layer.getContext('2d');
+  out.imageSmoothingQuality='high';
+  out.drawImage(tile,0,0,144,116);
+  return layer;
+}
+
+// The forehead and ears are explicit boundaries. A short cut clears
+// just the old crown, leaving the original face and neck in place.
+const hairProfiles=[
+  ['M203 61 C202 30 210 16 238 16 C264 16 274 32 272 61',
+   'Q268 62 267 69 L265 68 L262 42 Q260 31 249 32 Q239 34 226 32 Q215 32 213 43 L210 68 L208 68 Q207 60 203 61Z',
+   'M194 61H203L211 36L225 28L254 28L264 38L273 61H281V4H194Z',238,203,273,58],
+  ['M215 40 C216 13 264 5 284 30 Q303 52 280 85',
+   'L276 93 L277 82 Q292 66 282 59 Q274 56 268 69 L264 69 L262 54 L257 48 L258 38 Q255 28 239 31 Q223 31 216 40Z',
+   'M207 40H215L227 28L264 26L288 58L288 73L276 95H302V4H207Z',253,215,292,64],
+  ['M208 36 C214 12 252 11 270 21 C295 33 299 66 273 92',
+   'L271 96 L263 93 Q261 87 261 72 Q258 55 247 61 L237 69 L232 68 L230 55 Q222 51 224 43 Q226 31 208 36Z',
+   'M198 36H209L246 23L267 44L273 99H305V3H198Z',250,207,295,72],
+  ['M205 55 C203 30 214 16 239 16 C278 16 289 52 267 93',
+   'L264 99 Q234 97 229 80 Q216 49 215 73 L211 73 L209 61Z',
+   'M194 51L205 51L224 26L260 37L267 99H292V4H194Z',242,204,280,78],
+  ['M207 62 C204 28 219 16 240 16 C263 16 276 33 273 62',
+   'Q270 92 258 95 L240 99 L222 95 Q210 92 207 62Z',
+   'M196 62H208L223 33H255L273 62H283V4H196Z',240,207,273,84]
+];
+
+function styleHair({plate,grain,mirror,g,view:v,hair,skin,fill,line,inside,ellipse,gradient,random},cut,hat) {
+  const [crown,edge,clear,x,left,right,fade]=hairProfiles[v];
+  const crew=cut==='crew';
+  const head=crown+edge;
+  fill(clear,'#0a0c10');
+  const wash=gradient([x-7,19,1,x,45,55],hair(1.05,1,16),hair(.68,1,4),hair(.53),hair(.27));
+  fill(head,wash);
+  inside(head,()=>{
+    // Soft fade at temples and nape, with isolated short hairs.
+    fill(head,gradient([0,fade-33,0,fade+10],skin(1,0),skin(.8,crew?.18:.15),skin(.64,crew?.62:.4)));
+    grain(5900,[hair(.45,.24),hair(.53,.13),skin(1,.07)],()=>{
+      const a=left-2+(right-left+4)*random(),b=16+random()*84;
+      const l=.38+.48*random();
+      return [a,b,.20+random()*.24,l,(x-a)*.012,Math.floor(random()*3)];
+    });
+  });
+  line(crown,hair(1,.38,19),.68);
+  line(head,hair(.55,.22),.9);
+  if(crew || hat==='cap') return;
+  if(cut==='curls') {
+    // Partly overlapping ringlets, lit along their top arcs.
+    const sections=[
+      [[202,274,36,6],[207,269,24,7]],
+      [[211,292,33,9],[218,280,23,7]],
+      [[205,293,36,6],[211,282,22,7]],
+      [[202,280,35,10],[207,270,22,8]],
+      [[204,276,37,8],[210,270,22,8]]
+    ][v];
+    for(const [a,b,y,lift] of sections) for(let k=0;k<5;k++) {
+      for(let u=a+2;u<b;u+=1.4+random()*2.3) {
+        const t=2*(u-a)/(b-a)-1;
+        const cy=y+lift*t*t-k*3+random()*4-1.2;
+        const rad=1.8+random()*3.2;
+        const cx=u+(random()-.5)*4;
+        const light=(1.08-.23*Math.abs(t))*(.58+.58*random());
+        fill(ellipse(cx,cy,rad,rad*(.71+random()*.47)),gradient([cx-2,cy-3,0,cx,cy,rad],
+          hair(light,.78,9),hair(.81*light,.75),hair(.42*light,.6)));
+        for(let j=0;j<5;j++) {
+          const r=(.22+random())*rad;
+          const p=new Path2D(),start=Math.PI*(.15+random()*1.55);
+          p.arc(cx+random(),cy,r,start,start+1+random()*2);
+          line(p,j%2?hair(1.24*light,.17+random()*.55,31):hair(.31,.5),.41+random()*.49);
+        }
+      }
+    }
+    return;
+  }
+  // Keep the original highlights and direction on top of the faded sides.
+  const crest=document.createElement('canvas');
+  crest.width=144*3;crest.height=44*3;
+  const q=crest.getContext('2d');
+  q.scale(3,3);
+  const center=(mirror?480-x:x)-166;
+  q.translate(center,0);q.scale(.89,1);q.translate(-center,0);
+  q.drawImage(plate,166,0,144,44,0,-6,144,51);
+  const fadeEdge=q.createLinearGradient(0,19,0,36);
+  fadeEdge.addColorStop(0,'#000');
+  fadeEdge.addColorStop(.55,'rgba(0,0,0,.8)');
+  fadeEdge.addColorStop(1,'transparent');
+  q.globalCompositeOperation='destination-in';
+  q.fillStyle=fadeEdge;
+  q.fillRect(-10,0,164,44);
+  const sides=q.createLinearGradient(center-46,0,center+46,0);
+  for(const [offset,a] of [[0,0],[.2,1],[.8,1],[1,0]]) sides.addColorStop(offset,'rgba(0,0,0,'+a+')');
+  q.fillStyle=sides;q.fillRect(-10,0,164,44);
+  if(mirror) {g.save();g.translate(480,0);g.scale(-1,1);}
+  g.drawImage(crest,166,0,144,44);
+  if(mirror) g.restore();
+}
+
+// The opening follows the visible lip contour. The short beard adds
+// density at the jaw and philtrum, with softer stubble above the cheek.
+const beardProfiles=[
+  ['M209 67 Q213 69 215 79 Q217 85 223 85 Q226 84 230 80 Q237 78 246 80 Q250 84 253 85 Q260 84 262 74 L266 67 L265 90 Q265 102 249 108 Q238 113 227 108 Q211 103 211 94Z M225 89 Q237 84 251 89 Q246 94 241 92 L235 92 Q230 94 225 89Z',238,209,266,109],
+  ['M215 79 L219 82 Q222 80 227 79 Q232 78 243 84 Q257 85 264 68 L269 68 L267 87 Q266 96 255 101 L233 109 Q218 112 219 99Z M218 88 Q226 85 238 89 Q225 94 219 91Z',227,215,269,109],
+  ['M196 79 Q201 80 210 84 Q222 86 233 68 L239 69 L238 86 Q237 99 224 102 L209 109 Q195 112 197 101 L199 96Z M196 87 Q201 86 208 89 Q202 93 197 91Z',203,196,239,108],
+  ['M202 82 L211 69 L216 70 L213 88 Q211 100 216 109 L208 112 Q201 110 203 101Z',207,201,215,110]
+];
+function styleBeard({g,view,hair,grain,fill,line,inside,gradient,random},dense) {
+  const [path,center,a,b,y]=beardProfiles[view];
+  const amount=dense?.92:.4;
+  const shade=gradient([0,69,0,y],hair(.65,amount*.8),hair(.85,amount*(dense?.66:.48)),hair(.85,amount*.91),hair(.38,amount));
+  line(path,hair(.71,dense?.17:.09),2.6);
+  fill(path,shade);
+  inside(path,()=>{
+    const intensity=dense?1:.66;
+    fill(path,gradient([center,96,0,center,96,25],hair(1.2,.27*intensity,46),hair(1,.02),hair(.35,.25*intensity)));
+    grain(dense?3800:1900,[hair(.42,intensity*.26),hair(.58,intensity*.19),hair(1.27,intensity*.26,24)],()=>{
+      const x=a+random()*(b-a),h=68+random()*(y-68);
+      const angle=Math.max(-1,Math.min(1,(x-center)*.04))*(h<89?-1:1);
+      return [x,h,.14+random()*.21,(dense?.83:.41)+random()*.49,angle+random()*.5-.25,Math.floor(random()*2.45)];
+    });
+  });
+  // Reduce density gradually at the cheekbone without softening the mouth.
+  g.save();
+  g.globalCompositeOperation='destination-out';
+  const cheeks=[
+    'M211 69 Q213 69 215 79 Q217 85 223 85 M253 85 Q260 84 262 74 L266 68',
+    'M241 83 L243 84 Q257 85 264 68',
+    'M207 83 L210 84 Q222 86 233 68',
+    'M202 81 L212 69'
+  ][view];
+  line(cheeks,'rgba(0,0,0,.24)',6);
+  line(cheeks,'rgba(0,0,0,.36)',3.2);
+  line(cheeks,'rgba(0,0,0,.45)',1.55);
+  g.restore();
+}
+
+// Lenses are fitted to the eyes in each view. Behind the ear only
+// the small exposed end of the arm should remain visible.
+const eyewearProfiles=[
+  {lenses:[[223.3,61,11.45,7.2,.035],[252.7,61,11.45,7.2,-.035]],
+    temples:'M212 58L207 58L203 62M264 58L269 58L273 62',bridge:'M234 59Q238 57 242 59'},
+  {lenses:[[218.2,60.8,6.55,7.05,.09],[241.1,60.6,11.45,7.45,-.06]],
+    temples:'M252 57.8Q262 57 278 60',bridge:'M224 59Q226 57 230 59'},
+  {lenses:[[201,61.1,4.6,7.9,-.17]],
+    temples:'M205 57.5Q225 57 251 60.5'},
+  {lenses:[[200,61.4,2.75,7.45,.11]],
+    temples:'M202 58.7L216 62'}
+];
+function styleGlasses({g,view,inside,fill,line,gradient},kind) {
+  const {lenses,temples,bridge}=eyewearProfiles[view];
+  const sport=kind==='sport',clear=kind==='clear';
+  const metal=clear?'#25272a':sport?'#222935':'#15191e';
+  const rim=clear?1.36:sport?1:1.9;
+  line(temples,metal,clear?2:3);
+  line(temples,sport?'#e75832':'#ffffff45',sport?1.18:.48);
+  if(bridge) line(bridge,metal,rim+1);
+  for(const [x,y,w,h,angle] of lenses) {
+    g.save();g.translate(x,y);g.rotate(angle);g.scale(w/10,h/7);
+    const lens=new Path2D(sport?'M-11 -5 Q-10 -7 0 -7 L11 -7 Q12 3 6 5 Q-5 10 -9 3Z':
+      'M-10 -5 Q-8 -7 0 -7 Q8 -7 10 -5 L9 3 Q8 7 1 7 Q-7 7 -9 3Z');
+    g.save();g.translate(.4,1.55);fill(lens,'#21120d38');g.restore();
+    const dye=sport?['#14304a','#2b98c2','#3977a4','#182b49']:
+      clear?['#ceeaff36','#a2bbc51a','#c5deea12']:['#10141e','#343e49','#181c24','#13141a'];
+    fill(lens,gradient([0,-7,1,7],...dye));
+    inside(lens,()=>{
+      fill('M-12 -6H4L-9 3Z',clear?'#e1f6ff25':'#cee5ff24');
+      line('M-8 -4 Q-4 -5 1 -5','#ecf6ff65',.62);
+      if(sport) line('M-10 -2 Q-4 -1 9 -2','#acf5ff75',.64);
+    });
+    line(lens,metal,rim);
+    line('M-10 -5Q-8 -7 0 -7Q8 -7 10 -5','#969fa277',.57);
+    g.restore();
+  }
+}
+
+// Crown, panel stitching, visor and adjustable rear strap. The bill
+// passes behind the crown in the rear three-quarter views.
+const capProfiles=[
+  {x:238,left:197,right:279,
+    crown:'M197 53Q191 4 238 4Q285 4 279 53Q239 39 197 53Z',
+    seams:'M238 5L238 44M235 5Q207 14 206 47M241 5Q269 14 270 47',
+    bill:'M201 48Q237 36 275 48L278 54Q270 56 262 52Q237 46 214 52Q200 58 198 54Z',
+    trim:'M200 53Q238 40 276 53',holes:[[205,28],[221,20],[255,20],[271,28]]},
+  {x:251,left:208,right:300,
+    crown:'M208 45Q207 3 251 4Q301 4 299 55Q245 42 208 45Z',
+    seams:'M251 5Q223 9 220 43M251 5Q259 15 256 46M253 5Q282 13 287 51',
+    bill:'M208 42Q229 38 257 46L244 51Q211 46 191 53Q183 54 187 50Z',
+    trim:'M188 51Q210 43 245 49',holes:[[237,19],[270,20],[289,26]]},
+  {x:252,left:202,right:302,
+    crown:'M202 44Q198 2 252 4Q305 5 302 54Q258 49 202 44Z',
+    seams:'M252 5Q229 12 225 46M252 5Q259 16 259 49M254 5Q290 18 293 51',
+    bill:'M202 41L228 45Q217 48 204 48L174 52Q169 52 173 49Z',
+    trim:'M174 50L206 46L222 46',holes:[[214,25],[243,20],[277,21]]},
+  {x:241,left:199,right:287,
+    crown:'M199 50Q193 5 241 4Q291 6 287 57Q274 59 264 59Q229 57 199 50Z M253 57C253 37 279 36 279 57Z',
+    seams:'M241 5Q215 11 209 51M241 5Q235 12 237 54M241 5Q261 11 265 41M243 5Q280 13 284 55',
+    bill:'M180 49L211 44L218 49L179 52Q172 52 180 49Z',
+    trim:'M179 51L204 48',holes:[[223,23],[250,19],[273,23]],strap:[252,280,54]},
+  {x:240,left:199,right:281,
+    crown:'M199 55Q192 5 240 4Q288 5 281 55Q240 61 199 55Z M224 57C224 34 256 34 256 57Z',
+    seams:'M240 4L240 39M239 5Q212 12 210 55M241 5Q268 12 270 55',
+    holes:[[208,27],[224,21],[256,21],[272,27]],strap:[223,257,54]}
+];
+
+function styleCap({g,grain,view,fabric,ellipse,gradient,fill,line,inside,random}) {
+  const {x,left,right,crown,seams,bill,trim,holes,strap}=capProfiles[view];
+  function visor() {
+    fill(bill,gradient([0,40,0,55],fabric(1.25),fabric(.85),fabric(.39)));
+    line(bill,fabric(.49),.9);
+    line(trim,fabric(1,.75,30),.64);
+  }
+  if(view===3) visor();
+  const light=gradient([x-10,17,2,x,31,(right-left)*.54],
+    fabric(1.11,1,23),fabric(1.04,1,8),fabric(.88),fabric(.6),fabric(.32));
+  fill(crown,light);
+  inside(crown,()=>{
+    grain(2100,['#ffffff0c','#00000015'],()=>[
+      left+(right-left)*random(),4+random()*54,.53,.27,-.4,Math.floor(random()*2)
+    ]);
+    line(seams,fabric(.5,.54),1.65);
+    g.setLineDash([1,1.3]);
+    g.save();g.translate(-1,0);line(seams,'#ffffff59',.51);g.restore();
+    line(crown,fabric(1.36,.6,24),.67);
+    for(const [x,y] of holes) {
+      fill(ellipse(x,y,1.54,1.61),fabric(1.1,.86,16));
+      fill(ellipse(x,y,1,1),fabric(.34));
+    }
+  });
+  line(crown,fabric(.53),.64);
+  fill(ellipse(x,4.1,4,1.86),fabric(.9,1,13));
+  if(strap) {
+    const [a,b,y]=strap;
+    const d='M'+a+' '+y+'h'+(b-a)+'v5h'+(a-b)+'Z';
+    fill(d,fabric(.92));line(d,fabric(.55),.68);
+    for(let x=a+5;x<b-6;x+=3.6) fill(ellipse(x,y+2.5,.87,.87),fabric(.22));
+    fill('M'+(b-6)+' '+(y-.6)+'h4v6h-4Z','#908e8d');
+  }
+  if(view<3) {
+    const shadow=[
+      'M208 46Q238 40 268 46L264 58Q237 50 212 58Z',
+      'M214 44L259 44L257 56Q228 51 213 55Z',
+      'M204 43L224 44L228 55L202 54Z'
+    ][view];
+    fill(shadow,gradient([0,45,0,56],'#190f0ba0','#180a0200'));
+    visor();
+  }
+}
+
+function styleBand({view,fabric,gradient,fill,line,inside},style) {
+  // A close crop narrows the crown, especially behind the ear.
+  const cropped=style==='crew' || style==='waves';
+  const [a,b,p]=(cropped?[
+    [202,274,'M203 37Q238 29 272 37Q275 42 274 52Q238 45 201.5 52Q201 43 203 37Z'],
+    [213,294,'M215 34Q255 29 292 42Q295 48 294 56Q250 44 213 49Z'],
+    [202,292,'M207 33L290 42Q293 49 292 56L202 48Z'],
+    [201,281,'M205 37Q250 44 278 41Q281 48 280 56Q240 58 201 52Z'],
+    [205,275,'M206 40Q240 45 273 40Q275 48 275 55Q240 60 205 55Q204 47 206 40Z']
+  ]:[
+    [199,277,'M199 37Q238 29 277 37Q278 45 275 52Q238 45 200 52Q198 44 199 37Z'],
+    [211,298,'M211 34Q255 29 297 42Q299 50 297 56Q250 44 213 49Z'],
+    [203,300,'M204 33L300 42Q301 49 299 56L202 48Z'],
+    [201,285,'M201 37Q250 44 284 41Q286 48 284 56Q240 58 200 52Z'],
+    [201,279,'M201 40Q240 45 279 40Q280 46 277 55Q240 60 203 55Z']
+  ])[view];
+  fill(p,gradient([a,0,b,0],fabric(.47),fabric(.99),fabric(1.12,1,10),fabric(.88),fabric(.45)));
+  inside(p,()=>{
+    line(p,fabric(.55,.62),2.4);
+    for(let x=a+1;x<b;x+=1.19) line('M'+x+' 31l-1 29','#0000002e',.58);
+  });
+}
+
+/* ===== js\character\original-colors.js ===== */
+
+
+
+// Lower hair contour in source coordinates. Reuse the same boundary for
+// mirror views. The small rises over both ears keep their skin independent.
+const hairCuts=[
+  [[192,62],[205,62],[209,70],[213,42],[219,38],[224,32],[245,30],[254,31],[260,35],[263,41],[266,70],[270,61],[281,61]],
+  [[202,41],[216,43],[220,35],[246,30],[255,32],[260,39],[258,47],[264,57],[265,69],[269,69],[274,61],[281,58],[286,61],[286,76],[278,83],[276,97],[306,99]],
+  [[188,32],[211,33],[220,31],[224,35],[225,42],[222,48],[230,55],[232,69],[238,70],[241,65],[251,59],[258,61],[261,67],[262,87],[264,93],[273,96],[308,101]],
+  [[196,43],[203,43],[205,53],[210,64],[211,73],[215,73],[217,62],[221,63],[228,76],[232,87],[239,93],[258,98],[296,101]],
+  [[192,62],[204,62],[208,65],[214,85],[222,95],[232,96],[241,99],[251,96],[260,95],[265,89],[270,72],[273,63],[285,62]]
+];
+function toneRamp(a,b,n) {
+  const x=Math.max(0,Math.min(1,(n-a)/(b-a)));
+  return x*x*(3-2*x);
+}
+const toneTable=new Map();
+function toneFormula(group,name) {
+  if(!name) return null;
+  const key=group+':'+name;
+  if(toneTable.has(key)) return toneTable.get(key);
+  const rgb=k=>originalTones[group][k][1].slice(1).match(/../g).map(x=>parseInt(x,16));
+  const target=rgb(name),start=rgb('source');
+  const table=start.map((s,i)=>{
+    const t=target[i],values=new Float32Array(256);
+    for(let v=0;v<256;v++) {
+      if(group==='skin') {
+        const slope=.62+.38*t/s;
+        const lift=toneRamp(.86,.5,t/s);
+        const glow=lift*(.035*v+.20*Math.max(0,v-.89*s));
+        values[v]=v<s?t*(v/s)**Math.min(1.26,slope*s/t)+glow:
+          255-(255-t)*((255-v)/(255-s))**(slope*(255-s)/(255-t))+glow*(255-v)/(255-s);
+      } else if(group==='hair') {
+        values[v]=t*(v/64)**.78;
+      } else values[v]=t*(v/87)**1.08;
+    }
+    return values;
+  });
+  toneTable.set(key,table);
+  return table;
+}
+const toneEyes=[
+  [[224,59.4,6.2,1.9],[251.6,59.5,6.2,1.95]],
+  [[219.3,59.4,4.2,2.1],[240,59,5.4,2]],
+  [[209,60.9,4.2,1.9]],[],[]
+];
+function eyeLight(view,x,y) {
+  if(y<55 || y>65) return 1;
+  for(const [cx,cy,w,h] of toneEyes[view]) {
+    const d=((x-cx)/w)**2+((y-cy)/h)**2;
+    if(d<1.6) return .62+.38*toneRamp(.1,1.6,d);
+  }
+  return 1;
+}
+function toneHair(view,x,y,r,warm) {
+  const line=hairCuts[view];
+  let edge=32,inside=false;
+  for(let i=1;i<line.length;i++) {
+    const [xa,ya]=line[i-1],[xb,yb]=line[i];
+    if((x>=xa)!==(x>=xb) && y<ya+(yb-ya)*(x-xa)/(xb-xa)) inside=!inside;
+    const dx=xb-xa,dy=yb-ya;
+    const t=Math.max(0,Math.min(1,((x-xa)*dx+(y-ya)*dy)/(dx*dx+dy*dy)));
+    edge=Math.min(edge,Math.hypot(x-xa-t*dx,y-ya-t*dy));
+  }
+  const d=inside?edge:-edge;
+  const tone=toneRamp(132,68,r)*toneRamp(49,26,warm);
+  const edgeLight=toneRamp(22,31,r+Math.max(0,warm)*.95);
+  return edgeLight*toneRamp(-2.2,1.8,d)*(tone+(1-tone)*toneRamp(1,6,d));
+}
+
+// Waist and hem of the original shorts. The hand in the side view
+// interrupts both seams, including a narrow gap under the thumb.
+const clothSeams=[
+  [[[172,319],[195,326],[214,330.9],[237,333.1],[258,331.4],[276,328],[303,319]],
+   [[149,422.6],[174,427.9],[200,431.1],[237,434],[276,431.2],[299,427.7],[323,423.3]]],
+  [[[187,322],[198,326.6],[216,330.4],[229,331.3],[250,329.4],[279,322.7],[307,314]],
+   [[168,423],[185,427],[203,429],[239,430.9],[258,430],[293,424.3],[320,418.4]]],
+  [[[198,334],[214,326.7],[232,322.3],[282,312.2]],
+   [[199,431.2],[218,427.6],[249,425.9],[270,426.7],[292,428.6]]],
+  [[[183,321.8],[205,317.9],[231,314.6],[261,315.7],[285,315.7],[301,313]],
+   [[163,425.1],[184,426.7],[216,431],[244,434.8],[255,437.6],[280,435.3],[316,428.8]]],
+  [[[175,319.8],[202,319.5],[240,320],[278,319.5],[305,319.8]],
+   [[151,426.8],[184,433.1],[214,436.3],[240,437.9],[266,436.3],[296,433.1],[329,426.8]]]
+];
+function toneCloth(view,x,y,warm,r) {
+  if((view===1||view===3)&&x<164) return 0;
+  const [belt,hem]=clothSeams[view];
+  const d=Math.min(y-plateCurve(x,belt),plateCurve(x,hem)-y);
+  const neutral=toneRamp(40,2,warm);
+  // Fade out at the last warm texels of the waist and hand. In these
+  // antialiased pixels a geometric boundary alone can tint a fingertip.
+  const band=toneRamp(-1.25,1.25,d+.74*(neutral-.5))*toneRamp(41,15,warm);
+  if(view!==2 || !band || x<205 || x>285) return band;
+  const hand=profileArmCoverage(x,y);
+  const a=neutral*(1-toneRamp(125,170,r));
+  return band*(.35*(1-hand)+.65*a);
+}
+
+// Trace the two small regions once per plate. A single byte encodes the
+// fraction of hair or fabric vs skin. The original lighting and pose drive
+// this mask, even after changing skin tone or muscle heat.
+const toneMasks=new WeakMap();
+function toneMask(reference,frame) {
+  const known=toneMasks.get(reference);
+  if(known && known.frame===frame) return known;
+  const view=Math.min(frame,8-frame);
+  const mask=new Uint8Array(480*442);
+  for(const [x0,y0,x1,y1] of [[188,0,309,107],[148,308,336,442]]) {
+    for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++) {
+      const i=y*480+(frame>4?479-x:x);
+      const r=reference[i*4],warm=r-reference[i*4+2];
+      if(r<=16) continue;
+      mask[i]=Math.round(255*(y<107?toneHair(view,x,y,r,warm):toneCloth(view,x,y,warm,r)));
+    }
+  }
+  const info={frame,view,mask};
+  toneMasks.set(reference,info);
+  return info;
+}
+
+// Blend both layers by the same amount at a partially exposed kneecap.
+// A strong skin-tone change should not look like a patch in the heat map.
+function originalInk(i,opacity,customSkin) {
+  return customSkin && opacity && i>=500*480 && i<561*480?255-(255-opacity)*.37:opacity;
+}
+
+function originalAppearance(image,reference,frame,look,map,heat) {
+  if(!look?.skin && !look?.hair && !look?.shorts) return image;
+  const skin=toneFormula('skin',look.skin),cloth=toneFormula('shorts',look.shorts);
+  const hair=toneFormula('hair',look.hair);
+  const out=new Uint8ClampedArray(image);
+  const {mask,view}=toneMask(reference,frame);
+  const painted=map?.keys.map(key=>!!heat?.[key]);
+  const start=skin||hair?0:308*480;
+  const end=skin?reference.length/4:cloth?442*480:107*480;
+  for(let i=start,k=4*start;i<end;i++,k+=4) {
+    const r=reference[k];
+    if(r<=16) continue;
+    const material=i<mask.length?mask[i]:0;
+    const lit=painted && painted[map.zone[i]]?originalInk(i,map.opacity[i],skin):0;
+    if(!material && (!skin || lit===255)) continue;
+    const y=Math.floor(i/480);
+    if(!material && !lit && r>=48 && (y<55 || y>65)) {
+      out[k]=skin[0][image[k]];
+      out[k+1]=skin[1][image[k+1]];
+      out[k+2]=skin[2][image[k+2]];
+      continue;
+    }
+    const part=y<107?hair:cloth;
+    const exposed=1-lit/255;
+    const skinWeight=skin?exposed*(1-material/255)*eyeLight(view,frame>4?479-i%480:i%480,y):0;
+    const tint=part?material/255:0;
+    if(!skinWeight && !tint) continue;
+    const visible=y<107 && material?toneRamp(15,26,r):toneRamp(24,48,r);
+    const lum=Math.round(.30*image[k]+.59*image[k+1]+.11*image[k+2]);
+    for(let j=0;j<3;j++) {
+      const v=image[k+j];
+      let delta=skinWeight?skinWeight*(skin[j][v]-v):0;
+      if(tint && y<107) delta+=tint*(1-.38*toneRamp(65,97,y))*(hair[j][Math.min(99,lum)]-v);
+      else if(tint) delta+=tint*(cloth[j][lum]-v);
+      out[k+j]=v+delta*visible;
+    }
+  }
+  return out;
+}
+
+/* ===== js\character\original-contours.js ===== */
+
+
+// All landmarks are on the original plates. Mirror just the coordinates
+// on the last three views. Never mirror the actual drawing or its light.
+const deltoids=[
+  [[[119,195],[128,205],[135,207],[145,202],[157,197],[166,188],[177,173],[188,159],[194,149],[195,141]]],
+  [[[160,191],[168,199],[175,197],[180,188],[192,171],[211,147],[216,141]],
+   [[275,140],[283,167],[295,184],[305,194],[320,199],[337,204],[344,199],[350,188]]],
+  [],
+  [[[155,181],[162,186],[176,192],[191,187],[205,170],[211,153],[213,142]],
+   [[296,142],[302,174],[311,187],[324,192],[337,184],[341,177]]],
+  [[[121,186],[130,192],[142,194],[154,192],[165,188],[178,175],[185,165],[186,141]]]
+];
+const frontChest=[[165,198],[171,207],[179,216],[190,220],[205,220],[219,218],[230,213],[237,207]];
+const obliqueChest=[[176,195],[181,204],[190,214],[201,218],[212,216],[228,208],[242,217],[257,220],[269,219],[282,213],[292,199]];
+const elbowFolds=[
+  [[[78,251],[94,258],[109,265],[116,267],[131,261],[146,252]]],
+  [[[124,254],[142,257],[160,265],[171,263],[184,256],[197,249]],
+   [[316,248],[332,255],[348,263],[355,264],[369,256],[383,249]]],
+  [],
+  [[[113,255],[125,258],[145,263],[162,272],[174,271],[185,266]],
+   [[321,268],[340,264],[355,263],[370,255],[393,251]]],
+  [[[78,257],[94,266],[106,273],[119,274],[135,269],[151,265]]]
+];
+const collar=[
+  [[203,114],[209,125],[215,138],[223,144],[230,146],[237,151]],
+  [[198,130],[215,139],[232,149],[243,147],[262,144],[273,139],[280,125],[285,114]],
+  [[214,156],[232,141],[246,135],[260,132],[274,128],[284,117]],
+  [[210,126],[226,119],[248,121],[270,124],[286,121]],
+  [[205,114],[224,117],[240,119]]
+];
+
+// Trace the shadow of each armpit, including the partly hidden arm
+// and the front edge of the biceps on oblique views.
+const armFolds=[
+  {left:[[179,163],[191,162],[204,166],[220,163],[240,160],[264,155]],
+   split:[[193,128],[206,132],[216,132],[232,123],[248,114],[267,104]]},
+  {left:[[175,179],[192,176],[201,177],[208,182],[217,188],[230,187],[247,188],[255,190],[275,189]],
+   right:[[177,295],[194,296],[211,300],[225,305],[238,309],[244,314],[259,315]],
+   near:[[192,340],[206,333],[215,336],[228,341],[244,349],[255,355],[264,358]]},
+  null,
+  {left:[[182,210],[198,212],[209,210],[221,207],[233,202],[246,195],[256,185]],
+   right:[[178,337],[195,329],[205,325],[215,322],[228,318],[238,315],[256,311]],
+   split:[[184,165],[198,165],[215,159],[238,148],[258,137],[270,129]]},
+  {left:[[180,166],[193,162],[216,166],[228,165],[248,157],[268,151]]}
+];
+const calfFolds=[
+  [[[144,537],[158,542],[175,556],[186,558],[205,543]]],
+  [[[175,541],[186,546],[199,555],[213,554],[232,542]],
+   [[266,551],[283,556],[292,551],[301,541],[315,535],[330,542]]],
+  [[[211,548],[226,554],[242,555],[254,546],[268,533],[277,535],[296,541]]],
+  [[[171,551],[181,553],[194,543],[208,535],[220,540],[234,549]],
+   [[270,548],[284,541],[297,534],[308,536],[319,544],[337,550]]],
+  [[[144,553],[163,547],[174,539],[187,534],[205,544]]]
+];
+const thighBoundary=[null,[[475,310],[510,307],[521,304],[535,298],[545,292],[560,285]],
+  [[475,264],[510,263],[525,262],[538,259],[552,254],[561,253]],
+  [[475,194],[511,194],[526,192],[540,189],[549,185],[558,179]]];
+const lumbar=[
+  [[250,179],[264,200],[282,216],[301,223],[320,218]],
+  [[255,172],[268,186],[284,200],[298,209],[309,205],[322,192]],
+  [[250,311],[265,295],[282,278],[294,270],[322,275]]
+];
+
+function originalContours(source,zone,opacity,keys,angle) {
+  const view=Math.min(angle,360-angle)/45;
+  const at=(x,y)=>480*y+(angle>180?479-x:x);
+  const k=name=>keys.indexOf(name);
+  const shoulder=k('shoulders'),chest=k('chest'),back=k('back'),core=k('core');
+  const biceps=k('biceps'),triceps=k('triceps'),forearm=k('forearms');
+  const profile=view===2,oblique=view===1 || view===3;
+  const rear=view>=3;
+  const folds=armFolds[view];
+  const center=view===0?474:479;
+  for(let y=114;y<=285;y++) {
+    if(profile && y>178) break;
+    const left=folds?plateCurve(y,folds.left):0;
+    const right=oblique?plateCurve(y,folds.right):center-left;
+    const outer=folds?.split?plateCurve(y,folds.split):0;
+    const inner=view===1?plateCurve(y,folds.near):450;
+    for(let x=69;x<=409;x++) {
+      const i=at(x,y),key=zone[i];
+      if(source[i*4]<43 || source[4*i]-source[4*i+2]<9) continue;
+      if(!key && (y>152 || y<116 || x<160 || x>328)) continue;
+      const far=x<238;
+      const col=oblique || profile || far?x:center-x;
+      const side=oblique && !far?1:0;
+      if(y<153 && y<plateCurve(col,collar[view])) {
+        zone[i]=0;opacity[i]=0;continue;
+      }
+      if(y<=152) opacity[i]=255;
+      if(profile) {
+        const top=132+.011*(x-255)**2;
+        const edge=290-.031*(y-159)**2;
+        const cap=195-21*((x-251)/31)**2;
+        if(y>=top && x<=edge && y<=cap) zone[i]=shoulder;
+        else if(y<168) zone[i]=x<246?chest:back;
+        continue;
+      }
+      // Follow each shoulder over the upper arm and around the chest.
+      if(y<=207 && y>=141) {
+        const cap=plateCurve(col,deltoids[view][side]);
+        const crest=141+Math.min(4,Math.abs((far?x:479-x)-164)*.11);
+        if(y>=crest && y<=cap) {zone[i]=shoulder;continue;}
+      }
+      if(y<=151) {
+        const start=view===0?144+.002*(col-185)**2:144-.075*(col-244);
+        zone[i]=rear || y<start?back:chest;
+        continue;
+      }
+      if(y>=(rear?180:184) && (x<left || x>right)) {
+        const elbow=plateCurve(col,elbowFolds[view][side]);
+        const front=rear?x<outer:view===1?x<=inner:col>=outer;
+        zone[i]=y>=elbow?forearm:front?biceps:triceps;
+      } else if(!rear) {
+        const border=plateCurve(col,view===0?frontChest:obliqueChest);
+        const farPectoral=oblique && x<216;
+        zone[i]=y<=border || (farPectoral && y<213)?chest:core;
+      } else if(y<251 || key===triceps || key===biceps) zone[i]=back;
+    }
+  }
+
+  if(rear) for(let y=251;y<=323;y++) {
+    const left=plateCurve(y,lumbar[view-3]);
+    const right=view===3?plateCurve(y,lumbar[2]):479-left;
+    for(let x=175;x<=310;x++) {
+      const i=at(x,y);
+      if(zone[i]===core || zone[i]===back) zone[i]=x<left || x>right?core:back;
+    }
+  }
+
+  // Front: keep the kneecap inside the quadriceps until the shin.
+  // Rear: wrap the two heads of the calf around the fold of the knee.
+  const calves=k('calves'),front=k('quads'),backLeg=k('hamstrings');
+  for(let y=480;y<=582;y++) {
+    const divide=view===0?480:view===4?0:plateCurve(y,thighBoundary[view]);
+    for(let x=135;x<=344;x++) {
+      const i=at(x,y);
+      if(zone[i]!==front && zone[i]!==backLeg && zone[i]!==calves) continue;
+      const col=oblique || profile || x<238?x:(view===0?472:479)-x;
+      const side=oblique && x>=238?1:0;
+      const edge=plateCurve(col,calfFolds[view][side]);
+      zone[i]=y>=edge?calves:x<=divide?front:backLeg;
+    }
+  }
+}
+
+/* ===== js\character\original-canvas.js ===== */
+
+
+
+
+
+
+
+// Keep the old 480 × 800 artwork at native resolution. Reuse decoded plates
+// but never read back the canvas that was already changed by another edit.
+const plateAssets=new Map();
+const plateJobs=new WeakMap();
+const originalW=480, originalH=800;
+function originalCanvas() {
+  const c=document.createElement('canvas');
+  c.width=originalW;c.height=originalH;
+  return c;
+}
+async function loadPlateAsset(id) {
+  if(plateAssets.has(id)) return plateAssets.get(id);
+  const pending=(async()=>{
+    const image=new Image();
+    const variable=id.endsWith('.png')?getComputedStyle(document.documentElement)
+      .getPropertyValue('--anatomy-'+id.slice(0,-4)).trim():'';
+    image.src=variable?variable.replace(/^url\(["']?|["']?\)$/g,''):anatomyImage(id);
+    await image.decode();
+    return image;
+  })();
+  plateAssets.set(id,pending);
+  try {return await pending;} catch(error) {plateAssets.delete(id);throw error;}
+}
+
+const plateSources=new WeakMap();
+function originalSource(image) {
+  if(!plateSources.has(image)) {
+    const ctx=originalCanvas().getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(image,0,0);
+    plateSources.set(image,ctx.getImageData(0,0,originalW,originalH).data);
+  }
+  return plateSources.get(image);
+}
+
+// Priority and split contours are the same as the original eight-view map.
+// Cache the winning muscle at each pixel. This prevents a different colour
+// from showing through a neighbouring mask.
+const plateMaps=new Map();
+async function originalMap(angle,number) {
+  if(plateMaps.has(angle)) return plateMaps.get(angle);
+  const pending=buildOriginalMap(angle,number);
+  plateMaps.set(angle,pending);
+  try {return await pending;} catch(error) {plateMaps.delete(angle);throw error;}
+}
+async function buildOriginalMap(angle,number) {
+  const layers=muscleLayers(angle);
+  const order=MASK_PRIORITY;
+  const names=order.map(key=>number+'-'+key+'.png');
+  const [body,images]=await Promise.all([loadPlateAsset(number+'-body.webp'),Promise.all(names.map(loadPlateAsset))]);
+  // Keep a compact two-byte-per-pixel index, not 72 decoded mask bitmaps.
+  for(const name of names) plateAssets.delete(name);
+  const ctx=originalCanvas().getContext('2d',{willReadFrequently:true});
+  const count=originalW*originalH;
+  const zone=new Uint8Array(count),opacity=new Uint8Array(count);
+  const keys=[''];
+  for(let i=0;i<order.length;i++) {
+    for(const layer of layers.filter(l=>l.mask===order[i])) {
+      ctx.clearRect(0,0,originalW,originalH);
+      ctx.save();
+      if(layer.contour) {
+        ctx.beginPath();
+        if(layer.inverse) ctx.rect(0,0,originalW,originalH);
+        for(const [j,[x,y]] of layer.contour.entries()) j?ctx.lineTo(x,y):ctx.moveTo(x,y);
+        ctx.closePath();ctx.clip('evenodd');
+      }
+      ctx.drawImage(images[i],0,0,originalW,originalH);
+      ctx.restore();
+      const pixels=ctx.getImageData(0,0,originalW,originalH).data;
+      const key=keys.push(layer.muscle)-1;
+      for(let j=0;j<count;j++) {
+        const a=pixels[j*4+3];
+        if(a && !zone[j]) {zone[j]=key;opacity[j]=a;}
+      }
+    }
+  }
+  return calibrateOriginalMap(originalSource(body),{zone,opacity,keys},angle);
+}
+
+// Only the newly decoded map is writable. Keep the source pixels and
+// the shared layer list intact so a repeat render is identical.
+function calibrateOriginalMap(source,map,angle) {
+  const {zone,opacity,keys}=map;
+  finishSkinMask(source,zone,opacity,angle);
+  if(angle===90 || angle===270) refineProfile$3(source,zone,opacity,keys,angle===270);
+  originalContours(source,zone,opacity,keys,angle);
+  return map;
+}
+
+// In both profiles the near arm covers the trunk and part of the thigh.
+// Correct coarse masks that cross the arm outline.
+function refineProfile$3(source,zone,opacity,keys,mirrored) {
+  const index=name=>keys.indexOf(name);
+  const front=index('biceps'),back=index('triceps'),forearm=index('forearms');
+  const core=index('core'),chest=index('chest'),shoulder=index('shoulders'),spine=index('back');
+  for(let y=162;y<=439;y++) {
+    const row=y*originalW;
+    for(let x=188;x<=303;x++) {
+      const i=row+(mirrored?originalW-1-x:x);
+      const k=zone[i],a=profileArmCoverage(x,y);
+      const skin=source[i*4]>48 && source[i*4]-source[i*4+2]>=15;
+      if(!k && !skin) continue;
+      // A sloping fold at the elbow separates the triceps from the
+      // forearm. The shoulder cap follows the curved edge of the deltoid.
+      const cap=195-21*((x-251)/31)**2;
+      if(y<199 && x>=216 && x<=290 && skin && (y<cap || k===shoulder)) {
+        const name=y<=cap?shoulder:x<235?chest:x<262?front:back;
+        zone[i]=name;opacity[i]=255;
+      } else if(skin && y<=208 && x>=277 && k!==shoulder) {
+        const boundary=171+.67*(x-277)+.016*(x-277)**2;
+        zone[i]=y<boundary?spine:back;
+        opacity[i]=255;
+      } else if(y>=351+.16*(x-236)) {
+        if(a>.01 || k===forearm || keys[k]==='glutes') {
+          zone[i]=0;opacity[i]=0;
+        }
+      } else if((a>.12 && k!==shoulder) || (skin && x>271 && y>=202 && y<=313)) {
+        const t=Math.max(0,Math.min(1,(x-249)/35));
+        const elbow=258+11*t*t*(3-2*t)-3*Math.sin(Math.PI*t);
+        const split=264-9*Math.max(0,Math.min(1,(y-222)/36));
+        zone[i]=y>=elbow?forearm:x<split?front:back;
+        opacity[i]=skin && x>271?255:Math.round(a*255);
+      } else if(k!==shoulder && x<254) {
+        const belt=321-(x-235)*.213;
+        if(x<240 && y<218-.014*(x-208)**2) {
+          zone[i]=chest;opacity[i]=255;
+        } else if(y>=196 && y<belt) {
+          zone[i]=core;opacity[i]=255;
+        } else if(y>=belt) {
+          zone[i]=0;opacity[i]=0;
+        }
+      } else if(y>=220 && (k===forearm || k===back || k===front || y>=311 && keys[k]==='glutes')) {
+        const flank=y<321-(x-235)*.213 || y<318 && skin;
+        zone[i]=flank?core:0;opacity[i]=flank?255:0;
+      }
+    }
+  }
+}
+
+// Stop the paint at a slanted wrist line and above each bare foot.
+// Coordinates are on the original illustrations.
+const ankleCenters=[[165,305],[195,307],null,[196,314],[168,312]];
+const wristLines=[[68,405,354,.52],[110,384,353,.54],null,[96,400,351,.5],[68,412,358,.5]];
+function paintLimit(angle,x,y) {
+  const view=Math.min(angle,360-angle)/45;
+  if(angle>180) x=originalW-1-x;
+  if(y<114 || y>694) return 0;
+  if(y>=680) {
+    const axis=view===2?262:ankleCenters[view][x<238?0:1];
+    const tilt=view===2?.18:x<238?-.23:.23;
+    const end=(view===3?691:689)+tilt*(x-axis);
+    return Math.max(0,Math.min(1,end+.75-y));
+  }
+  if(y<325 || y>=441) return 1;
+  if(view===2) {
+    const end=351+.16*(x-236);
+    if(y>=end && (y<=425 || profileArmCoverage(x,y)>.01)) return 0;
+    return 1;
+  }
+  if(x>149 && x<330) return y>=336 && y<=417?0:1;
+  const [left,right,h,tilt]=wristLines[view];
+  const cut=h+Math.min(10,tilt*(x<240?x-left:right-x));
+  return Math.min(1,Math.max(0,cut+1-y));
+}
+
+// Preserve a quiet area over each kneecap. The old holes were jagged
+// and touched the silhouette. Both knees now have a continuous rim.
+function kneeTint(x,y,view) {
+  if(view>1 || y<502 || y>558) return 1;
+  const a=x<237;
+  const t=(y-529)/23;
+  const center=view===0?(a?182-3*t:291+3*t):(a?195+2*t:288+4*t);
+  const radius=(view===0?14:12)*(1-.18*t);
+  const d=((x-center)/radius)**2+t*t;
+  const f=Math.max(0,Math.min(1,(d-.06)/1.16));
+  return .37+.63*f*f*(3-2*f);
+}
+
+// The legacy masks sometimes stop a few pixels before a neighbouring
+// muscle. Grow labels only through visible skin, never across clothing,
+// air, a hand or a foot. This is done once per direction.
+function finishSkinMask(source,zone,opacity,angle) {
+  const w=originalW;
+  const holes=new Uint8Array(zone.length),queue=[];
+  const view=Math.min(angle,360-angle)/45;
+  for(let y=0;y<originalH;y++) for(let x=0;x<w;x++) {
+    const i=y*w+x, k=i*4;
+    const limit=paintLimit(angle,x,y);
+    if(!limit) {zone[i]=0;opacity[i]=0;continue;}
+    if(y<142 || source[k]<49 || source[k]-source[k+2]<15) continue;
+    if(!zone[i]) {
+      if(view===2 && y>=327 && y<427) continue;
+      holes[i]=1;
+    }
+    const xx=angle>180?w-1-x:x;
+    opacity[i]=Math.round(255*limit*kneeTint(xx,y,view));
+  }
+  const offsets=[-w,w,-1,1];
+  for(let i=w;i<zone.length-w;i++) if(holes[i]) {
+    for(const d of offsets) if(zone[i+d] && !holes[i+d]) {
+      zone[i]=zone[i+d];queue.push(i);break;
+    }
+  }
+  for(let j=0;j<queue.length;j++) {
+    const i=queue[j];
+    for(const d of offsets) if(holes[i+d] && !zone[i+d]) {
+      zone[i+d]=zone[i];
+      queue.push(i+d);
+    }
+  }
+}
+
+// Composition is synchronous. Reuse two scratch canvases even while
+// changing the preview. Only the finished, independent ImageData is retained.
+let tintTools;
+function originalTint(source,map,heat,bare,customSkin) {
+  const {zone,opacity,keys}=map;
+  const palette=keys.map(key=>{
+    const tint=heat[key];
+    return tint?[...tint.color.match(/\d+/g).map(Number),Number(tint.opacity)]:null;
+  });
+  if(!tintTools) {
+    const ctx=originalCanvas().getContext('2d',{willReadFrequently:true});
+    const coat=originalCanvas().getContext('2d');
+    tintTools={ctx,coat,ink:ctx.createImageData(originalW,originalH)};
+  }
+  const {ctx,coat,ink}=tintTools;
+  ink.data.fill(0);
+  for(let i=0,k=0;i<zone.length;i++,k+=4) {
+    const color=palette[zone[i]];
+    // Sample the neutral light here. A warm garment or a darker skin
+    // must not change where a muscle starts or how its colour is scaled.
+    const warmth=bare[k]-bare[k+2];
+    if(!color || bare[k]<43 || warmth<9) continue;
+    ink.data[k]=color[0];ink.data[k+1]=color[1];ink.data[k+2]=color[2];
+    ink.data[k+3]=originalInk(i,opacity[i],customSkin)*color[3]*Math.min(1,(bare[k]-42)/34,(warmth-8)/15);
+  }
+  coat.putImageData(ink,0,0);
+  ctx.putImageData(new ImageData(source,originalW,originalH),0,0);
+  ctx.globalCompositeOperation='color';
+  ctx.drawImage(coat.canvas,0,0);
+  return ctx.getImageData(0,0,originalW,originalH).data;
+}
+
+// Only appearance and lighting vary. No diary or body data enters rendering.
+async function drawOriginal(canvas,settings,frame,heat=null) {
+  const look=originalLook(settings?.look);
+  const styleKey=JSON.stringify(look);
+  let job=plateJobs.get(canvas);
+  if(!job || job.styleKey!==styleKey) {
+    job={styleKey,views:new Map(),sequence:0};
+    plateJobs.set(canvas,job);
+  }
+  const id=++job.sequence;
+  const stale=()=>plateJobs.get(canvas)!==job || job.sequence!==id;
+  const angle=45*frame, number=String(angle).padStart(3,'0');
+  const key=number+JSON.stringify(heat);
+  let view=job.views.get(key);
+  if(view) job.views.delete(key);
+  else {
+    try {
+      const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),heat?originalMap(angle,number):null]);
+      if(stale()) return false;
+      const source=originalSource(image);
+      const styled=originalAppearance(source,source,frame,look,map,heat);
+      const pixels=map?originalTint(styled,map,heat,source,look?.skin):styled;
+      view=pixels===source?image:new ImageData(pixels,originalW,originalH);
+      if(look?.style || look?.glasses || look?.hat || look?.beard) {
+        const ctx=originalCanvas().getContext('2d',{willReadFrequently:true});
+        if(view instanceof ImageData) ctx.putImageData(view,0,0);
+        else ctx.drawImage(view,0,0);
+        drawHeadwear(ctx,frame,look);
+        view=ctx.canvas;
+      }
+    } catch(error) {
+      if(stale()) return false;
+      throw error;
+    }
+  }
+  job.views.set(key,view);
+  if(job.views.size>8) job.views.delete(job.views.keys().next().value);
+  if(canvas.width!==originalW) canvas.width=originalW;
+  if(canvas.height!==originalH) canvas.height=originalH;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  if(view instanceof ImageData) ctx.putImageData(view,0,0);
+  else ctx.drawImage(view,0,0);
+  job.visible={frame};
+  canvas.dataset.originalView=String(angle);
+  return true;
+}
+
+// A tap uses the currently displayed plate. Decode colour labels on demand
+// even in plain view. A later turn or style change invalidates a pending tap.
+async function originalHit(canvas,clientX,clientY) {
+  const box=canvas.getBoundingClientRect();
+  const scale=Math.min(box.width/originalW,box.height/originalH);
+  if(!scale) return null;
+  const x=Math.floor(originalW/2+(clientX-box.left-box.width/2)/scale);
+  const y=Math.floor(originalH/2+(clientY-box.top-box.height/2)/scale);
+  if(x<0 || x>=originalW || y<114 || y>705) return null;
+  const view=plateJobs.get(canvas)?.visible;
+  if(!view) return null;
+  const {frame}=view;
+  const angle=45*frame,number=String(angle).padStart(3,'0');
+  if(!view.pick) {
+    const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),originalMap(angle,number)]);
+    if(view!==plateJobs.get(canvas)?.visible) return null;
+    const source=originalSource(image);
+    view.pick=(x,y)=>{
+      const i=y*originalW+x;
+      if(i<0 || !map.zone[i] || map.opacity[i]<=20) return null;
+      const j=4*i;
+      if(source[j]<=55 || source[j]-source[j+2]<15) return null;
+      return {muscle:map.keys[map.zone[i]],row:Math.floor(i/originalW)};
+    };
+  }
+  return view.pick(x,y);
+}
+
+/* ===== js\character\original-gestures.js ===== */
+
+
+// Both the editor and Progress use the same eight stops. Only the map
+// in Progress opens a muscle sheet after a tap.
+function originalGestures(stage,canvas,{current,rotate,select}) {
+  let drag=null,point=null,interaction=0;
+  const frame=n=>((n%8)+8)%8;
+  stage.addEventListener('keydown',e=>{
+    if(e.target!==stage || (e.key!=='ArrowLeft' && e.key!=='ArrowRight')) return;
+    e.preventDefault();
+    rotate(frame(current()+(e.key==='ArrowRight'?1:-1)));
+  });
+  stage.addEventListener('pointerdown',e=>{
+    interaction++;
+    point=null;
+    if(drag) {drag.tap=false;return;}
+    if(!e.isPrimary || e.button!==0 || e.target.closest('figcaption,button,select')) return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:current(),time:e.timeStamp,tap:e.target===canvas};
+    stage.setPointerCapture?.(e.pointerId);
+    stage.style.cursor='grabbing';
+  });
+  const moved=e=>Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>7;
+  stage.addEventListener('pointermove',e=>{
+    if(!drag || drag.id!==e.pointerId) return;
+    if(moved(e)) drag.tap=false;
+    const steps=Math.round((drag.x-e.clientX)/Math.max(38,stage.clientWidth*.17));
+    const next=frame(drag.start+steps);
+    if(next!==current()) rotate(next);
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(name,e=>{
+    if(!drag || drag.id!==e.pointerId) return;
+    const tap=name==='pointerup' && drag.tap && !moved(e) && e.timeStamp-drag.time<600;
+    drag=null;
+    stage.style.cursor='';
+    if(!tap || !select || stage.closest('dialog') || canvas.getAttribute('aria-busy')==='true') return;
+    point={x:e.clientX,y:e.clientY,time:e.timeStamp};
+  });
+  // Wait for the browser's click before opening a sheet. On touchscreens a
+  // sheet opened on pointerup would receive that click on its own backdrop.
+  stage.addEventListener('click',async e=>{
+    const tap=point;
+    point=null;
+    if(!tap || e.timeStamp-tap.time>750 || Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>8) return;
+    if(Number(canvas.dataset.originalView)!==current()*45) return;
+    const id=interaction;
+    const hit=await originalHit(canvas,tap.x,tap.y).catch(()=>null);
+    if(hit && id===interaction && canvas.isConnected && !stage.closest('dialog')) select(hit);
+  });
+}
+
 /* ===== js\anatomy360.js ===== */
 /* ============================================================
    Вращающаяся карта мышц: 8 кадров (шаг 45°) фотографической
    фигуры, плавный поворот перетаскиванием + послойная подсветка
    групп мышц по проценту нагрузки.
    ============================================================ */
+
+
 
 
 
@@ -14734,36 +16075,40 @@ function frameHtml(index, heat, prefix) {
  * @param {'goal'|'share'} mode — как считать цвет
  */
 let figureId = 0;
-function anatomy360Html(pct = {}, mode = 'goal', character = null) {
+function anatomy360Html(pct = {}, mode = 'goal', character = null, original = null) {
+  const custom=!!(character || original);
   const prefix = 'muscle-clip-' + (++figureId);
-  const heat = muscleHeat(pct, mode);
-  const clips = character ? '' : Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
-  const definitions = `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${clips}</defs></svg>`;
-  const frames = character ? `<canvas class="f360-athlete" role="img" aria-label="Ваш персонаж и нагрузка мышц"></canvas>
+  const heat = character ? null : muscleHeat(pct, mode);
+  const description = original && heat ? Object.entries(heat).map(([key,{value}])=>
+    MUSCLE_LABEL[key]+' '+Number(value.toFixed(1)).toLocaleString('ru-RU')+'%'
+  ).join(', ') : '';
+  const clips = custom ? '' : Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
+  const definitions = custom ? '': `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${clips}</defs></svg>`;
+  const frames = custom ? `<canvas class="${character?'f360-athlete':'f360-original'}" width="480" height="800" role="img" aria-label="Ваш персонаж и нагрузка мышц"${description?` aria-description="${description}"`:''}></canvas>
       <span class="f360-status" role="status">Загружаем модель…</span>` :
     Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, heat, prefix)).join('');
   const dots = Array.from({ length: 8 }, (_, k) =>
     `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-pressed="${k===0}" aria-label="${VIEW_NAME[k * 45]}"></button>`
   ).join('');
   return `<div class="f360 ${character?'f360--model':''}" data-angle="0">${definitions}
-    <div class="f360__stage" data-stage>
+    <div class="f360__stage" data-stage${original?' tabindex="0" role="group" aria-label="Ракурс мужской фигуры"':''}>
       ${frames}
       <span class="f360__badge" data-badge>Спереди</span>
     </div>
-    ${character?'<button class="f360-toggle" data-heat aria-pressed="true">Показать без подсветки</button>':''}
+    ${(character || original)?'<button class="f360-toggle" data-heat aria-pressed="true">Показать без подсветки</button>':''}
     <div class="f360__legend"><span>меньше</span><i class="f360__grad"></i><span>больше</span></div>
     <div class="f360__nav">
       <button class="f360__arrow" data-dir="-1" aria-label="Повернуть влево">‹</button>
       <div class="f360__dots">${dots}</div>
       <button class="f360__arrow" data-dir="1" aria-label="Повернуть вправо">›</button>
     </div>
-    <div class="f360__hint">Тяните фигуру — поворот плавный</div>
+    <div class="f360__hint">${!character && original?'Тяните для поворота · нажмите на мышцу':'Тяните фигуру — поворот плавный'}</div>
   </div>`;
 }
 
 
 /** Навешивает плавное вращение: перетаскивание, кнопки, точки */
-function mountAnatomy360(root = document,pct={},mode='goal') {
+function mountAnatomy360(root = document,pct={},mode='goal',original=null,onMuscle=null) {
   const fig = root.querySelector('.f360');
   if (!fig) return;
   const frames = [...fig.querySelectorAll('.f360-frame')];
@@ -14782,13 +16127,45 @@ function mountAnatomy360(root = document,pct={},mode='goal') {
     },
     onError() { status.textContent='Не удалось загрузить модель. Доступна карта «Анатомия».'; },
   });
+  const plate=fig.querySelector('.f360-original');
+  let shown=-1,lit=true,request=0;
+  async function paintPlate(frame) {
+    if(!plate || !original || shown===frame) return;
+    shown=frame;
+    const id=++request;
+    plate.setAttribute('aria-busy','true');
+    const render=colors=>drawOriginal(plate,original,frame,colors).catch(()=>null);
+    let ok=await render(lit?heat:null);
+    if(request!==id) return;
+    const missingMask=!ok && lit;
+    if(missingMask) {
+      // A missing colour mask should not hide a perfectly good body image.
+      ok=await render(null);
+      if(request!==id) return;
+      if(ok) {lit=false;showHeat(false);}
+    }
+    plate.setAttribute('aria-busy','false');
+    status.hidden=ok && !missingMask;
+    if(!ok) {
+      shown=-1;
+      status.textContent='Не удалось загрузить ракурс. Попробуйте повернуть фигуру.';
+      return;
+    }
+    if(missingMask) status.textContent='Подсветка недоступна. Повторите попытку.';
+    plate.setAttribute('aria-label',nameForFrame(frame)+(lit?' · Нагрузка мышц':' · Без подсветки'));
+    badge.textContent=nameForFrame(frame);
+  }
   const toggle=fig.querySelector('[data-heat]');
-  toggle?.addEventListener('click',()=>{
-    const show=toggle.getAttribute('aria-pressed')!=='true';
+  function showHeat(show) {
     toggle.setAttribute('aria-pressed',String(show));
     toggle.textContent=show?'Показать без подсветки':'Показать нагрузку';
     fig.querySelector('.f360__legend').style.visibility=show?'visible':'hidden';
-    viewer.update({heat:show?heat:null});
+  }
+  toggle?.addEventListener('click',()=>{
+    const show=toggle.getAttribute('aria-pressed')!=='true';
+    showHeat(show);
+    if(plate) {lit=show;shown=-1;paintPlate(Math.round(normalize(pos))%N);}
+    else if(viewer) viewer.update({heat:show?heat:null});
   });
 
   let pos = 0;
@@ -14796,7 +16173,7 @@ function mountAnatomy360(root = document,pct={},mode='goal') {
   const normalize = (v) => ((v % N) + N) % N;
 
   const paint = () => {
-    const p = normalize(pos);
+    const p = normalize(original?Math.round(pos):pos);
     viewer?.update({angle:p*DEG_PER_FRAME});
     const i0 = Math.floor(p);
     const i1 = (i0 + 1) % N;
@@ -14809,13 +16186,14 @@ function mountAnatomy360(root = document,pct={},mode='goal') {
       fr.style.zIndex = o > 0.5 ? '2' : '1';
     });
     const near = Math.round(p) % N;
+    paintPlate(near);
     dots.forEach(d => {
       const selected=Number(d.dataset.goto)===near;
       if(d.classList.contains('is-on')===selected) return;
       d.classList.toggle('is-on',selected);
       d.setAttribute('aria-pressed',String(selected));
     });
-    if (badge) badge.textContent = nameForFrame(near);
+    if (badge && !plate) badge.textContent = nameForFrame(near);
     fig.dataset.angle = String(Math.round(near * DEG_PER_FRAME));
   };
 
@@ -14826,6 +16204,7 @@ function mountAnatomy360(root = document,pct={},mode='goal') {
 
   const animateTo = (next, duration = 320) => {
     stopAnim();
+    if(original) {pos=normalize(Math.round(next));paint();return;}
     const start = pos;
     let delta = normalize(next) - normalize(start);
     if (delta > N / 2) delta -= N;
@@ -14853,49 +16232,55 @@ function mountAnatomy360(root = document,pct={},mode='goal') {
     b.addEventListener('click', () => animateTo(Math.round(pos) + Number(b.dataset.dir)));
   }
 
-  let dragging = false;
-  let lastX = 0;
-  let lastT = 0;
-  let vel = 0;
+  if(original && plate) {
+    originalGestures(stage,plate,{
+      current:()=>Math.round(normalize(pos))%N,
+      rotate:next=>{clearTimeout(stage._wt);animateTo(next);},
+      select:onMuscle?hit=>onMuscle(hit.muscle):null
+    });
+  } else {
+    let dragging = false;
+    let lastX = 0;
+    let lastT = 0;
+    let vel = 0;
 
-  stage.addEventListener('pointerdown', (e) => {
-    stopAnim();
-    dragging = true;
-    lastX = e.clientX;
-    lastT = performance.now();
-    vel = 0;
-    stage.style.cursor = 'grabbing';
-    stage.setPointerCapture?.(e.pointerId);
-  });
+    stage.addEventListener('pointerdown', (e) => {
+      stopAnim();
+      dragging = true;
+      lastX = e.clientX;
+      lastT = performance.now();
+      vel = 0;
+      stage.style.cursor = 'grabbing';
+      stage.setPointerCapture?.(e.pointerId);
+    });
 
-  stage.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const now = performance.now();
-    const dx = e.clientX - lastX;
-    const dt = Math.max(16, now - lastT);
-    lastX = e.clientX;
-    lastT = now;
-    const width = stage.clientWidth || 320;
-    const dPos = (-dx / width) * (viewer?4.5:2.4);
-    pos = normalize(pos + dPos);
-    vel = dPos / (dt / 1000);
-    stage.classList.add('is-moving');
-    paint();
-  });
+    stage.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const now = performance.now();
+      const dx = e.clientX - lastX;
+      const dt = Math.max(16, now - lastT);
+      lastX = e.clientX;
+      lastT = now;
+      const width = stage.clientWidth || 320;
+      const dPos = (-dx / width) * (viewer?4.5:2.4);
+      pos = normalize(pos + dPos);
+      vel = dPos / (dt / 1000);
+      stage.classList.add('is-moving');
+      paint();
+    });
 
-  const finish = () => {
-    if (!dragging) return;
-    dragging = false;
-    stage.style.cursor = '';
-    stage.classList.remove('is-moving');
-    if(!viewer) animateTo(Math.round(normalize(pos + vel * 0.08)), 220);
-  };
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      stage.style.cursor = '';
+      stage.classList.remove('is-moving');
+      if(!viewer) animateTo(Math.round(normalize(pos + vel*.08)), 220);
+    };
 
-  stage.addEventListener('pointerup', finish);
-  stage.addEventListener('pointercancel', finish);
-  stage.addEventListener('pointerleave', () => {
-    if (dragging) finish();
-  });
+    stage.addEventListener('pointerup', finish);
+    stage.addEventListener('pointercancel', finish);
+    stage.addEventListener('pointerleave',finish);
+  }
 
   stage.addEventListener(
     'wheel',
@@ -15360,6 +16745,286 @@ function periodBins(from, to, max = 12) {
   return bins;
 }
 
+/* ===== js\character\original-editor.js ===== */
+
+
+
+
+
+
+
+const plateViews=['Спереди','Спереди слева','Слева','Сзади слева','Сзади','Сзади справа','Справа','Спереди справа'];
+const plateLabels={skin:'Тон кожи',hair:'Цвет волос',shorts:'Цвет боксеров',style:'Причёска',
+  beard:'Борода',glasses:'Очки',hat:'Головной убор',fabric:'Цвет ткани'};
+const plateColors={...originalTones,fabric:originalFabric};
+const plateTabs={hair:'Волосы',face:'Лицо',extras:'Аксессуары',kit:'Боксеры'};
+const plateSamples={chest:92,back:76,shoulders:35,biceps:82,triceps:47,forearms:22,
+  core:52,glutes:67,quads:100,hamstrings:58,calves:18};
+
+function styleRow(part) {
+  const label=plateLabels[part],colors=plateColors[part];
+  const choices=Object.entries(colors||originalStyles[part]);
+  return `<div class="oc-row" data-row="${part}" role="group" aria-label="${label}">
+    <div class="oc-title">${label}<span data-title="${part}"></span></div>
+    <div class="${colors?'oc-tones':'oc-cards'}" style="--count:${choices.length}">
+      ${choices.map(([id,item])=>colors?
+        `<button type="button" data-tone="${part}" data-shade="${id}" style="--swatch:${item[1]}" title="${item[0]}" aria-label="${label}, ${item[0].toLowerCase()}"></button>`:
+        `<button type="button" data-choice="${part}" data-option="${id}"><canvas aria-hidden="true" width="128" height="104"></canvas><span>${item}</span></button>`
+      ).join('')}
+    </div>
+  </div>`;
+}
+
+// Static thumbnails preview one change in isolation. Only the large
+// preview uses the combined draft. Reuse one full-size drawing surface.
+async function styleCards(root) {
+  const plate=document.createElement('canvas'),temp=document.createElement('canvas');
+  temp.width=480;temp.height=800;
+  const ctx=temp.getContext('2d');
+  for(const angle of [0,1]) {
+    await drawOriginal(plate,null,angle);
+    for(const button of root.querySelectorAll('[data-choice]')) {
+      if(!root.isConnected) return;
+      const {choice,option}=button.dataset;
+      if((choice==='hat')!==(angle===1)) continue;
+      ctx.drawImage(plate,0,0);
+      if(option!=='source') drawHeadwear(ctx,angle,{[choice]:option});
+      const card=button.querySelector('canvas');
+      card.hidden=false;
+      const c=card.getContext('2d');
+      c.imageSmoothingQuality='high';
+      const [x,y,w]={
+        style:[238,0,116],hat:[244,0,136],glasses:[238,25,94],beard:[238,36,102]
+      }[choice];
+      c.drawImage(temp,x-w/2,y,w,w*card.height/card.width,0,0,card.width,card.height);
+    }
+  }
+}
+
+function plateMarkup(load) {
+  const undo=`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M8 5 3 10l5 5 M4 10h10a6 6 0 0 1 6 6v2"/></svg>`;
+  return `<div class="oc-layout">
+    <div class="oc-model">
+      <div class="oc-bar">
+        <div class="oc-modes" role="group" aria-label="Просмотр">
+          <button type="button" data-mode-view="face">Лицо</button>
+          <button type="button" data-mode-view="body">В полный рост</button>
+          <button type="button" data-mode-view="map">Мышцы</button>
+        </div>
+        <button type="button" data-expand aria-label="Увеличить" aria-haspopup="dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/><path d="m5 5 14 14m0-14L5 19"/>
+          </svg>
+        </button>
+      </div>
+      <div class="oc-stage" tabindex="0" role="group" aria-label="Поворот персонажа">
+        <canvas data-figure-out width="480" height="800" role="img"></canvas>
+        <div class="oc-recovery" hidden>
+          <div role="status">Не удалось загрузить ракурс</div>
+          <button type="button" data-retry>Повторить</button>
+        </div>
+      </div>
+      <div class="oc-stepper">
+        <button type="button" data-rotate="-1" aria-label="Повернуть влево">‹</button>
+        ${plateViews.map((name,i)=>`<button type="button" class="oc-dot" aria-label="${name}" data-view="${i}"></button>`).join('')}
+        <button type="button" data-rotate="1" aria-label="Повернуть вправо">›</button>
+      </div>
+      <div class="oc-light" role="group" aria-label="Подсветка мышц" hidden>
+        <button type="button" data-sample="groups">${load?'Моя нагрузка':'Пример'}</button>
+        ${[0,25,50,75,100].map(v=>`<button type="button" data-sample="${v}">${v}%</button>`).join('')}
+      </div>
+    </div>
+    <div class="oc-controls">
+      <div class="oc-tabs" role="group" aria-label="Настройка внешности">
+        ${Object.entries(plateTabs).map(([id,title])=>`<button type="button" data-look-tab="${id}">${title}</button>`).join('')}
+      </div>
+      <div class="oc-options">
+        <section data-look-panel="hair">${styleRow('style')}${styleRow('hair')}
+          <button type="button" data-uncover hidden>Снять головной убор</button>
+        </section>
+        <section data-look-panel="face">${styleRow('skin')}${styleRow('beard')}</section>
+        <section data-look-panel="extras">${styleRow('glasses')}${styleRow('hat')}${styleRow('fabric')}</section>
+        <section data-look-panel="kit">${styleRow('shorts')}</section>
+      </div>
+      <div class="oc-actions">
+        <button type="button" data-undo-fit aria-label="Отменить изменение" title="Отменить">${undo}</button>
+        <button type="button" data-redo-fit aria-label="Повторить изменение" title="Повторить">${undo}</button>
+        <button type="button" data-random-look>Случайный образ</button>
+        <button type="button" data-reset>Сбросить</button>
+      </div>
+    </div>
+    <dialog class="oc-inspect" aria-label="Просмотр персонажа"></dialog>
+  </div>`;
+}
+
+function mountOriginalEditor(root,options={}) {
+  root.innerHTML=plateMarkup(options.load);
+  const one=sel=>root.querySelector(sel);
+  const stage=one('.oc-stage'),canvas=one('[data-figure-out]'),model=one('.oc-model');
+  const recovery=one('.oc-recovery');
+  const dialog=one('.oc-inspect'),expand=one('[data-expand]');
+  const past=[],future=[];
+  let look=originalLook(options.saved?.look),frame=0,serial=0;
+  let tab='hair',mode='face',sample='groups';
+  const checked=(selector,test)=>{
+    for(const b of root.querySelectorAll(selector)) b.setAttribute('aria-pressed',String(test(b.dataset)));
+  };
+
+  function sync() {
+    one('.oc-layout').dataset.section=tab;
+    checked('[data-choice]',d=>(look?.[d.choice]||'source')===d.option);
+    checked('[data-tone]',d=>(look?.[d.tone]||'source')===d.shade);
+    checked('[data-look-tab]',d=>d.lookTab===tab);
+    for(const panel of root.querySelectorAll('[data-look-panel]')) panel.hidden=panel.dataset.lookPanel!==tab;
+    for(const [key,palette] of Object.entries(plateColors)) {
+      one('[data-title="'+key+'"]').textContent=palette[look?.[key]||'source'][0];
+    }
+    one('[data-row=fabric]').hidden=!look?.hat;
+    one('[data-uncover]').hidden=!look?.hat;
+    one('[data-undo-fit]').disabled=!past.length;
+    one('[data-redo-fit]').disabled=!future.length;
+    one('[data-reset]').disabled=!look;
+  }
+  async function render() {
+    const id=++serial;
+    checked('[data-view]',d=>Number(d.view)===frame);
+    checked('[data-mode-view]',d=>d.modeView===mode);
+    checked('[data-sample]',d=>d.sample===sample);
+    model.dataset.focus=mode;
+    one('.oc-light').hidden=mode!=='map';
+    const values=sample==='groups'?options.load||plateSamples:Object.fromEntries(MUSCLES.map(k=>[k,Number(sample)]));
+    const heat=mode==='map'?muscleHeat(values,'goal'):null;
+    canvas.setAttribute('aria-busy','true');
+    recovery.hidden=true;
+    if(options.apply) options.apply.disabled=true;
+    const ok=await drawOriginal(canvas,{look},frame,heat).catch(()=>false);
+    if(id!==serial) return;
+    canvas.hidden=!ok;
+    recovery.hidden=ok;
+    canvas.setAttribute('aria-busy','false');
+    if(!ok) return;
+    canvas.setAttribute('aria-label','Персонаж · '+plateViews[frame]+' · '+frame*45+'°');
+    if(options.apply) options.apply.disabled=false;
+    root.dataset.rendered=String(id);
+  }
+  function rotate(next) {frame=next;render();}
+  originalGestures(stage,canvas,{current:()=>frame,rotate});
+  function edit(next) {
+    const normalized=originalLook(next);
+    if(JSON.stringify(normalized)!==JSON.stringify(look)) {
+      past.push(look);
+      if(past.length>40) past.shift();
+      future.length=0;
+      look=normalized;
+    }
+    sync();render();
+  }
+  function revise(from,to) {
+    if(!from.length) return;
+    to.push(look);look=from.pop();
+    sync();render();
+  }
+  function randomStyle() {
+    const draft={};
+    for(const [part,palette] of Object.entries({...plateColors,...originalStyles})) {
+      const keys=Object.keys(palette);
+      draft[part]=keys[Math.floor(Math.random()*keys.length)];
+    }
+    return draft;
+  }
+  expand.hidden=typeof dialog.showModal!=='function';
+  expand.addEventListener('click',()=>{
+    if(dialog.open) {dialog.close();return;}
+    dialog.append(model);
+    dialog.showModal();
+    expand.setAttribute('aria-label','Вернуться к настройкам');
+    expand.focus({preventScroll:true});
+  });
+  dialog.addEventListener('close',()=>{
+    one('.oc-layout').prepend(model);
+    expand.setAttribute('aria-label','Увеличить');
+    expand.focus({preventScroll:true});
+  });
+  root.addEventListener('click',e=>{
+    const b=e.target.closest('button');
+    if(!b || !root.contains(b)) return;
+    const d=b.dataset;
+    if('retry' in d) {loadCards();return render();}
+    if('undoFit' in d) return revise(past,future);
+    if('redoFit' in d) return revise(future,past);
+    if('reset' in d) return edit(undefined);
+    if('randomLook' in d) return edit(randomStyle());
+    if('uncover' in d) return edit({...look,hat:'source'});
+    if(d.lookTab) {
+      tab=d.lookTab;
+      mode=tab==='kit'?'body':'face';
+      one('.oc-options').scrollTop=0;
+      sync();
+    } else if(d.tone || d.choice) {
+      const key=d.tone||d.choice;
+      if(key==='shorts' && mode==='face') mode='body';
+      if(key==='skin' && mode==='map') mode='face';
+      return edit({...look,[key]:d.option||d.shade});
+    } else if(d.modeView) mode=d.modeView;
+    else if(d.sample) sample=d.sample;
+    else if(d.rotate) return rotate((frame+Number(d.rotate)+8)%8);
+    else if('view' in d) return rotate(Number(d.view));
+    else return;
+    render();
+  });
+  options.apply?.addEventListener('click',()=>options.save(originalSettings({look})));
+  function loadCards() {
+    // Keep every text option accessible on a partial asset download.
+    styleCards(root).catch(()=>root.querySelectorAll('.oc-cards canvas').forEach(c=>c.hidden=true));
+  }
+  sync();render();loadCards();
+}
+
+/* ===== js\views\original-figure.js ===== */
+
+
+
+
+
+function malePlateAvailable() {
+  const {character,gender}=state.settings;
+  return state.settings.useOriginalMale===true || (character?.model||gender)!=='f';
+}
+
+function savedOriginal() {
+  if(!malePlateAvailable()) return null;
+  return originalSettings(state.settings.originalMale);
+}
+
+function openOriginalMale(load) {
+  if(document.getElementById('original-male-editor')) return;
+  const modal=sheet({title:'Внешность',closeOnMask:false,body:'<div data-original-editor></div>',id:'original-male-editor'});
+  const apply=document.createElement('button');
+  apply.type='button';
+  apply.className='oc-apply';
+  apply.dataset.apply='';
+  apply.textContent='Сохранить';
+  modal.el.querySelector('.sheet__close').before(apply);
+  mountOriginalEditor(modal.el.querySelector('[data-original-editor]'),{
+    apply,
+    saved:state.settings.originalMale,load,
+    save(value) {
+      const previous=state.settings;
+      state.settings={...previous,originalMale:originalSettings(value),useOriginalMale:true};
+      if(!save({immediate:true})) {
+        state.settings=previous;
+        toast('Не удалось сохранить образ. Освободите место на устройстве.');
+        return;
+      }
+      modal.close();
+      refresh();
+      toast('Образ сохранён');
+    },
+  });
+}
+
 /* ===== js\views\health.js ===== */
 
 
@@ -15651,6 +17316,8 @@ function importHealthSheet(from) {
 
 
 
+
+
 let period = 'month';
 const progressPanels = new Set();
 let stepsDaysLimit = 30;
@@ -15677,6 +17344,7 @@ function renderProgress() {
       ...muscleProgress(s.sessionsEff, period, periodDays),
     };
   });
+  const original=savedOriginal();
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
   const sports = sportBreakdown(from, isoDate(new Date()));
   const endurance = enduranceStats(from, to);
@@ -15771,15 +17439,15 @@ function renderProgress() {
       </details>
     </div>
 
-    <div class="section-title"><h2>Прогресс по мышцам</h2><button class="link" data-action="character">Персонаж</button></div>
+    <div class="section-title"><h2>Прогресс по мышцам</h2>${original?'<button class="link" data-edit-original>Внешность</button>':'<button class="link" data-action="character">Персонаж</button>'}</div>
     <div class="pad">
       <div class="card card--pad bodymap-card">
-        ${state.settings.character ? `<div class="segmented" data-figure-mode>
+        ${!original && state.settings.character ? `<div class="segmented" data-figure-mode>
           <button data-figure="character" aria-pressed="${!state.settings.classicMap}" class="${state.settings.classicMap?'':'is-on'}">Мой персонаж</button>
           <button data-figure="classic" aria-pressed="${!!state.settings.classicMap}" class="${state.settings.classicMap?'is-on':''}">Анатомия</button>
         </div>` : ''}
         <div class="anatomy-wrap">
-          ${anatomy360Html(mMap, 'goal', state.settings.classicMap ? null : state.settings.character)}
+          ${anatomy360Html(mMap, 'goal', original || state.settings.classicMap ? null : state.settings.character,original)}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
@@ -15790,7 +17458,7 @@ function renderProgress() {
             .slice()
             .sort((a, b) => b.pct - a.pct || b.sessionsEff - a.sessionsEff)
             .map((s) => {
-              const shown = s.pct >= 100 ? '100' : s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
+              const shown = musclePercent(s.pct);
               const width = s.pct;
               const color = heatColor(s.pct);
               const info = `${fmt(s.sessionsEff, 2)}/${fmt(mTarget, 2)}`;
@@ -15942,7 +17610,8 @@ function renderProgress() {
       }) + `<div class="view">${body}</div>`,
     mount() {
       health.mount();
-      mountAnatomy360(document,mMap);
+      document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalMale(mMap));
+      mountAnatomy360(document,mMap,'goal',original,openMuscleSheet);
       for (const button of document.querySelectorAll('[data-figure]')) {
         button.addEventListener('click', () => {
           const classic = button.dataset.figure === 'classic';
@@ -15989,6 +17658,83 @@ function renderProgress() {
 
 
 /* ---------- свод по одной мышце ---------- */
+// The list and the detail ring use the same localised labels. A rounded
+// near-target value should not read as 100% while the goal is still open.
+function musclePercent(pct) {
+  if(pct>=100) return '100';
+  if(pct>=99.5) return fmt(Math.min(99.9,pct),1);
+  return fmt(pct,pct<10?1:0);
+}
+
+// Display the same saved build twice. Only the chosen muscle's colour
+// changes between adjacent periods. A change in load is not a tape reading.
+function muscleComparison(muscle,periods,target) {
+  const clothed=muscle==='glutes';
+  const date=d=>d.slice(2).split('-').reverse().join('.');
+  const figures=periods.map(({from,to,pct,title,eff},index)=>{
+    const percent=musclePercent(pct)+'%';
+    const label=MUSCLE_LABEL[muscle]+', '+title.toLowerCase()+', '+percent;
+    return `<figure style="--load-color:${heatColor(pct)}" data-load-pct="${pct}">
+      <figcaption>${title}<span>${date(from)} – ${date(to)}</span></figcaption>
+      ${clothed?'':`<canvas width="480" height="800" data-load-view="${index}" aria-label="${label}"></canvas>`}
+      <strong>${percent}</strong><span>${fmt(eff,2)} из ${fmt(target,2)}</span>
+    </figure>`;
+  }).join('');
+  const title=clothed?(periods.length>1?'Нагрузка по периодам':'Нагрузка за всё время'):
+    (periods.length>1?'Сравнить на фигуре':'Нагрузка на фигуре');
+  const help=clothed?'Ягодицы закрыты шортами. Цвет показан рядом с процентом.':
+    (periods.length===1?'':'Размеры обеих фигур одинаковые. ')+'Цвет показывает выполнение цели для выбранной группы мышц.';
+  return `<details class="mprog__compare">
+    <summary>${title}</summary>
+    <div class="mprog__figures">${figures}</div>
+    <p>${help}</p>
+    <button type="button" class="link" data-load-retry hidden>Повторить загрузку фигуры</button>
+  </details>`;
+}
+
+function mountMuscleComparison(root,original,muscle,periods) {
+  const details=root.querySelector('.mprog__compare');
+  if(!details || muscle==='glutes') return;
+  const frame=({back:4,triceps:3,hamstrings:4,calves:4})[muscle] || 0;
+  const retry=details.querySelector('[data-load-retry]');
+  const views=[...details.querySelectorAll('[data-load-view]')];
+  let pending=false,done=false;
+  async function paint() {
+    if(!details.open || done || pending) return;
+    pending=true;
+    retry.hidden=true;
+    details.setAttribute('aria-busy','true');
+    try {
+      await Promise.all(views.map((canvas,i)=>{
+        const palette=muscleHeat({[muscle]:periods[i].pct},'goal');
+        return drawOriginal(canvas,original,frame,{[muscle]:palette[muscle]});
+      }));
+      done=true;
+      details.classList.remove('is-unavailable');
+    } catch {
+      details.classList.add('is-unavailable');
+      retry.hidden=false;
+    } finally {
+      pending=false;
+      details.setAttribute('aria-busy','false');
+    }
+  }
+  details.addEventListener('toggle',()=>{
+    if(!details.open) return;
+    // Keep the entire pair visible on short phone screens when possible.
+    // The surrounding sheet owns the scroll position, not the main page.
+    const scroller=details.closest('.sheet__body');
+    if(scroller) {
+      const area=scroller.getBoundingClientRect(),box=details.getBoundingClientRect();
+      if(box.bottom>area.bottom && box.top>area.top) {
+        scroller.scrollTop+=Math.min(box.top-area.top,box.bottom-area.bottom+8);
+      }
+    }
+    paint();
+  });
+  retry.addEventListener('click',paint);
+}
+
 function openMuscleSheet(muscle) {
   const isWeek = period === 'week';
   const { from, to, days } = progressRange(period);
@@ -15997,13 +17743,20 @@ function openMuscleSheet(muscle) {
   const prevFrom = isoDate(addDays(parseDate(from), -days));
 
   const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
-  const prev = muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
+  const prev = period==='all' ? null :
+    muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
   const { pct, rawPct } = muscleProgress(eff, period, days);
-  const goalDone = pct >= 10 ? String(Math.round(pct)) : pct.toFixed(1);
+  const goalDone = musclePercent(pct);
   const avgIntensity = cur.sets > 0 ? cur.score / cur.sets : 0;
 
-  const delta = cur.sessions - prev.sessions;
+  const original=savedOriginal();
+  const periods=[{from,to,pct,eff,title:period==='all'?'Всё время':'Сейчас'}];
+  if(period!=='all') periods.unshift({
+    from:prevFrom,to:prevTo,title:'Ранее',eff:prev.sessionsEff,
+    pct:muscleProgress(prev.sessionsEff,period,days).pct
+  });
+  const delta = prev ? cur.sessions - prev.sessions : 0;
   const color = heatColor(pct);
   const status = eff >= target
       ? "Цель выполнена"
@@ -16032,30 +17785,32 @@ function openMuscleSheet(muscle) {
           <b>${goalDone}%</b><span>${periodLabel(period)}</span>
         </div>
         <div class="mprog__info">
-          <div class="mprog__status" style="color:${color}">${status}</div>
+          <div class="mprog__status" style="--tone:${color}">${status}</div>
           <div class="mprog__sub">${subtitle}</div>
           <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}" ${period === 'all' ? 'hidden' : ''}>
-            ${delta > 0 ? "+" : ""}${delta} к прошлому периоду
+            Всего тренировок <span class="nowrap">${prev?.sessions??0} → ${cur.sessions}</span>
           </div>
         </div>
       </div>
 
-      <div class="metrics" style="margin-top:14px">
-        <div class="metric"><div class="metric__v">${eff.toFixed(1)}</div><div class="metric__l">Тренировок (взвеш.)</div></div>
+      <div class="metrics mprog__totals" style="margin-top:14px">
+        <div class="metric"><div class="metric__v">${fmt(eff, 2)}</div><div class="metric__l metric__l--wrap">Взвешенных тренировок</div></div>
         <div class="metric"><div class="metric__v">${cur.sets}</div><div class="metric__l">Подходов</div></div>
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
+      ${original?muscleComparison(muscle,periods,target):''}
       <div class="section-title" style="margin-top:16px"><h2>Цель выбранного периода</h2></div>
-      <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
+      <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${fmt(avgIntensity, 2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
 
       <div class="section-title" style="margin-top:16px"><h2>Последний раз</h2></div>
       <div class="hint-box">${cur.lastDate ? fmtDateFull(new Date(cur.lastDate), true) : "Пока не было"}</div>
 
       <div class="section-title" style="margin-top:16px"><h2>Упражнения</h2></div>
-      <div class="card">${topRows}</div>
+      <div class="card mprog__exercises">${topRows}</div>
     `,
   });
+  if(original) mountMuscleComparison(sh.el,original,muscle,periods);
   return sh;
 }
 
@@ -16558,7 +18313,7 @@ function characterSession() {
       Object.assign(state,next);
       const alternate=source==='profile'?'free':'profile';
       state.settings={...previous,character:characterSettings(drafts[source].c),
-        altCharacter:characterSettings(drafts[alternate].c),classicMap:false};
+        altCharacter:characterSettings(drafts[alternate].c),classicMap:false,useOriginalMale:false};
       success=save({immediate:true});
       if(!success) Object.assign(state,old,{settings:previous});
       return success;
@@ -17261,10 +19016,14 @@ function refreshCloudLabel() { showStatus(statusText); }
 
 
 
+
+
+
 let installOpen = false;
 
 function renderProfile() {
   const s = state.settings;
+  const original = malePlateAvailable();
   const stats = totalStats();
   const streak = currentStreak();
   const program = (state.programs || []).find((p) => p.id === state.activeProgramId);
@@ -17274,14 +19033,23 @@ function renderProfile() {
     <div class="pad" style="margin-top:4px">
       <div class="card card--pad profile-head">
         <div class="row">
-          <button class="avatar character-avatar" data-action="character" aria-label="Настроить персонажа">${s.character ? '<canvas aria-hidden="true"></canvas>' : escapeHtml(initialsOf(s.name))}</button>
+          <button class="avatar character-avatar" data-action="${original?'original-male':'character'}" aria-label="Настроить персонажа">${original && s.originalMale?
+            s.originalMale.look?'<canvas class="oc-avatar" width="480" height="800" aria-hidden="true"></canvas>':
+            `<img class="oc-avatar" src="${anatomyImage('000-body.webp')}" alt="">`:
+            !original && s.character ? '<canvas aria-hidden="true"></canvas>' : escapeHtml(initialsOf(s.name))}</button>
           <div class="grow" style="min-width:0">
             <div class="h2 ellipsis">${escapeHtml(s.name || 'Без имени')}</div>
             <div class="muted">${weight ? fmt(weight, 1) + ' кг · ' : ''}${stats.workouts} ${plural(stats.workouts, 'тренировка', 'тренировки', 'тренировок')}</div>
           </div>
           <button class="btn btn--icon btn--soft" data-action="edit-profile" aria-label="Изменить профиль">${icon('edit', 18)}</button>
         </div>
-        <button class="character-link" data-action="character">${icon('sparkles',19)}<span class="grow">Мой персонаж</span><small>${s.character?'Изменить':'Создать'}</small>${icon('chevronRight',15)}</button>
+        <button class="character-link${original?' oc-link':''}" data-action="${original?'original-male':'character'}">
+          ${icon('sparkles',19)}<span class="grow">${original?'Внешность персонажа':'Мой персонаж'}</span>
+          <small>${(original?s.originalMale:s.character)?'Изменить':'Настроить'}</small>${icon('chevronRight',15)}
+        </button>
+        <button class="character-link oc-secondary" data-action="${original?'character':'original-male'}">
+          ${icon('user',19)}<span class="grow">${original?'Женский персонаж':'Мужской персонаж'}</span>${icon('chevronRight',15)}
+        </button>
         <div class="metrics" style="margin-top:14px">
           <div class="metric metric--accent"><div class="metric__v">${streak}</div><div class="metric__l">Дней подряд</div></div>
           <div class="metric"><div class="metric__v">${fmtVolume(stats.volume)}</div><div class="metric__l">Всего объём</div></div>
@@ -17469,7 +19237,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.15.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.16.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -17482,9 +19250,11 @@ function renderProfile() {
     html: topbar({ title: 'Профиль' }) + `<div class="view">${body}</div>`,
     mount() {
       const avatar=document.querySelector('.character-avatar canvas');
-      if(avatar) mountSavedFigure(avatar,{zoom:'face',onError:()=>{
-        avatar.parentElement.textContent=initialsOf(s.name);
-      }});
+      if(!avatar) return;
+      const onError=()=>{if(avatar.isConnected) avatar.parentElement.textContent=initialsOf(s.name);};
+      if(avatar.classList.contains('oc-avatar')) {
+        drawOriginal(avatar,savedOriginal(),0).catch(onError);
+      } else mountSavedFigure(avatar,{zoom:'face',onError});
     },
   };
 }
@@ -17633,7 +19403,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.15.0',
+    sub: 'Дневник тренировок v2.16.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -18016,8 +19786,7 @@ function studioControls(options) {
     <div class="look-subheading"><b>Черты лица</b><button class="look-link" data-reset-features>Сбросить</button></div>
     ${Object.entries(faceFeatures).map(([key,title])=>studioRange(key,title,c.features[key],-100)).join('')}`;
   const hasMeasurements=free || Object.keys(profile.values).length>0;
-  return `${choices('model',c)}
-    ${free?`<div class="look-free-actions">
+  return `${free?`<div class="look-free-actions">
       <button class="look-row" data-character-tab="sizes">
         ${icon('ruler',18)}<span>Свои размеры<small data-sizes-caption>${sizeCaption(sizes,c,profile)}</small></span>${icon('chevronRight',15)}
       </button>${comparisonButton(options.paired)}
@@ -18735,12 +20504,20 @@ async function openCharacter() {
   await loadSavedPortraits(state.portrait,state.freePortrait).catch(()=>{});
   if(document.getElementById('character-studio')) return;
   const session=characterSession();
+  // The original male has its own editor. Open either 3D draft as female,
+  // preserving existing female settings and leaving storage alone on cancel.
+  for(const {c} of Object.values(session.drafts)) {
+    if(c.model==='f') continue;
+    if(c.hair===characterSettings(null,'m').hair) c.hair=characterSettings(null,'f').hair;
+    c.model='f';
+    c.beard='none';
+  }
   let active=session.active, draft=session.drafts[active];
   let tab='body',angle=0,zoom='body',until='',pending=false,expanded=false;
   let paired=false,reference=null,lens=defaultLens,side=0;
   let profile,current,dates,view,catalogModel,activeInput,sizeStart,mark='height',heightGuide=false;
   const sh=sheet({
-    title:'Персонаж', id:'character-studio', closeOnMask:false, body:studioLayout(),
+    title:'Женский персонаж', id:'character-studio', closeOnMask:false, body:studioLayout(),
     foot:`<button data-undo aria-label="Отменить изменение" title="Отменить">${undoIcon}</button>
       <button data-redo aria-label="Повторить изменение" title="Повторить">${undoIcon}</button>
       <button data-random aria-label="Случайный образ" title="Случайный образ">${icon('sparkles',19)}</button>
@@ -19248,10 +21025,6 @@ async function openCharacter() {
     }
     else if(d.key) {
       if(d.key==='build') draft.c=applyFigurePreset(c,d.choice);
-      if(d.key==='model' && c.model!==d.choice) {
-        if(c.hair===characterSettings(null,c.model).hair) c.hair=characterSettings(null,d.choice).hair;
-        if(d.choice==='f') c.beard='none';
-      }
       if(d.key==='faceType') {
         c.usePortrait=false;
         c.tintEyes=false;
@@ -19286,7 +21059,7 @@ async function openCharacter() {
 let filterGroup = 'all';
 let query = '';
 
-function eqIcon$3(eq) {
+function eqIcon$4(eq) {
   return EQUIPMENT[eq]?.icon || 'dumbbell';
 }
 
@@ -19323,7 +21096,7 @@ function renderExercises() {
             <div class="card list">
               ${exs.map(
                 (ex) => `<button class="list__row" data-action="open-exercise" data-id="${ex.id}">
-                  <span class="list__icon" style="background:${GROUPS[g].color}1a;color:${GROUPS[g].color}">${icon(eqIcon$3(ex.eq), 17)}</span>
+                  <span class="list__icon" style="background:${GROUPS[g].color}1a;color:${GROUPS[g].color}">${icon(eqIcon$4(ex.eq), 17)}</span>
                   <span class="grow">
                     <span class="list__label" style="display:block">${escapeHtml(ex.name)}</span>
                     <span class="list__sub">${equipmentLabel(ex.eq)} · ${levelLabel(ex.level)}${ex.custom ? ' · своё' : ''}</span>
@@ -19403,7 +21176,7 @@ function renderExerciseDetail(params) {
   const body = `
     <div class="pad">
       <div class="ex-hero" style="background:linear-gradient(140deg, ${g.color}26, transparent 70%)">
-        <div class="ex-hero__ic" style="background:${g.color}22;color:${g.color}">${icon(eqIcon$3(ex.eq), 30)}</div>
+        <div class="ex-hero__ic" style="background:${g.color}22;color:${g.color}">${icon(eqIcon$4(ex.eq), 30)}</div>
         <div class="h1" style="font-size:24px;margin-top:12px">${escapeHtml(ex.name)}</div>
         <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
           <span class="badge" style="background:${g.color}1f;color:${g.color}">${g.label}</span>
@@ -19417,8 +21190,8 @@ function renderExerciseDetail(params) {
       ${
         recs.sessions && !ex.time && !ex.sport
           ? `<div class="metrics" style="margin-top:14px">
-              <div class="metric"><div class="metric__v">${fmtNum$4(recs.maxWeight)}<small>кг</small></div><div class="metric__l">Макс. вес</div></div>
-              <div class="metric"><div class="metric__v">${fmtNum$4(recs.best1rm)}<small>кг</small></div><div class="metric__l">1ПМ (расчёт)</div></div>
+              <div class="metric"><div class="metric__v">${fmtNum$5(recs.maxWeight)}<small>кг</small></div><div class="metric__l">Макс. вес</div></div>
+              <div class="metric"><div class="metric__v">${fmtNum$5(recs.best1rm)}<small>кг</small></div><div class="metric__l">1ПМ (расчёт)</div></div>
               <div class="metric"><div class="metric__v">${recs.sessions}</div><div class="metric__l">Тренировок</div></div>
             </div>`
           : ''
@@ -19443,7 +21216,7 @@ function renderExerciseDetail(params) {
             ${alts.map((a) => {
               const ag = GROUPS[a.group] || g;
               return `<button class="list__row" data-action="open-exercise" data-id="${a.id}">
-                <span class="list__icon" style="background:${ag.color}1a;color:${ag.color}">${icon(eqIcon$3(a.eq), 17)}</span>
+                <span class="list__icon" style="background:${ag.color}1a;color:${ag.color}">${icon(eqIcon$4(a.eq), 17)}</span>
                 <span class="grow"><span class="list__label" style="display:block">${escapeHtml(a.name)}</span><span class="list__sub">${ag.label} · ${equipmentLabel(a.eq)}</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;
@@ -19463,7 +21236,7 @@ function renderExerciseDetail(params) {
                   <div class="grow">
                     <div class="hist-sets">${h.sets.map((s) => `<span class="set-pill">${formatSet(s, ex)}</span>`).join('')}</div>
                   </div>
-                  <div class="hist-row__vol num">${ex.time || ex.sport ? fmtNum$4(h.sets.reduce((n, s) => n + setMinutes(s, ex), 0)) + ' мин' : Math.round(h.volume)}</div>
+                  <div class="hist-row__vol num">${ex.time || ex.sport ? fmtNum$5(h.sets.reduce((n, s) => n + setMinutes(s, ex), 0)) + ' мин' : Math.round(h.volume)}</div>
                 </div>`
               )
               .join('')}
@@ -19483,7 +21256,7 @@ function renderExerciseDetail(params) {
   };
 }
 
-function fmtNum$4(n) {
+function fmtNum$5(n) {
   const v = Number(n) || 0;
   return Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
 }
@@ -19626,7 +21399,7 @@ function matchExercise(name) {
 const DATE_RE = /^(\d{1,2})[.\/-](\d{1,2})(?:[.\/-](\d{2,4}))?$/;
 const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TEXT_RE = /^(\d{1,2})\s+(янв|фев|мар|апр|ма[йя]|июн|июл|авг|сен|окт|ноя|дек)[а-я]*\.?\s*(\d{4})?/i;
-const MONTHS$5 = { янв: 1, фев: 2, мар: 3, апр: 4, май: 5, мая: 5, июн: 6, июл: 7, авг: 8, сен: 9, окт: 10, ноя: 11, дек: 12 };
+const MONTHS$6 = { янв: 1, фев: 2, мар: 3, апр: 4, май: 5, мая: 5, июн: 6, июл: 7, авг: 8, сен: 9, окт: 10, ноя: 11, дек: 12 };
 const SET_RE = /(?:^|[\s,;])(\d+(?:[.,]\d+)?)\s*(?:кг|kg|x|×|\*)\s*(\d+)(?:\s*(?:х|раз|повт\.?))?(?=[\s,;]|$)/gi;
 const REPS_ONLY_RE = /^(?:[^\d,;]+?)\s*((?:\d+\s*[,;]\s*)+\d+)$/;
 const MEASURE_RE = /(рост|вес|талия|живот|грудь|бёдра|бедра|бицепс|шея|бедро|голень|жир|ширина\s+плеч|предплечье|запястье|щиколотка|лодыжка|длина\s+руки|длина\s+ноги|hips|waist|belly|abdomen|wrist|ankle|chest|weight|height|shoulders|forearm|inseam|arm\s*length)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|см|cm|%)?/i;
@@ -19705,7 +21478,7 @@ function parseHistoryText(text) {
     }
     m = clean.match(DATE_TEXT_RE);
     if (m) {
-      const mon = MONTHS$5[(m[2] || '').toLowerCase().slice(0, 3)];
+      const mon = MONTHS$6[(m[2] || '').toLowerCase().slice(0, 3)];
       const y = m[3] ? Number(m[3]) : new Date().getFullYear();
       if (mon) return isoDate(new Date(y, mon - 1, Number(m[1])));
     }
@@ -20513,6 +22286,7 @@ function addSportToSession(sport) {
 
 
 
+
 /* ---------- хранилище навигации ---------- */
 const history = [];
 
@@ -21089,6 +22863,7 @@ action('all-photos', el => viewAllPhotos({ from: el.dataset.from, to: el.dataset
 /* профиль */
 action('edit-profile', () => editProfileSheet());
 action('character', () => openCharacter());
+action('original-male', () => openOriginalMale());
 action('weekly-goal', () => weeklyGoalSheet());
 action('rest-default', () => restDefaultSheet());
 action('toggle-auto-timer', () => {
@@ -21359,9 +23134,11 @@ let reloadingForUpdate = false;
 window.addEventListener('atlet-before-update', e => {
   if (!save({ immediate: true })) { e.preventDefault(); return; }
   restTimer.save();
-  // The studio may contain a private photo that has not been accepted yet.
-  // Never save it implicitly or discard the draft on an automatic reload.
-  if(document.getElementById('character-studio')) { e.preventDefault(); return; }
+  // Keep the user's unsaved fitting or portrait until the editor closes.
+  // An automatic update must neither commit it nor reload over the draft.
+  if(document.getElementById('character-studio') || document.getElementById('original-male-editor')) {
+    e.preventDefault(); return;
+  }
   reloadingForUpdate = true;
 });
 

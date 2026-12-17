@@ -5,6 +5,7 @@ import { debounce, uid } from './utils.js';
 import { photosForExport, storePhotos, saveImportBackup, clearPhotoStorage, discardPortrait, storedPortrait, validPortraitFit } from './photos.js';
 import { alignSportDuration } from './activity.js';
 import { characterSettings } from './character.js';
+import { originalSettings } from './character/original-look.js';
 import { checkedLabs } from './health.js';
 
 const KEY = 'atlet.state.v1';
@@ -118,6 +119,11 @@ export function migrate(data) {
     if(original.source==null && original.tintEyes==null && !data.portrait?.id &&
       typeof original.eyes==='string' && /^#[a-f0-9]{6}$/i.test(original.eyes)) c.tintEyes=true;
     next.settings.character=c;
+  }
+  if (next.settings.originalMale) {
+    const saved=next.settings.originalMale;
+    if(typeof saved==='object' && !Array.isArray(saved)) next.settings.originalMale=originalSettings(saved);
+    else delete next.settings.originalMale;
   }
   if (next.settings.altCharacter) next.settings.altCharacter = characterSettings(next.settings.altCharacter);
   for (const slot of portraitSlots) {

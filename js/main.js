@@ -31,6 +31,7 @@ import renderPrograms, {
 import renderJournal, { renderWorkoutDetail } from './views/journal.js';
 import renderProgress from './views/progress.js';
 import { openCharacter } from './views/character.js';
+import { openOriginalMale } from './views/original-figure.js';
 import renderProfile, {
   editProfileSheet, weeklyGoalSheet, restDefaultSheet, installHelpSheet, aboutSheet,
   doExport, doImport, doReset, doExportPrograms, doImportPrograms, themeSheet, applyTheme,
@@ -624,6 +625,7 @@ action('all-photos', el => viewAllPhotos({ from: el.dataset.from, to: el.dataset
 /* профиль */
 action('edit-profile', () => editProfileSheet());
 action('character', () => openCharacter());
+action('original-male', () => openOriginalMale());
 action('weekly-goal', () => weeklyGoalSheet());
 action('rest-default', () => restDefaultSheet());
 action('toggle-auto-timer', () => {
@@ -894,9 +896,11 @@ let reloadingForUpdate = false;
 window.addEventListener('atlet-before-update', e => {
   if (!save({ immediate: true })) { e.preventDefault(); return; }
   restTimer.save();
-  // The studio may contain a private photo that has not been accepted yet.
-  // Never save it implicitly or discard the draft on an automatic reload.
-  if(document.getElementById('character-studio')) { e.preventDefault(); return; }
+  // Keep the user's unsaved fitting or portrait until the editor closes.
+  // An automatic update must neither commit it nor reload over the draft.
+  if(document.getElementById('character-studio') || document.getElementById('original-male-editor')) {
+    e.preventDefault(); return;
+  }
   reloadingForUpdate = true;
 });
 

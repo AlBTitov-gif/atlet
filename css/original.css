@@ -1,0 +1,138 @@
+#original-male-editor .sheet__panel {width:min(100%,1030px);max-width:100%;height:min(94dvh,870px)}
+#original-male-editor .sheet__body {padding:0;overflow:hidden;flex:1;min-height:0;background:#0e1116}
+[data-original-editor] {height:100%;min-height:0}
+.oc-apply {background:var(--accent);color:#161d0b;border-radius:12px;min-height:36px;
+  font-size:14px;font-weight:700;padding:6px 14px;cursor:pointer}
+.oc-apply:disabled {opacity:.55}
+.character-avatar:has(.oc-avatar) {position:relative;background:#0a0c10}
+.character-avatar .oc-avatar {position:absolute;width:342%;max-width:none;left:-120%;top:0;height:auto}
+.character-link.oc-secondary {margin-top:4px;background:transparent;color:var(--text-2);font-size:14px;padding-block:10px}
+.character-link.oc-secondary .ic:first-child {color:inherit}
+
+.oc-layout {
+  --ink:#f3f5fa;--quiet:#a3afbf;--accent:#d1fa63;--line:#303640;
+  display:grid;grid-template-columns:minmax(0,1.1fr) minmax(354px,1fr);
+  height:100%;min-height:0;grid-template-rows:minmax(0,1fr);
+  color:var(--ink);font:500 15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  gap:14px;max-width:1050px;margin:auto;padding:14px;
+}
+.oc-layout * {box-sizing:border-box}
+.oc-layout [hidden] {display:none!important}
+.oc-layout button {font:inherit;font-weight:600;cursor:pointer;background:#222932;color:var(--ink);
+  border:1px solid transparent;border-radius:11px;padding:9px;min-height:40px;line-height:1.16}
+.oc-layout button:disabled {opacity:.36;cursor:default}
+.oc-layout button:focus-visible,.oc-stage:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.oc-model,.oc-controls {display:flex;flex-direction:column;min-height:0;min-width:0;border-radius:20px;
+  background:#161b22;border:1px solid #2a303a;overflow:hidden}
+.oc-model {background:#0a0c10}
+.oc-actions,.oc-bar,.oc-modes,.oc-stepper,.oc-tabs,.oc-light {display:flex;align-items:center;justify-content:center;flex:none}
+.oc-bar {gap:8px;padding:12px 10px 5px}
+.oc-modes {background:#1b2028;border-radius:13px;padding:3px;gap:2px}
+.oc-bar button,.oc-tabs button,.oc-light button {font-size:13px;min-height:34px;padding:7px 10px;background:none;color:var(--quiet)}
+.oc-modes button[aria-pressed=true],.oc-light button[aria-pressed=true] {background:#353d49;color:var(--ink)}
+.oc-layout [data-expand] {display:grid;place-items:center;min-width:34px;padding:0}
+.oc-layout [data-expand] path+path,.oc-inspect [data-expand] path:first-child {display:none}
+.oc-inspect [data-expand] path+path {display:block}
+.oc-stage {container-type:size;position:relative;display:grid;place-items:center;overflow:hidden;min-height:0;flex:1;
+  cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.oc-stage canvas {width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+.oc-model[data-focus=face] canvas {width:min(264cqw,307cqh,1450px);height:auto;max-width:none;
+  left:50%;top:50%;transform:translate(-50%,-9%);pointer-events:none}
+.oc-recovery {position:absolute;inset:0;display:grid;align-content:center;text-align:center;justify-items:center;
+  gap:6px;font-size:13px;cursor:auto}
+.oc-stepper {gap:3px;padding:4px 8px 12px}
+.oc-stepper button[data-rotate] {width:42px;height:42px;font-size:25px;padding:0 0 3px;border-radius:50%;margin:0 7px}
+.oc-stepper button.oc-dot {background:transparent;padding:0;width:22px;min-height:36px;border:none;position:relative}
+.oc-dot::before {content:'';position:absolute;inset:calc(50% - 4px);border-radius:50%;background:#3a424e}
+.oc-dot[aria-pressed=true]::before {background:var(--accent);transform:scale(1.38)}
+.oc-light {gap:2px;padding:0 5px 8px}
+.oc-light button {padding-inline:6px}
+.oc-tabs {gap:2px;padding:6px;border-bottom:1px solid var(--line)}
+.oc-tabs button {flex:auto;padding:10px 6px}
+.oc-tabs button[aria-pressed=true] {color:var(--accent);background:#2b3437}
+.oc-options {flex:1;min-height:0;padding:0 16px 12px;overflow-y:auto;overscroll-behavior:contain}
+.oc-title {display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:650;font-size:15px;margin:18px 0 10px}
+.oc-title span {font-weight:500;color:var(--quiet);font-size:13px}
+.oc-tones,.oc-cards {display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));gap:7px}
+.oc-cards button {background:#0a0c10;border:1px solid #343c49;padding:4px 2px 0;overflow:hidden}
+.oc-cards canvas {display:block;width:100%;height:clamp(54px,9dvh,88px);object-fit:contain}
+.oc-cards span {display:block;color:var(--quiet);font-size:12px;padding:8px 0}
+.oc-cards button[aria-pressed=true] {border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.oc-cards button[aria-pressed=true] span {color:var(--accent)}
+.oc-tones button {display:grid;place-items:center;min-width:0;min-height:44px;padding:0;background:transparent}
+.oc-tones button::before {content:'';border-radius:50%;width:min(80%,40px);aspect-ratio:1;
+  background:var(--swatch);box-shadow:inset 0 0 0 1px #ffffff30}
+.oc-tones button[aria-pressed=true]::before {outline:2px solid var(--accent);outline-offset:2px}
+.oc-layout [data-uncover] {background:none;color:var(--accent);font-size:13px;padding-inline:0}
+.oc-actions {border-top:1px solid var(--line);gap:6px;padding:10px}
+.oc-actions button {font-size:13px;padding-inline:9px}
+.oc-actions button:has(svg) {display:grid;place-items:center;flex:none;width:38px;padding:0}
+.oc-actions [data-redo-fit] svg {transform:scaleX(-1)}
+.oc-actions [data-random-look] {flex:1;color:var(--accent)}
+.oc-actions [data-reset] {background:none;color:var(--quiet)}
+.oc-inspect {inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;overflow:hidden;
+  border:0;background:#0a0c10;color:var(--ink);
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px)
+    max(8px,env(safe-area-inset-bottom,0px)) env(safe-area-inset-left,0px)}
+.oc-inspect::backdrop {background:#0a0c10}
+.oc-inspect .oc-model {height:100%;border:none}
+@media (hover:hover) {
+ .oc-layout button:not(:disabled):hover {border-color:#78818c}
+ .oc-layout button[aria-pressed=true]:hover {border-color:var(--accent)}
+}
+@media(max-width:760px) and (orientation:portrait), (max-width:549px) {
+ .oc-layout {grid-template-columns:minmax(0,1fr);grid-template-rows:46% minmax(0,1fr);gap:8px;padding:6px 8px 8px}
+ .oc-layout[data-section=kit] {grid-template-rows:minmax(0,1fr) 202px}
+ .oc-layout[data-section=extras] {grid-template-rows:38% minmax(0,1fr)}
+ .oc-layout[data-section=extras] .oc-cards canvas {height:clamp(38px,6.2dvh,62px)}
+ .oc-model,.oc-controls {border-radius:17px}
+ .oc-actions {padding:6px}
+ .oc-options {padding-inline:12px}
+ .oc-title {font-size:14px;margin:11px 0 6px}
+ .oc-tabs {padding:4px}
+ .oc-cards canvas {height:clamp(44px,7.3dvh,68px)}
+ .oc-cards span {padding:5px 0}
+}
+@media(max-width:840px), (max-height:580px) {
+ .oc-bar {padding:6px 6px 0;gap:5px}
+ .oc-stepper {gap:1px;padding:0 4px 5px}
+ .oc-stepper button[data-rotate] {margin-inline:4px;height:35px;width:35px;min-height:35px}
+ .oc-stepper button.oc-dot {width:19px}
+ .oc-light {gap:0;padding-bottom:3px}
+ .oc-light button {font-size:12px;padding-inline:5px}
+ .oc-tones {gap:3px}
+ .oc-bar button {font-size:12px;padding:6px 8px;min-height:32px}
+}
+@media(max-width:370px),(max-height:540px) {
+ #original-male-editor .sheet__head {padding-inline:9px;gap:6px}
+ #original-male-editor .sheet__title {font-size:16px}
+ .oc-apply {font-size:13px;padding-inline:10px}
+ .oc-layout {padding:4px;gap:4px}
+ .oc-actions,.oc-tabs {gap:3px;padding:3px}
+ .oc-actions button,.oc-tabs button {font-size:12px;padding-inline:4px}
+ .oc-options {padding-inline:8px}
+ .oc-actions button:has(svg) {width:33px}
+ .oc-cards {gap:4px}
+ .oc-cards span {font-size:11px}
+ .oc-light button {font-size:11px;padding-inline:3px}
+}
+@media(max-width:370px) {
+ .oc-layout[data-section=kit] {grid-template-rows:minmax(0,1fr) 178px}
+}
+@media(min-width:550px) and (max-width:760px) and (orientation:landscape) {
+ .oc-layout {grid-template-columns:minmax(0,1fr) 52%;gap:4px;padding:4px}
+ .oc-stepper button.oc-dot {width:15px}
+ .oc-stepper button[data-rotate] {margin:0}
+ .oc-bar button {font-size:11px;padding-inline:4px}
+ .oc-bar {gap:2px}
+ .oc-light button {font-size:10px;padding-inline:2px}
+}
+@media(max-width:549px) and (max-height:620px) {
+ .oc-layout:not([data-section=kit]) {grid-template-rows:41% minmax(0,1fr)}
+ .oc-title {margin:5px 0 2px;font-size:13px}
+ .oc-options {padding-bottom:4px}
+ .oc-actions button,.oc-tabs button {min-height:32px}
+ .oc-tabs button {padding-block:6px}
+ .oc-cards span {padding:3px 0}
+ .oc-model[data-focus=map] .oc-light button {min-height:26px;padding-block:4px}
+}

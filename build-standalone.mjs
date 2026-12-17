@@ -24,6 +24,7 @@ const cssFiles = [
   'css/journal.css',
   'css/progress.css',
   'css/character.css',
+  'css/original.css',
 ];
 const css = cssFiles.map((f) => `/* ${f} */\n` + read(f)).join('\n');
 
