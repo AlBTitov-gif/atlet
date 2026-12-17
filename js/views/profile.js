@@ -220,7 +220,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.12.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.12.1 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -381,7 +381,7 @@ export function installHelpSheet() {
 export function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.12.0',
+    sub: 'Дневник тренировок v2.12.1',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>

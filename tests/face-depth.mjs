@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { portraitField,registerPortrait } from '../js/character/face-relief.js';
-import { traceSide,measureSide,validSideFit } from '../js/character/profile-fit.js';
+import { traceSide,measureSide,validSideFit,sideGuides } from '../js/character/profile-fit.js';
 
 for(const model of ['m','f']) {
   const data=readFileSync(new URL('../assets/character/head-'+model+'.bin',import.meta.url));
@@ -51,6 +51,29 @@ for(const dir of [-1,1]) {
     for(let x=0;x<width;x++) if((x-110)*dir<=z) data.fill(200,4*(width*y+x),4*(width*y+x)+3);
   }
   const marks=[[0,30],[40,78],[18,156]].map(([x,y])=>({x:110+dir*x,y}));
+  // Predict slightly recessed landmarks in a mirrored network crop.
+  // The automatic pass should reach the silhouette without any fixed taps.
+  const frame={x:width/2,y:height/2,side:256,mirror:dir===1};
+  const coords=new Float32Array(478*3);
+  const mark=(id,depth,y)=>{
+    coords[3*id]=128-depth;
+    coords[3*id+1]=128+y-frame.y;
+  };
+  mark(468,21,32);mark(473,-5,32);
+  mark(4,32,74);mark(1,32,83);mark(199,12,155);
+  mark(168,14,30);mark(195,22,54);mark(0,22,108);mark(17,19,126);
+  mark(234,21,50);mark(454,-24,50);
+  assert.equal(sideGuides(coords,frame,width,height),null,'reject frontal camera');
+  coords[3*234+2]=72;coords[3*454+2]=-54;
+  const guides=sideGuides(coords,frame,width,height);
+  assert.equal(guides.length,7);
+  const auto=traceSide({width,height,data},guides);
+  assert.ok(measureSide(auto));
+  for(const [i,target] of [0,40,18,12,29,27,23].entries()) {
+    assert.ok(Math.abs((auto[i].x-110)*dir-target)<4,'auto point '+i+' '+JSON.stringify(auto[i]));
+  }
+  assert.equal(sideGuides(coords,frame,width,80),null,'reject truncated face');
+  assert.equal(sideGuides(coords.fill(NaN),frame,width,height),null);
   const contour=traceSide({width,height,data},marks);
   const fit=measureSide(contour);
   assert.ok(validSideFit(fit));

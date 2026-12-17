@@ -3731,7 +3731,17 @@ html.timer-alert .rest-pill {
   display:block; width:min(100%,46dvh,450px); aspect-ratio:1; border-radius:16px;
   touch-action:none; cursor:crosshair; margin:auto;
 }
-#character-side .look-date select { max-width:76%; }
+#character-side .portrait-tools button:disabled { opacity:.48; }
+#character-side .portrait-tools button:not(:disabled) { color:var(--look-green); }
+#character-side .look-date { position:relative; }
+#character-side .look-date select {
+  max-width:79%; min-height:42px; -webkit-appearance:none; appearance:none;
+  padding-inline:10px 28px; background:var(--surface); color:var(--text); -webkit-text-fill-color:var(--text);
+}
+#character-side .look-date::after {
+  content:""; position:absolute; right:12px; top:calc(50% - 5px); width:7px; height:7px;
+  transform:rotate(45deg); border:solid currentColor; border-width:0 2px 2px 0; pointer-events:none;
+}
 #character-side .sheet__foot button { min-width:0; padding-inline:8px; }
 #character-side [data-side-compare] .portrait-comparison { gap:6px; }
 #character-side .portrait-comparison canvas { cursor:default; }
@@ -4554,16 +4564,52 @@ function measureSide(points) {
   return validSideFit(rounded)?rounded:null;
 }
 
+// The frontal portrait validator intentionally rejects large yaw. Read the
+// raw network output here instead. The visible eye is on the near cheek.
+// Coordinates must be mapped out of the square crop, including mirror retries.
+function sideGuides(coords,frame,width,height) {
+  if(coords.length!==478*3 || !Number.isFinite(frame.side) || frame.side<=0) return null;
+  const scale=frame.side/256, flip=frame.mirror?-1:1;
+  function point(i) {
+    return {x:frame.x+flip*(coords[i*3]-128)*scale,y:frame.y+(coords[i*3+1]-128)*scale};
+  }
+  const dz=(coords[454*3+2]-coords[234*3+2])*scale;
+  const dx=point(454).x-point(234).x, dir=Math.sign(dz)*flip;
+  if(!dir || Math.abs(dz)<Math.abs(dx)*.93) return null;
+  const iris=point(dz<0?473:468);
+  const chin=point(199), nose=point(4), base=point(1);
+  const span=chin.y-iris.y;
+  if(span<Math.max(28,.075*height,.26*frame.side) || span>.7*frame.side ||
+     Math.abs(point(468).x-point(473).x)>.54*span) return null;
+  // A side view foreshortens the iris. Use the visible front of the eye
+  // as the origin and use contour search to refine the three extrema.
+  const eye={x:iris.x+dir*.043*span,y:iris.y-.023*span};
+  const tip={x:nose.x,y:nose.y*.6+base.y*.4};
+  const guides=[eye,tip,chin,point(168),point(195),point(0),point(17)];
+  if(!guides.every(p=>p.x>=0 && p.x<width && p.y>=0 && p.y<height)) return null;
+  if((tip.x-eye.x)*dir<.1*span || !measureSide(guides)) return null;
+  return guides;
+}
+
 // Follow a continuous colour boundary through a narrow strip spanning the
-// forehead, nose, lips and chin. Anchor the search at the two user-marked
-// extrema. On weak edges keep the initial estimate and request review.
-function traceSide({data,width,height},[eye,tip,chin]) {
+// forehead, nose, lips and chin. Three manual markers are fixed. Seven
+// network predictions are soft priors and may snap to the silhouette.
+function traceSide({data,width,height},marks) {
+  const [eye,tip,chin,root,ridge,upper,lower]=marks;
+  const auto=marks.length===7;
   const span=chin.y-eye.y, dir=Math.sign(tip.x-eye.x);
   const nose=dir*(tip.x-eye.x)/span, jaw=dir*(chin.x-eye.x)/span, h=(tip.y-eye.y)/span;
   if(span<Math.max(28,height*.075) || nose<=.1 || nose>.6 || h<=.19 || h>=.59 ||
      jaw<-.25 || jaw>.6) return null;
-  const levels=[-.12,0,h*.54,h,h+.24*(1-h),h+.43*(1-h),h+.63*(1-h),1];
-  const depths=[.14,.11,nose*.68,nose,nose*.53,nose*.48+jaw*.2,nose*.3+jaw*.48,jaw];
+  const depth=p=>dir*(p.x-eye.x)/span;
+  const level=p=>(p.y-eye.y)/span;
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+  const lipTop=auto?clamp(level(upper),h+.25*(1-h),h+.54*(1-h)):h+.43*(1-h);
+  const lipBottom=auto?clamp(level(lower),lipTop+.065,.9):h+.63*(1-h);
+  const levels=[-.12,0,h*.54,h,h+.24*(1-h),lipTop,lipBottom,1];
+  const depths=auto?[depth(root),depth(root),depth(ridge),nose+.025,
+    depth(upper),depth(upper),depth(lower),jaw+.035]:
+    [.14,.11,nose*.68,nose,nose*.53,nose*.48+jaw*.2,nose*.3+jaw*.48,jaw];
   const columns=129, step=1/160, start=-.22, top=-19, radius=Math.max(1,Math.round(span*.014));
   const offset=(x,y)=>(y*width+x)*4;
   function edge(x,y) {
@@ -4579,12 +4625,13 @@ function traceSide({data,width,height},[eye,tip,chin]) {
   const pos=i=>eye.x+dir*(start+i*step)*span;
   let previous=new Float64Array(columns),segment=1;
   const back=[];
-  for(let row=top;row<=160;row++) {
+  const last=auto?174:160;
+  for(let row=top;row<=last;row++) {
     const t=row*step;
     while(segment<levels.length-1 && t>levels[segment]) segment++;
     const blend=(t-levels[segment-1])/(levels[segment]-levels[segment-1]);
     const prior=depths[segment-1]*(1-blend)+depths[segment]*blend;
-    const anchored=row===Math.round(h/step) || row===160;
+    const anchored=!auto && (row===Math.round(h/step) || row===160);
     const next=new Float64Array(columns),from=new Uint8Array(columns);
     for(let i=0;i<columns;i++) {
       const d=start+i*step-prior;
@@ -4600,7 +4647,7 @@ function traceSide({data,width,height},[eye,tip,chin]) {
   }
   let col=previous.indexOf(Math.max(...previous));
   const path=[];
-  for(let row=160;row>=top;row--) {
+  for(let row=last;row>=top;row--) {
     path[row-top]={x:pos(col),y:eye.y+row*step*span};
     col=back[row-top][col];
   }
@@ -4613,6 +4660,13 @@ function traceSide({data,width,height},[eye,tip,chin]) {
       if(score>best) {best=score;point=p;}
     }
     return {x:Math.max(0,Math.min(width-1,point.x)),y:Math.max(0,Math.min(height-1,point.y))};
+  }
+  if(auto) {
+    const nosePoint=peak(h,.091,1), jawPoint=peak(1,.067,1);
+    const lipRange=Math.min(.07,(lipBottom-lipTop)*.47);
+    const proposed=[eye,nosePoint,jawPoint,peak(-.01,.115,-1),peak(level(nosePoint)*.51,.012,1),
+      peak(lipTop,lipRange,1),peak(lipBottom,lipRange,1)];
+    return measureSide(proposed)?proposed:measureSide(marks)?marks:null;
   }
   return [eye,tip,chin,peak(-.01,.105,-1),peak(h*.51,.012,1),
     peak(levels[5],.065,1),peak(levels[6],.058,1)];
@@ -11702,6 +11756,7 @@ async function prepareHead(c,face,transform,memo) {
 
 
 
+
 // The worker receives only a local pixel buffer and static weights. No URL,
 // storage access or image survives the individual inference.
 async function inferPortrait(name,input) {
@@ -11809,6 +11864,42 @@ function chooseFaces(boxes,scores,frame,threshold=.12) {
 
 function chooseFace(boxes,scores,frame) {
   return chooseFaces(boxes,scores,frame)[0]||null;
+}
+
+// In profile the line between the two predicted eyes is almost vertical
+// or degenerate, so do not roll the crop by the frontal eye-line angle.
+async function locateSide(canvas,active=()=>true) {
+  const {width,height}=canvas, side=Math.max(width,height);
+  const tile=squareCanvas(256);
+  const area={x:width/2,y:height/2,side,angle:0};
+  // A near-occluded eye can suppress detection from one direction. Retry
+  // the full detection mirrored, not just the subsequent landmark crop.
+  const regions=[area,{...area,mirror:true}];
+  if(height>width*1.25) regions.push({...area,y:height*.32,side:Math.max(width,height*.64)});
+  else regions.push({...area,side:side*.8});
+  for(const region of regions) {
+    if(!active()) return null;
+    paintCrop(tile,canvas,region);
+    const [boxes,scores]=await inferPortrait('detector',scaledPixels(tile,128,true));
+    if(!active()) return null;
+    const faces=chooseFaces(boxes,scores,region,-.48).map(f=>
+      region.mirror?{...f,x:2*region.x-f.x}:f).filter(f=>
+      f.x>0 && f.x<width && f.y>0 && f.y<height && f.side>height*.13);
+    if(faces.length>1 && chooseFaces(boxes,scores,region,.4).length>1) return null;
+    if(!faces.length) continue;
+    const face=faces[0];
+    for(const alternate of [false,true]) {
+      const frame={...face,side:face.side*(alternate?.92:.82),angle:0,mirror:!!region.mirror!==alternate};
+      paintCrop(tile,canvas,frame);
+      const [coords,score]=await inferPortrait('landmarks',scaledPixels(tile,256,false));
+      if(!active()) return null;
+      if(!(score[0]>=0)) continue;
+      const guides=sideGuides(coords,frame,width,height);
+      if(!guides) continue;
+      return traceSide(canvas.getContext('2d').getImageData(0,0,width,height),guides);
+    }
+  }
+  return null;
 }
 
 async function locatePortraits(img,active=()=>true) {
@@ -15521,13 +15612,17 @@ function previewSidePhoto(file,c,profile,record,accept) {
   const prompts=['Коснитесь центра зрачка','Отметьте кончик носа','Отметьте самую выступающую точку подбородка'];
   const src=document.createElement('canvas'), link=URL.createObjectURL(file);
   let img=new Image(),points=[],frame,focus=0,drag,viewer,angle,newRecord,fit,frontData;
+  let automatic=null,recognizing=false;
+  const history=[];
   const sh=sheet({
     title:'Фото в профиль',id:'character-side',
     body:`<div class="portrait-message" role="status" data-side-note>Открываем снимок…</div>
+      <button class="look-link" data-side-skip hidden>Перейти к ручной разметке</button>
       <div data-side-editor hidden>
         <canvas tabindex="0" aria-label="Точки лица. Перемещайте их пальцем или стрелками." data-side-image width="860" height="860"></canvas>
         <div class="portrait-tools">
-          <button data-side-back>Назад</button>
+          <button data-side-back>Отменить</button>
+          <button data-side-auto hidden>Вернуть авто</button>
           <button data-side-reset>Сначала</button>
         </div>
         <label class="look-date" data-side-focus hidden>Точка<select aria-label="Выберите точку">
@@ -15550,6 +15645,7 @@ function previewSidePhoto(file,c,profile,record,accept) {
       <p>Приложение сохранит только пропорции лица. Снимок сбоку в дневник не попадёт.</p>`,
     foot:'<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-side-next disabled>Сравнить</button>',
     onClose(){
+      recognizing=false;
       viewer?.stop();
       URL.revokeObjectURL(link);
       img.close?.();
@@ -15563,6 +15659,14 @@ function previewSidePhoto(file,c,profile,record,accept) {
   const note=find('[data-side-note]'),next=find('[data-side-next]');
   const choose=find('[data-side-focus]'),select=choose.querySelector('select');
   const back=find('[data-side-back]'),reset=find('[data-side-reset]');
+  const restore=find('[data-side-auto]'),manual=find('[data-side-skip]');
+  function snapshot() {
+    return {points:points.map(p=>({...p})),frame:{...frame},focus};
+  }
+  function remember(mark) {
+    history.push(mark);
+    if(history.length>32) history.shift();
+  }
   function paint() {
     paintCrop(canvas,src,frame);
     const scale=canvas.width/frame.side;
@@ -15595,20 +15699,33 @@ function previewSidePhoto(file,c,profile,record,accept) {
   function refreshMarks(error) {
     const complete=points.length===7;
     choose.hidden=!complete;
-    back.disabled=reset.disabled=!points.length;
+    back.disabled=!history.length;
+    restore.hidden=!automatic;
+    restore.disabled=!!automatic && points.length===7 && points.every((p,i)=>p.x===automatic[i].x && p.y===automatic[i].y);
+    reset.disabled=!points.length;
+    reset.textContent=automatic && complete?'Вручную':'Сначала';
     next.disabled=!measureSide(points);
     select.value=String(focus);
-    note.textContent=error || (complete?(next.disabled?'Проверьте порядок точек носа и губ':'Проверьте контур носа, губ и подбородка'):
+    const instruction=automatic && restore.disabled?'Все 7 точек расставлены автоматически':'Проверьте контур носа, губ и подбородка';
+    note.textContent=error || (complete?(next.disabled?'Проверьте положение точек от глаза до подбородка':instruction):
       (points.length+1)+' из 3 · '+prompts[points.length]);
-    find('[data-side-help]').textContent=complete?'Передвигайте белые точки по краю лица. Выбранная точка отмечена зелёным. Стрелки на клавиатуре уточняют её положение.':
+    find('[data-side-help]').textContent=complete?'Проверьте зрачок и контур лица. Если всё верно, нажмите «Сравнить». Любую точку можно перетащить или сдвинуть стрелками.':
       'Коснитесь нужного места и двигайте палец для точной установки. Для снимка держите голову ровно.';
     paint();
   }
   function fullFrame() {
     frame={x:src.width/2,y:src.height/2,side:Math.max(src.width,src.height),angle:0};
   }
+  function focusFace(marks) {
+    points=marks.map(p=>({...p}));
+    const [eye,tip,chin]=points;
+    const span=chin.y-eye.y;
+    frame={x:(eye.x+tip.x)/2,y:eye.y+.43*span,side:1.55*span,angle:0};
+    focus=0;
+  }
   function finish() {
     if(!drag) return;
+    const {prior,added,before:origin}=drag;
     drag=null;
     if(points.length===3) {
       const proposed=traceSide(src.getContext('2d').getImageData(0,0,src.width,src.height),points);
@@ -15616,12 +15733,9 @@ function previewSidePhoto(file,c,profile,record,accept) {
         points.pop();focus=1;
         return refreshMarks('Не удалось определить профиль. Проверьте зрачок, кончик носа и выступ подбородка.');
       }
-      points=proposed;
-      const [eye,tip,chin]=points;
-      const span=chin.y-eye.y;
-      frame={x:(eye.x+tip.x)/2,y:eye.y+.43*span,side:1.55*span,angle:0};
-      focus=3;
+      focusFace(proposed);
     }
+    if(added || points[focus].x!==origin.x || points[focus].y!==origin.y) remember(prior);
     refreshMarks();
   }
   function location(e) {
@@ -15632,7 +15746,7 @@ function previewSidePhoto(file,c,profile,record,accept) {
   }
   canvas.onpointerdown=e=>{
     if(drag || e.button!==0) return;
-    const p=location(e);
+    const prior=snapshot(),p=location(e);
     const added=points.length<3;
     if(added) {focus=points.length;points.push(p);}
     else {
@@ -15641,7 +15755,7 @@ function previewSidePhoto(file,c,profile,record,accept) {
       if(nearest>frame.side*.1) return;
       focus=dist.indexOf(nearest);
     }
-    drag={id:e.pointerId,added,before:points[focus],start:p};
+    drag={id:e.pointerId,added,before:points[focus],start:p,prior};
     canvas.setPointerCapture(e.pointerId);
     select.value=String(focus);
     paint();
@@ -15664,23 +15778,41 @@ function previewSidePhoto(file,c,profile,record,accept) {
   canvas.onkeydown=e=>{
     if(!points.length || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) return;
     e.preventDefault();
+    if(!e.repeat) remember(snapshot());
     const p=points[focus],step=frame.side/500;
     p.x=Math.min(src.width-1,Math.max(0,p.x+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft'))));
     p.y=Math.min(src.height-1,Math.max(0,p.y+step*((e.key==='ArrowDown')-(e.key==='ArrowUp'))));
     refreshMarks();
   };
   select.onchange=()=>{focus=Number(select.value);paint();canvas.focus({preventScroll:true});};
-  reset.onclick=()=>{points=[];focus=0;fullFrame();refreshMarks();};
-  back.onclick=()=>{points.length=points.length===7?2:Math.max(0,points.length-1);focus=Math.max(0,points.length-1);fullFrame();refreshMarks();};
-  function showEditor() {
+  reset.onclick=()=>{
+    remember(snapshot());
+    points=[];focus=0;fullFrame();refreshMarks();
+  };
+  restore.onclick=()=>{
+    remember(snapshot());
+    focusFace(automatic);
+    refreshMarks();
+  };
+  back.onclick=()=>{
+    if(!history.length) return;
+    ({points,frame,focus}=history.pop());
+    refreshMarks();
+  };
+  function showEditor(message='') {
     viewer?.stop();
     viewer=null;
     compare.hidden=true;
     editor.hidden=false;
     next.textContent='Сравнить';
-    refreshMarks();
+    refreshMarks(message);
   }
-  find('[data-side-edit]').onclick=showEditor;
+  find('[data-side-edit]').onclick=()=>showEditor();
+  manual.onclick=()=>{
+    recognizing=false;
+    manual.hidden=true;
+    showEditor();
+  };
   const before=find('[data-side-before]'),after=find('[data-side-after]');
   function compareShape(previous) {
     before.setAttribute('aria-pressed',String(previous));
@@ -15741,9 +15873,23 @@ function previewSidePhoto(file,c,profile,record,accept) {
       const scale=Math.min(1,1440/Math.max(img.width,img.height));
       src.width=Math.round(img.width*scale);
       src.height=Math.round(img.height*scale);
-      src.getContext('2d').drawImage(img,0,0,src.width,src.height);
+      src.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0,src.width,src.height);
       fullFrame();
-      showEditor();
+      recognizing=true;
+      note.textContent='Ищем точки лица на устройстве…';
+      manual.hidden=false;
+      const active=()=>recognizing && sh.el.isConnected;
+      const marks=await locateSide(src,active).catch(()=>null);
+      if(!active()) return;
+      recognizing=false;
+      manual.hidden=true;
+      if(marks) {
+        automatic=marks;
+        focusFace(automatic);
+        showEditor();
+      } else {
+        showEditor('Профиль не распознан. Укажите центр зрачка или выберите другое фото.');
+      }
     } catch { note.textContent='Не удалось прочитать фото. Попробуйте снимок JPEG, WebP или PNG.'; }
   }
   load();
@@ -16295,7 +16441,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.12.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.12.1 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -16456,7 +16602,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.12.0',
+    sub: 'Дневник тренировок v2.12.1',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -16810,7 +16956,7 @@ function studioPhoto({c,record,hasMetadata,hasPhotos}) {
         <button class="btn btn--soft btn--block" data-side-file>${icon('camera',18)} ${calibrated?'Заменить фото в профиль':'Добавить фото в профиль'}</button>
         ${calibrated?`<p>Профиль уточнён по второму снимку.</p>
           <button class="look-link" data-clear-side>Вернуть расчёт по одному фото</button>`:
-          '<p>По фото анфас глубина лица приблизительная. Уточните форму носа, губ и подбородка по снимку строго сбоку. Держите голову ровно.</p>'}
+          '<p>По фото анфас глубина лица приблизительная. Загрузите фото строго сбоку. Точки появятся автоматически, их можно поправить пальцем.</p>'}
       </div>
       ${studioRange('likeness','Сходство с фото',c.likeness)}`:''}
     <button class="btn btn--primary btn--block" data-file>${icon('camera',18)} ${ready?'Заменить фото':'Создать лицо по фото'}</button>

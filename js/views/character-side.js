@@ -1,7 +1,7 @@
 import { sheet } from '../ui.js';
 import { createFigureView } from '../character/viewer.js';
 import { traceSide,measureSide } from '../character/profile-fit.js';
-import { paintCrop,decodePortrait } from '../character/portrait.js';
+import { paintCrop,decodePortrait,locateSide } from '../character/portrait.js';
 
 // Only the frontal record and the fitted distances can leave this sheet.
 // The side image, traced contour and editable markers are local to it.
@@ -10,13 +10,17 @@ export function previewSidePhoto(file,c,profile,record,accept) {
   const prompts=['Коснитесь центра зрачка','Отметьте кончик носа','Отметьте самую выступающую точку подбородка'];
   const src=document.createElement('canvas'), link=URL.createObjectURL(file);
   let img=new Image(),points=[],frame,focus=0,drag,viewer,angle,newRecord,fit,frontData;
+  let automatic=null,recognizing=false;
+  const history=[];
   const sh=sheet({
     title:'Фото в профиль',id:'character-side',
     body:`<div class="portrait-message" role="status" data-side-note>Открываем снимок…</div>
+      <button class="look-link" data-side-skip hidden>Перейти к ручной разметке</button>
       <div data-side-editor hidden>
         <canvas tabindex="0" aria-label="Точки лица. Перемещайте их пальцем или стрелками." data-side-image width="860" height="860"></canvas>
         <div class="portrait-tools">
-          <button data-side-back>Назад</button>
+          <button data-side-back>Отменить</button>
+          <button data-side-auto hidden>Вернуть авто</button>
           <button data-side-reset>Сначала</button>
         </div>
         <label class="look-date" data-side-focus hidden>Точка<select aria-label="Выберите точку">
@@ -39,6 +43,7 @@ export function previewSidePhoto(file,c,profile,record,accept) {
       <p>Приложение сохранит только пропорции лица. Снимок сбоку в дневник не попадёт.</p>`,
     foot:'<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-side-next disabled>Сравнить</button>',
     onClose(){
+      recognizing=false;
       viewer?.stop();
       URL.revokeObjectURL(link);
       img.close?.();
@@ -52,6 +57,14 @@ export function previewSidePhoto(file,c,profile,record,accept) {
   const note=find('[data-side-note]'),next=find('[data-side-next]');
   const choose=find('[data-side-focus]'),select=choose.querySelector('select');
   const back=find('[data-side-back]'),reset=find('[data-side-reset]');
+  const restore=find('[data-side-auto]'),manual=find('[data-side-skip]');
+  function snapshot() {
+    return {points:points.map(p=>({...p})),frame:{...frame},focus};
+  }
+  function remember(mark) {
+    history.push(mark);
+    if(history.length>32) history.shift();
+  }
   function paint() {
     paintCrop(canvas,src,frame);
     const scale=canvas.width/frame.side;
@@ -84,20 +97,33 @@ export function previewSidePhoto(file,c,profile,record,accept) {
   function refreshMarks(error) {
     const complete=points.length===7;
     choose.hidden=!complete;
-    back.disabled=reset.disabled=!points.length;
+    back.disabled=!history.length;
+    restore.hidden=!automatic;
+    restore.disabled=!!automatic && points.length===7 && points.every((p,i)=>p.x===automatic[i].x && p.y===automatic[i].y);
+    reset.disabled=!points.length;
+    reset.textContent=automatic && complete?'Вручную':'Сначала';
     next.disabled=!measureSide(points);
     select.value=String(focus);
-    note.textContent=error || (complete?(next.disabled?'Проверьте порядок точек носа и губ':'Проверьте контур носа, губ и подбородка'):
+    const instruction=automatic && restore.disabled?'Все 7 точек расставлены автоматически':'Проверьте контур носа, губ и подбородка';
+    note.textContent=error || (complete?(next.disabled?'Проверьте положение точек от глаза до подбородка':instruction):
       (points.length+1)+' из 3 · '+prompts[points.length]);
-    find('[data-side-help]').textContent=complete?'Передвигайте белые точки по краю лица. Выбранная точка отмечена зелёным. Стрелки на клавиатуре уточняют её положение.':
+    find('[data-side-help]').textContent=complete?'Проверьте зрачок и контур лица. Если всё верно, нажмите «Сравнить». Любую точку можно перетащить или сдвинуть стрелками.':
       'Коснитесь нужного места и двигайте палец для точной установки. Для снимка держите голову ровно.';
     paint();
   }
   function fullFrame() {
     frame={x:src.width/2,y:src.height/2,side:Math.max(src.width,src.height),angle:0};
   }
+  function focusFace(marks) {
+    points=marks.map(p=>({...p}));
+    const [eye,tip,chin]=points;
+    const span=chin.y-eye.y;
+    frame={x:(eye.x+tip.x)/2,y:eye.y+.43*span,side:1.55*span,angle:0};
+    focus=0;
+  }
   function finish() {
     if(!drag) return;
+    const {prior,added,before:origin}=drag;
     drag=null;
     if(points.length===3) {
       const proposed=traceSide(src.getContext('2d').getImageData(0,0,src.width,src.height),points);
@@ -105,12 +131,9 @@ export function previewSidePhoto(file,c,profile,record,accept) {
         points.pop();focus=1;
         return refreshMarks('Не удалось определить профиль. Проверьте зрачок, кончик носа и выступ подбородка.');
       }
-      points=proposed;
-      const [eye,tip,chin]=points;
-      const span=chin.y-eye.y;
-      frame={x:(eye.x+tip.x)/2,y:eye.y+.43*span,side:1.55*span,angle:0};
-      focus=3;
+      focusFace(proposed);
     }
+    if(added || points[focus].x!==origin.x || points[focus].y!==origin.y) remember(prior);
     refreshMarks();
   }
   function location(e) {
@@ -121,7 +144,7 @@ export function previewSidePhoto(file,c,profile,record,accept) {
   }
   canvas.onpointerdown=e=>{
     if(drag || e.button!==0) return;
-    const p=location(e);
+    const prior=snapshot(),p=location(e);
     const added=points.length<3;
     if(added) {focus=points.length;points.push(p);}
     else {
@@ -130,7 +153,7 @@ export function previewSidePhoto(file,c,profile,record,accept) {
       if(nearest>frame.side*.1) return;
       focus=dist.indexOf(nearest);
     }
-    drag={id:e.pointerId,added,before:points[focus],start:p};
+    drag={id:e.pointerId,added,before:points[focus],start:p,prior};
     canvas.setPointerCapture(e.pointerId);
     select.value=String(focus);
     paint();
@@ -153,23 +176,41 @@ export function previewSidePhoto(file,c,profile,record,accept) {
   canvas.onkeydown=e=>{
     if(!points.length || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) return;
     e.preventDefault();
+    if(!e.repeat) remember(snapshot());
     const p=points[focus],step=frame.side/500;
     p.x=Math.min(src.width-1,Math.max(0,p.x+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft'))));
     p.y=Math.min(src.height-1,Math.max(0,p.y+step*((e.key==='ArrowDown')-(e.key==='ArrowUp'))));
     refreshMarks();
   };
   select.onchange=()=>{focus=Number(select.value);paint();canvas.focus({preventScroll:true});};
-  reset.onclick=()=>{points=[];focus=0;fullFrame();refreshMarks();};
-  back.onclick=()=>{points.length=points.length===7?2:Math.max(0,points.length-1);focus=Math.max(0,points.length-1);fullFrame();refreshMarks();};
-  function showEditor() {
+  reset.onclick=()=>{
+    remember(snapshot());
+    points=[];focus=0;fullFrame();refreshMarks();
+  };
+  restore.onclick=()=>{
+    remember(snapshot());
+    focusFace(automatic);
+    refreshMarks();
+  };
+  back.onclick=()=>{
+    if(!history.length) return;
+    ({points,frame,focus}=history.pop());
+    refreshMarks();
+  };
+  function showEditor(message='') {
     viewer?.stop();
     viewer=null;
     compare.hidden=true;
     editor.hidden=false;
     next.textContent='Сравнить';
-    refreshMarks();
+    refreshMarks(message);
   }
-  find('[data-side-edit]').onclick=showEditor;
+  find('[data-side-edit]').onclick=()=>showEditor();
+  manual.onclick=()=>{
+    recognizing=false;
+    manual.hidden=true;
+    showEditor();
+  };
   const before=find('[data-side-before]'),after=find('[data-side-after]');
   function compareShape(previous) {
     before.setAttribute('aria-pressed',String(previous));
@@ -230,9 +271,23 @@ export function previewSidePhoto(file,c,profile,record,accept) {
       const scale=Math.min(1,1440/Math.max(img.width,img.height));
       src.width=Math.round(img.width*scale);
       src.height=Math.round(img.height*scale);
-      src.getContext('2d').drawImage(img,0,0,src.width,src.height);
+      src.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0,src.width,src.height);
       fullFrame();
-      showEditor();
+      recognizing=true;
+      note.textContent='Ищем точки лица на устройстве…';
+      manual.hidden=false;
+      const active=()=>recognizing && sh.el.isConnected;
+      const marks=await locateSide(src,active).catch(()=>null);
+      if(!active()) return;
+      recognizing=false;
+      manual.hidden=true;
+      if(marks) {
+        automatic=marks;
+        focusFace(automatic);
+        showEditor();
+      } else {
+        showEditor('Профиль не распознан. Укажите центр зрачка или выберите другое фото.');
+      }
     } catch { note.textContent='Не удалось прочитать фото. Попробуйте снимок JPEG, WebP или PNG.'; }
   }
   load();
