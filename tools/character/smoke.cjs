@@ -20,6 +20,21 @@ const fixture={
   ],
 };
 
+// Checking pixels alone misses a full-size canvas clipped by a smaller stage.
+async function checkFigureFit(locator) {
+  const box=await locator.evaluate(canvas=>{
+    const rect=canvas.getBoundingClientRect(),stage=canvas.parentElement.getBoundingClientRect();
+    const edges=['left','top','right','bottom'];
+    return {
+      gap: Math.max(...edges.map(k=>Math.abs(rect[k]-stage[k]))),
+      fit: getComputedStyle(canvas).objectFit,
+      size: [rect.width,rect.height],
+    };
+  });
+  assert.ok(box.size.every(v=>v>0) && box.gap<1,'Figure outside stage '+JSON.stringify(box));
+  assert.equal(box.fit,'contain');
+}
+
 async function checkOriginal(p,button,saved) {
   const editor=p.locator('[data-original-editor]');
   const draw=async action=>{
@@ -34,6 +49,7 @@ async function checkOriginal(p,button,saved) {
   await button('[data-tab=progress]');
   const plate=p.locator('.f360-original[aria-busy=false]');
   await plate.waitFor();
+  await checkFigureFit(plate);
   const sample=(el,x,y)=>el.evaluate((c,[x,y])=>Array.from(c.getContext('2d').getImageData(x,y,1,1).data),[x,y]);
   const blue=await sample(plate,198,197);
   assert.ok(blue[2]>blue[1] && blue[1]>blue[0]);
@@ -42,6 +58,12 @@ async function checkOriginal(p,button,saved) {
     await p.touchscreen.tap(box.x+box.width/2+(x-240)*s,box.y+box.height/2+(y-400)*s);
   };
   await plate.evaluate(c=>c.scrollIntoView({block:'center',behavior:'instant'}));
+  const visible=await plate.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.top>=document.querySelector('.top').getBoundingClientRect().bottom &&
+      rect.bottom<=document.querySelector('.tabbar').getBoundingClientRect().top;
+  });
+  assert.ok(visible,'Figure obscured by the header or tabs');
   await tap(plate,200,185);
   const detail=p.locator('.sheet:has(.mprog)');
   await detail.waitFor();
@@ -58,6 +80,7 @@ async function checkOriginal(p,button,saved) {
   const clothes=await sample(plate,237,381);
   await button('.f360 [data-heat]');
   await plate.waitFor();
+  await checkFigureFit(plate);
   const plain=await sample(plate,198,197);
   assert.ok(plain[0]>plain[1] && plain[1]>plain[2]);
   assert.deepEqual(await sample(plate,238,62),face);
@@ -67,6 +90,8 @@ async function checkOriginal(p,button,saved) {
   await button('[data-tab=profile]');
   await button('.oc-link');
   await p.locator('[data-original-editor][data-rendered]').waitFor();
+  const output=p.locator('[data-figure-out]');
+  await checkFigureFit(output);
   if(new URL(p.url()).protocol==='http:') {
     // Drop one local request only. Never present an old drawing under
     // the new angle. A retry should keep the rest of the draft intact.
@@ -101,7 +126,6 @@ async function checkOriginal(p,button,saved) {
   }
   await rotate(0);
   assert.deepEqual(await sample(p.locator('[data-figure-out]'),198,197),plain);
-  const output=p.locator('[data-figure-out]');
   assert.equal(await editor.locator('[data-bodyshape],[data-size],[data-slider],[data-mass-mode],[data-use-me]').count(),0);
   await change('[data-mode-view=map]');
   await change('[data-sample="0"]');
@@ -149,7 +173,15 @@ async function checkOriginal(p,button,saved) {
   assert.equal(await editor.isVisible(),true);
   assert.equal((await saved()).settings.originalMale,undefined);
   await button('[data-expand]');
+  await p.locator('.oc-inspect[open]').waitFor();
+  await checkFigureFit(output);
   await rotate(2);
+  await change('[data-mode-view=map]');
+  await checkFigureFit(output);
+  await change('[data-mode-view=face]');
+  assert.equal(await editor.locator('.oc-model').getAttribute('data-focus'),'face');
+  await change('[data-mode-view=body]');
+  await checkFigureFit(output);
   await p.keyboard.press('Escape');
   await p.locator('.oc-layout>.oc-model').waitFor();
   assert.equal(await output.getAttribute('data-original-view'),'90');
