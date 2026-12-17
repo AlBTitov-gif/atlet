@@ -4,7 +4,7 @@ const originalKeys=Object.keys(figureFields);
 
 // The free figure can stay in memory while new diary entries drive the map.
 // Keep only the male measurements and the controls this editor actually uses.
-function freeOriginal(raw) {
+function manualOriginal(raw) {
   const c=characterSettings({...raw,model:'m',source:'free'});
   const {build,dimensions,linked}=c;
   const free={model:'m',source:'free',build,dimensions,linked};
@@ -16,6 +16,21 @@ function freeOriginal(raw) {
     free.origin={...dimensions};
   }
   return free;
+}
+
+// In "Рост и вес" the neutral curve gets only two inputs. Even if a
+// restored file also contains a chest, waist or limb size, it cannot bias
+// this estimate. Keep the previous manual draft separately and only once.
+function freeOriginal(raw) {
+  if(raw?.followWeight!==true) return manualOriginal(raw);
+  const manual=manualOriginal(raw.manual);
+  const base=figureMeasurements(manual);
+  const c=characterSettings({source:'free',model:'m',dimensions:raw.dimensions,definition:raw.definition});
+  const {height=base.height,weight=base.weight}=c.dimensions;
+  const auto={model:'m',source:'free',build:'regular',followWeight:true,manual,
+    dimensions:{height,weight},linked:[]};
+  if(c.definition!=null) auto.definition=c.definition;
+  return auto;
 }
 
 export function originalSettings(raw) {
@@ -57,6 +72,19 @@ export function editOriginalSize(raw,key,value) {
     return free;
   }
   if(!Object.hasOwn(figureFields,key)) return free;
+  if(free.followWeight) {
+    if(key==='height' || key==='weight') {
+      const [,lo,hi]=figureFields[key];
+      free.dimensions[key]=release?figureMeasurements(free.manual)[key]:
+        Math.round(10*Math.max(lo,Math.min(hi,value)))/10;
+      return free;
+    }
+    if(release) return free;
+    // Touching a local measurement starts from the actual displayed
+    // estimate. A wrist edit must never reset the rest to a preset.
+    const manual=copyOriginalMeasurements(figureMeasurements(free),{values:free.dimensions},free.definition);
+    return editOriginalSize(manual,key,value);
+  }
   const origin=free.origin || figureMeasurements({model:'m',source:'free',build:free.build});
   const fixed={};
   for(const [name,n] of Object.entries(free.dimensions)) {

@@ -38,6 +38,7 @@ export function mountOriginalEditor(root,options={}) {
   const saved=originalSettings(options.saved);
   let follow=saved.source==='profile' && !!options.profile;
   let user=saved.source==='profile'?saved.free||base:saved;
+  let lastAuto=user.followWeight?user:null;
   let frame=0,mode='off',paired=false;
   const byProfile=originalSettings({source:'profile'});
   const measurements=()=>follow?figureMeasurements(byProfile,options.profile):figureMeasurements(user);
@@ -64,10 +65,12 @@ export function mountOriginalEditor(root,options={}) {
     <div class="oc-controls">
       <div class="oc-heading"><h2>Телосложение</h2><button type="button" data-reset>Сбросить</button></div>
       <div class="oc-presets">${items(['thin','slim','regular','fit','central','lower','broad','full'],'bodyshape',plateNames)}</div>
-      ${options.profile?`<div class="oc-modes" role="group" aria-label="Источник размеров">
+      <div class="oc-modes" role="group" aria-label="Источник размеров">
         <button type="button" data-free-mode>Вручную</button>
-        <button type="button" data-use-me>По моим замерам</button>
-      </div><p class="oc-explain"></p>`:''}
+        <button type="button" data-mass-mode>Рост и вес</button>
+        ${options.profile?'<button type="button" data-use-me aria-label="По моим замерам">Мои замеры</button>':''}
+      </div>
+      <p class="oc-explain"></p>
       <div class="oc-metrics">${studioPlateRange('height')}${studioPlateRange('weight')}${studioPlateRange('definition')}</div>
       <div class="oc-title">Подсветка мышц</div>
       <div class="oc-heat">
@@ -97,23 +100,31 @@ export function mountOriginalEditor(root,options={}) {
   const hint=one('.oc-explain');
   function refreshFields() {
     const sizes=measurements();
+    const auto=!follow && !!user.followWeight;
+    const start=auto?figureMeasurements(user.manual):null;
     one('[data-use-me]')?.setAttribute('aria-pressed',String(follow));
-    one('[data-free-mode]')?.setAttribute('aria-pressed',String(!follow));
-    if(hint) hint.textContent=!follow?'Здесь можно менять фигуру независимо от дневника.':
-      known?`Учтено ${known} из ${total} замеров.${known<total?' Остальные рассчитаны.':''}`:
+    one('[data-free-mode]').setAttribute('aria-pressed',String(!follow && !auto));
+    one('[data-mass-mode]').setAttribute('aria-pressed',String(auto));
+    if(follow) hint.textContent=known?`Учтено ${known} из ${total} замеров.${known<total?' Остальные рассчитаны.':''}`:
       'Добавьте замеры в «Прогрессе», и фигура изменится автоматически.';
+    else if(auto) hint.textContent='Укажите рост и вес. Правка других замеров включит ручной режим.';
+    else hint.textContent=options.profile?'Здесь можно менять фигуру независимо от дневника.':
+      'Выберите телосложение и уточните размеры.';
     for(const {input,key,number,note,release} of fields) {
       const value=key==='definition'?originalDefinition(follow?byProfile:user,sizes):sizes[key];
       input.value=String(value);
       input.style.setProperty('--pos',100*(value-input.min)/(input.max-input.min)+'%');
       if(document.activeElement!==number) number.value=String(value);
-      const fixed=key==='definition'?user.definition!=null:user.dimensions[key] && !user.linked.includes(key);
+      const massField=key==='weight' || key==='height';
+      const fixed=key==='definition'?user.definition!=null:auto?massField && start[key]!==value:
+        user.dimensions[key] && !user.linked.includes(key);
       release.hidden=follow || !fixed;
       const date=options.profile?.dates?.[key];
-      note.hidden=!follow;
+      note.hidden=!follow && !(auto && !massField && !fixed);
       if(follow) note.textContent=!readings[key]?'Расчёт':date?date.split('-').reverse().join('.'):'Профиль';
+      else if(auto) note.textContent='Расчёт';
     }
-    const template=!follow && user.definition==null?figureMeasurements(preset(user.build)):null;
+    const template=!follow && !auto && user.definition==null?figureMeasurements(preset(user.build)):null;
     const selected=template && Object.keys(template).every(k=>template[k]===sizes[k])?user.build:'';
     for(const button of root.querySelectorAll('[data-bodyshape]')) button.setAttribute('aria-pressed',String(selected===button.dataset.bodyshape));
   }
@@ -142,9 +153,11 @@ export function mountOriginalEditor(root,options={}) {
   function change(key,n) {
     if(follow) {
       const sizes=measurements();
+      if(user.followWeight) lastAuto=user;
       user=copyOriginalMeasurements(sizes,options.profile,sizes.bodyfat?originalDefinition(byProfile,sizes):undefined);
       follow=false;
     }
+    if(user.followWeight) lastAuto=user;
     user=editOriginalSize(user,key,n);
     refreshFields();queue();
   }
@@ -190,7 +203,7 @@ export function mountOriginalEditor(root,options={}) {
     if(d.rotate) return turn(Number(d.rotate));
     if('view' in d) frame=Number(d.view);
     else if(d.bodyshape || 'reset' in d) {
-      follow=false;user=preset(d.bodyshape||'fit');
+      follow=false;lastAuto=null;user=preset(d.bodyshape||'fit');
       if(!d.bodyshape) {frame=0;light('off');}
     } else if('sample' in d) light(d.sample);
     else if('pair' in d) {
@@ -198,8 +211,14 @@ export function mountOriginalEditor(root,options={}) {
       button.setAttribute('aria-pressed',String(paired));
       ref.parentElement.hidden=!paired;
       current.nextElementSibling.hidden=!paired;
-    } else if('useMe' in d || 'freeMode' in d) {
-      follow='useMe' in d;
+    } else if('useMe' in d) follow=true;
+    else if('freeMode' in d) {
+      if(user.followWeight) {lastAuto=user;user=user.manual;}
+      follow=false;
+    } else if('massMode' in d) {
+      if(!user.followWeight) user=originalSettings({...lastAuto,followWeight:true,
+        dimensions:lastAuto?.dimensions||measurements(),manual:user});
+      follow=false;
     } else return;
     refreshFields();queue();
   });

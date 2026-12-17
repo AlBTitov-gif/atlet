@@ -35,8 +35,9 @@
 .oc-presets button,.oc-heat button {font-size:13px;white-space:nowrap;padding:9px 5px}
 .oc-heat {display:flex;flex-flow:row wrap;gap:6px;margin:10px 0 0}
 .oc-heat button {flex:auto;padding-inline:8px}
-.oc-modes {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:3px;
+.oc-modes {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;
   padding:3px;border:1px solid var(--line);border-radius:14px;background:#0d1218}
+.oc-modes:has([data-use-me]) {grid-template-columns:minmax(0,.92fr) minmax(0,1fr) minmax(0,1.18fr)}
 .oc-modes button {background:transparent;color:var(--quiet);font-size:14px;min-height:38px;padding:6px 4px;border-color:transparent}
 .oc-layout .oc-modes button[aria-pressed=true] {color:var(--accent);background:#263039;border:1px solid #39444f}
 .oc-explain,.oc-help {font-size:13px;line-height:1.4;color:var(--quiet)}
@@ -92,6 +93,7 @@
 }
 @media (max-width:370px){
  .oc-presets {grid-template-columns:repeat(3,1fr)}
+ .oc-modes button {font-size:12px;padding-inline:1px}
  .oc-range {gap:5px;grid-template-columns:85px 1fr 75px}
  .oc-number input {width:50px}
 }

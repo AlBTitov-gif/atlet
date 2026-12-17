@@ -76,6 +76,46 @@ assert.deepEqual(read(restore({...diary,free:manual}),profile),data);
 const unpinned=edit(manual,'biceps',null);
 assert.ok(unpinned.linked.includes('biceps'));
 assert.notEqual(read(edit(unpinned,'weight',135)).biceps,36);
+// A size estimate is reproducible with just height and weight. Ignore
+// unrelated body measurements on import and remember the manual variant.
+const makeAuto=(height,weight)=>originalSettings({source:'free',model:'m',followWeight:true,
+  dimensions:{height,weight,waist:142,calf:42},manual});
+for(const height of [160,170,180,185.5,190,200]) {
+  for(const weight of [53,70,83,98,118,144]) {
+    const auto=makeAuto(height,weight);
+    const expected=read(diary,{values:{height,weight}});
+    assert.deepEqual(auto.dimensions,{height,weight});
+    assert.deepEqual(read(auto),expected);
+    assert.deepEqual(read(restore(auto)),expected);
+    assert.deepEqual(read(restore(auto).manual),read(manual));
+    assert.deepEqual(read(restore({...diary,free:auto}).free),expected);
+    assert.deepEqual(read(edit(edit(makeAuto(175,78),'height',height),'weight',weight)),expected);
+    assert.deepEqual(read(edit(edit(makeAuto(175,78),'weight',weight),'height',height)),expected);
+  }
+}
+const auto=makeAuto(170,73.6);
+const relief=edit(restore(auto),'definition',31);
+assert.equal(relief.followWeight,true);
+assert.equal(restore(relief).definition,31);
+assert.equal(edit(restore(relief),'definition',null).definition,undefined);
+assert.deepEqual(read(restore(relief)),read(auto));
+assert.equal(read(edit(auto,'height',null)).height,read(manual).height);
+assert.equal(read(edit(auto,'weight',null)).weight,read(manual).weight);
+const snapshotAuto=edit(restore(relief),'biceps',37.4);
+assert.ok(!snapshotAuto.followWeight);
+assert.equal(snapshotAuto.definition,31);
+assert.deepEqual(read(snapshotAuto),{...read(auto),biceps:37.4});
+assert.deepEqual(read(edit(restore(snapshotAuto),'biceps',null)),read(auto));
+assert.equal(read(edit(restore(snapshotAuto),'weight',92)).biceps,37.4);
+assert.equal(edit(auto,'weight',300).dimensions.weight,200);
+assert.equal(edit(auto,'weight',45.54).dimensions.weight,45.5);
+assert.deepEqual(auto.dimensions,{height:170,weight:73.6});
+const malicious={source:'free',model:'f',followWeight:true,manual:auto,dimensions:{weight:'??',height:-20}};
+const safe=originalSettings(malicious);
+assert.equal(safe.model,'m');
+assert.equal(safe.manual.model,'m');
+assert.equal(safe.manual.manual,undefined);
+assert.ok(read(safe).height>0 && read(safe).weight>0);
 assert.equal(profile.values.weight,84.5);
 assert.equal(profile.values.height,182);
 assert.equal(originalSettings({source:'profile',free:{source:'profile'}}).free,undefined);
@@ -83,4 +123,4 @@ assert.equal(originalSettings({origin:{height:178}}).origin,undefined);
 assert.equal(originalSettings({model:'f',build:'???'}).build,'fit');
 assert.equal(originalSettings({model:'f'}).model,'m');
 assert.ok(readFileSync(new URL('../sw.js',import.meta.url),'utf8').includes("'./js/character/original-sizes.js'"));
-console.log('PASS: original figure reversible edits, local estimates, independent pins, gradual scale and saved free alternative');
+console.log('PASS: original male templates, independent height and weight estimates, fixed sizes, linked diary and saved alternatives');
