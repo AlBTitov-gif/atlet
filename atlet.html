@@ -3976,9 +3976,38 @@ html.timer-alert .rest-pill {
 .oc-stepper button.oc-dot {background:transparent;padding:0;width:22px;min-height:36px;border:none;position:relative}
 .oc-dot::before {content:'';position:absolute;inset:calc(50% - 4px);border-radius:50%;background:#3a424e}
 .oc-dot[aria-pressed=true]::before {background:var(--accent);transform:scale(1.38)}
-.oc-controls {padding:22px 24px}
+.oc-controls {padding:22px 24px;container-type:inline-size}
 .oc-controls h2 {margin:0;font-weight:700;line-height:1.1;font-size:21px;letter-spacing:-.03em}
 .oc-controls .oc-heading button {background:none;border:0;color:var(--quiet);padding-right:0}
+.oc-controls .oc-heading [data-to-colors] {margin-left:auto;color:var(--accent);display:flex;align-items:center;gap:7px}
+.oc-heading [data-to-colors]::before {content:'';display:block;width:12px;height:12px;border-radius:50%;
+  border:1px solid #fff4;background:var(--skin);box-shadow:-6px 0 var(--hair),6px 0 var(--shorts);margin-inline:6px}
+.oc-color-title {border-top:1px solid var(--line);margin-top:5px;padding-top:12px}
+.oc-color-title h3 {margin:0;font-size:16px;line-height:1.2;letter-spacing:-.02em}
+.oc-color-title button:disabled {opacity:.55;cursor:default}
+.oc-controls .oc-color-title button:enabled {color:var(--accent)}
+.oc-tones {display:grid;grid-template-columns: minmax(88px,1fr) repeat(6,minmax(39px,47px));
+  align-items:center;margin-top:8px;gap:1px;font-size:14px}
+.oc-tones span {display:block;color:var(--quiet);margin-top:2px;font-size:12px}
+.oc-layout .oc-tones button[data-tone] {position:relative;background:none;border:0;padding:0;min-height:44px;
+  display:grid;place-items:center}
+.oc-tones button::before {content:'';box-sizing:border-box;width:31px;height:31px;border-radius:50%;
+  background:var(--swatch);border:1px solid #ffffff36}
+.oc-tones button[aria-pressed=true]::before {outline:2px solid var(--accent);outline-offset:2px}
+.oc-tones button[aria-pressed=true]::after {content:'';position:absolute;box-sizing:border-box;width:12px;height:7px;
+  border:solid white;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg);filter:drop-shadow(0 1px 2px #111)}
+@media(hover:hover) {.oc-tones button:hover::before {border-color:var(--ink)}}
+@container (max-width:355px) {
+  .oc-tones {grid-template-columns:repeat(6,1fr);margin-top:6px}
+  .oc-tones>div {grid-column:1/-1;display:flex;justify-content:space-between}
+  .oc-tones span {margin:0}
+  .oc-layout .oc-tones button[data-tone] {min-height:42px}
+  .oc-color-title {padding-top:7px}
+}
+@container (max-width:320px) {
+  .oc-controls .oc-heading [data-to-colors] {padding-inline:6px}
+  .oc-heading [data-to-colors]::before {display:none}
+}
 .oc-presets {display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:17px 0}
 .oc-presets button,.oc-heat button {font-size:13px;white-space:nowrap;padding:9px 5px}
 .oc-heat {display:flex;flex-flow:row wrap;gap:6px;margin:10px 0 0}
@@ -4026,8 +4055,8 @@ html.timer-alert .rest-pill {
 }
 @media (max-width:800px){
  .oc-layout {grid-template-columns:minmax(0,1fr);max-width:560px;gap:12px}
- .oc-controls :is(input,summary,button) {scroll-margin-top:calc(46dvh + 102px)}
- #original-male-editor .oc-controls :is(input,summary,button) {scroll-margin-top:calc(38dvh + 102px)}
+ .oc-controls :is(input,summary,button,.oc-color-title) {scroll-margin-top:calc(46dvh + 102px)}
+ #original-male-editor .oc-controls :is(input,summary,button,.oc-color-title) {scroll-margin-top:calc(38dvh + 102px)}
  .oc-model {top:0;border-radius:17px}
  .oc-stage {height:clamp(225px,46dvh,520px)}
  .oc-stage.oc-paired {height:min(42dvh,78vw)}
@@ -4049,7 +4078,7 @@ html.timer-alert .rest-pill {
 }
 @media (max-height:440px) and (max-width:800px){
  .oc-model {position:relative}
- .oc-controls :is(input,summary,button),#original-male-editor .oc-controls :is(input,summary,button) {scroll-margin-top:10px}
+ .oc-controls :is(input,summary,button,.oc-color-title),#original-male-editor .oc-controls :is(input,summary,button,.oc-color-title) {scroll-margin-top:10px}
 }
 
 .f360-original { display:block;width:100%;height:100%;object-fit:contain;background:#0a0d11 }
@@ -4066,7 +4095,7 @@ html.timer-alert .rest-pill {
 
 @media (max-width:800px) and (min-height:441px) and (max-height:640px) {
  .oc-stage,#original-male-editor .oc-stage {height:34dvh}
- .oc-controls :is(input,summary,button),#original-male-editor .oc-controls :is(input,summary,button) {scroll-margin-top:calc(34dvh + 98px)}
+ .oc-controls :is(input,summary,button,.oc-color-title),#original-male-editor .oc-controls :is(input,summary,button,.oc-color-title) {scroll-margin-top:calc(34dvh + 98px)}
 }
 @media (min-width:560px) and (max-height:600px) and (orientation:landscape) {
  .oc-layout {grid-template-columns:minmax(0,1fr) minmax(294px,1.32fr);max-width:880px;gap:10px}
@@ -4082,7 +4111,7 @@ html.timer-alert .rest-pill {
  .oc-presets {gap:5px;margin:10px 0}
  .oc-presets button,.oc-modes button {font-size:12px;padding-inline:2px}
  .oc-number input {width:52px}
- .oc-controls :is(input,summary,button),#original-male-editor .oc-controls :is(input,summary,button) {scroll-margin-top:8px}
+ .oc-controls :is(input,summary,button,.oc-color-title),#original-male-editor .oc-controls :is(input,summary,button,.oc-color-title) {scroll-margin-top:8px}
 }
 
 .character-avatar:has(.oc-avatar) {position:relative;background:#0a0d11}
@@ -5607,6 +5636,32 @@ function applyFigurePreset(raw,build) {
 /* ===== js\character\original-sizes.js ===== */
 
 
+// Original names are omitted when saved. Each choice affects colour only.
+// Lighting, silhouette, folds in the shorts and the original hairline remain
+// those of the eight plates. No user photo or 3D asset is involved.
+const originalTones={
+  skin:{light:['Светлый','#dfbca7'],source:['Исходный','#bd9780'],gold:['Золотистый','#c78f63'],
+    tan:['Смуглый','#a16e50'],brown:['Коричневый','#7e5139'],deep:['Тёмный','#673f2e']},
+  hair:{black:['Чёрные','#201e20'],source:['Исходные','#382d27'],chestnut:['Каштановые','#543323'],
+    copper:['Рыжие','#84452b'],wheat:['Русые','#8d7355'],ash:['Седые','#818081']},
+  shorts:{black:['Чёрные','#26282e'],source:['Исходные','#575659'],navy:['Тёмно-синие','#273b5d'],
+    blue:['Синие','#225c98'],green:['Зелёные','#2c625b'],wine:['Бордовые','#782d40']}
+};
+function originalLook(raw) {
+  if(!raw || typeof raw!=='object') return undefined;
+  const look={};
+  for(const [part,colors] of Object.entries(originalTones)) {
+    const name=Object.hasOwn(raw,part)?raw[part]:undefined;
+    if(typeof name==='string' && name!=='source' && Object.hasOwn(colors,name)) look[part]=name;
+  }
+  return Object.keys(look).length?look:undefined;
+}
+
+function withOriginalColors(settings,raw) {
+  const look=originalLook(raw?.look);
+  return look?{...settings,look}:settings;
+}
+
 const originalKeys=Object.keys(figureFields);
 
 // The free figure can stay in memory while new diary entries drive the map.
@@ -5641,10 +5696,10 @@ function freeOriginal(raw) {
 }
 
 function originalSettings(raw) {
-  if(raw?.source!=='profile') return freeOriginal(raw);
+  if(raw?.source!=='profile') return withOriginalColors(freeOriginal(raw),raw);
   const measured={model:'m',source:'profile',autoBuild:true};
   if(raw.free?.source==='free') measured.free=freeOriginal(raw.free);
-  return measured;
+  return withOriginalColors(measured,raw);
 }
 
 function copyOriginalMeasurements(sizes,profile,definition) {
@@ -5670,7 +5725,7 @@ const originalPairs=[
 ];
 
 function editOriginalSize(raw,key,value) {
-  const free=freeOriginal(raw);
+  const free=withOriginalColors(freeOriginal(raw),raw);
   const release=value===null;
   if(!release && !Number.isFinite(value)) return free;
   if(key==='definition') {
@@ -5690,7 +5745,7 @@ function editOriginalSize(raw,key,value) {
     // Touching a local measurement starts from the actual displayed
     // estimate. A wrist edit must never reset the rest to a preset.
     const manual=copyOriginalMeasurements(figureMeasurements(free),{values:free.dimensions},free.definition);
-    return editOriginalSize(manual,key,value);
+    return editOriginalSize(withOriginalColors(manual,raw),key,value);
   }
   const origin=free.origin || figureMeasurements({model:'m',source:'free',build:free.build});
   const fixed={};
@@ -15669,6 +15724,173 @@ function originalPixels(image,sizes,frame,reference=image) {
   return out;
 }
 
+/* ===== js\character\original-colors.js ===== */
+
+
+
+// Lower hair contour in source coordinates. Reuse the same boundary for
+// mirror views. The small rises over both ears keep their skin independent.
+const hairCuts=[
+  [[192,62],[205,62],[209,70],[213,42],[219,38],[224,32],[245,30],[254,31],[260,35],[263,41],[266,70],[270,61],[281,61]],
+  [[202,41],[216,43],[220,35],[246,30],[255,32],[260,39],[258,47],[264,57],[265,69],[269,69],[274,61],[281,58],[286,61],[286,76],[278,83],[276,97],[306,99]],
+  [[188,32],[211,33],[220,31],[224,35],[225,42],[222,48],[230,55],[232,69],[238,70],[241,65],[251,59],[258,61],[261,67],[262,87],[264,93],[273,96],[308,101]],
+  [[196,43],[203,43],[205,53],[210,64],[211,73],[215,73],[217,62],[221,63],[228,76],[232,87],[239,93],[258,98],[296,101]],
+  [[192,62],[204,62],[208,65],[214,85],[222,95],[232,96],[241,99],[251,96],[260,95],[265,89],[270,72],[273,63],[285,62]]
+];
+function toneRamp(a,b,n) {
+  const x=Math.max(0,Math.min(1,(n-a)/(b-a)));
+  return x*x*(3-2*x);
+}
+const toneTable=new Map();
+function toneFormula(group,name) {
+  if(!name) return null;
+  const key=group+':'+name;
+  if(toneTable.has(key)) return toneTable.get(key);
+  const rgb=k=>originalTones[group][k][1].slice(1).match(/../g).map(x=>parseInt(x,16));
+  const target=rgb(name),start=rgb('source');
+  const table=start.map((s,i)=>{
+    const t=target[i],values=new Float32Array(256);
+    for(let v=0;v<256;v++) {
+      if(group==='skin') {
+        const slope=.62+.38*t/s;
+        const lift=toneRamp(.86,.5,t/s);
+        const glow=lift*(.035*v+.20*Math.max(0,v-.89*s));
+        values[v]=v<s?t*(v/s)**Math.min(1.26,slope*s/t)+glow:
+          255-(255-t)*((255-v)/(255-s))**(slope*(255-s)/(255-t))+glow*(255-v)/(255-s);
+      } else if(group==='hair') {
+        values[v]=t*(v/64)**.78;
+      } else values[v]=t*(v/87)**1.08;
+    }
+    return values;
+  });
+  toneTable.set(key,table);
+  return table;
+}
+const toneEyes=[
+  [[224,59.4,6.2,1.9],[251.6,59.5,6.2,1.95]],
+  [[219.3,59.4,4.2,2.1],[240,59,5.4,2]],
+  [[209,60.9,4.2,1.9]],[],[]
+];
+function eyeLight(view,x,y) {
+  if(y<55 || y>65) return 1;
+  for(const [cx,cy,w,h] of toneEyes[view]) {
+    const d=((x-cx)/w)**2+((y-cy)/h)**2;
+    if(d<1.6) return .62+.38*toneRamp(.1,1.6,d);
+  }
+  return 1;
+}
+function toneHair(view,x,y,r,warm) {
+  const line=hairCuts[view];
+  let edge=32,inside=false;
+  for(let i=1;i<line.length;i++) {
+    const [xa,ya]=line[i-1],[xb,yb]=line[i];
+    if((x>=xa)!==(x>=xb) && y<ya+(yb-ya)*(x-xa)/(xb-xa)) inside=!inside;
+    const dx=xb-xa,dy=yb-ya;
+    const t=Math.max(0,Math.min(1,((x-xa)*dx+(y-ya)*dy)/(dx*dx+dy*dy)));
+    edge=Math.min(edge,Math.hypot(x-xa-t*dx,y-ya-t*dy));
+  }
+  const d=inside?edge:-edge;
+  const tone=toneRamp(132,68,r)*toneRamp(49,26,warm);
+  const edgeLight=toneRamp(22,31,r+Math.max(0,warm)*.95);
+  return edgeLight*toneRamp(-2.2,1.8,d)*(tone+(1-tone)*toneRamp(1,6,d));
+}
+
+// Waist and hem of the original shorts. The hand in the side view
+// interrupts both seams, including a narrow gap under the thumb.
+const clothSeams=[
+  [[[172,319],[195,326],[214,330.9],[237,333.1],[258,331.4],[276,328],[303,319]],
+   [[149,422.6],[174,427.9],[200,431.1],[237,434],[276,431.2],[299,427.7],[323,423.3]]],
+  [[[187,322],[198,326.6],[216,330.4],[229,331.3],[250,329.4],[279,322.7],[307,314]],
+   [[168,423],[185,427],[203,429],[239,430.9],[258,430],[293,424.3],[320,418.4]]],
+  [[[198,334],[214,326.7],[232,322.3],[282,312.2]],
+   [[199,431.2],[218,427.6],[249,425.9],[270,426.7],[292,428.6]]],
+  [[[183,321.8],[205,317.9],[231,314.6],[261,315.7],[285,315.7],[301,313]],
+   [[163,425.1],[184,426.7],[216,431],[244,434.8],[255,437.6],[280,435.3],[316,428.8]]],
+  [[[175,319.8],[202,319.5],[240,320],[278,319.5],[305,319.8]],
+   [[151,426.8],[184,433.1],[214,436.3],[240,437.9],[266,436.3],[296,433.1],[329,426.8]]]
+];
+function toneCloth(view,x,y,warm,r) {
+  if((view===1||view===3)&&x<164) return 0;
+  const [belt,hem]=clothSeams[view];
+  const d=Math.min(y-plateCurve(x,belt),plateCurve(x,hem)-y);
+  const neutral=toneRamp(40,2,warm);
+  // Fade out at the last warm texels of the waist and hand. In these
+  // antialiased pixels a geometric boundary alone can tint a fingertip.
+  const band=toneRamp(-1.25,1.25,d+.74*(neutral-.5))*toneRamp(41,15,warm);
+  if(view!==2 || !band || x<205 || x>285) return band;
+  const hand=profileArmCoverage(x,y);
+  const a=neutral*(1-toneRamp(125,170,r));
+  return band*(.35*(1-hand)+.65*a);
+}
+
+// Trace the two small regions once per plate. A single byte encodes the
+// fraction of hair or fabric vs skin. The original lighting and pose drive
+// this mask, even after changing skin tone, measurements or muscle heat.
+const toneMasks=new WeakMap();
+function toneMask(reference,frame) {
+  const known=toneMasks.get(reference);
+  if(known && known.frame===frame) return known;
+  const view=Math.min(frame,8-frame);
+  const mask=new Uint8Array(480*442);
+  for(const [x0,y0,x1,y1] of [[188,0,309,107],[148,308,336,442]]) {
+    for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++) {
+      const i=y*480+(frame>4?479-x:x);
+      const r=reference[i*4],warm=r-reference[i*4+2];
+      if(r<=16) continue;
+      mask[i]=Math.round(255*(y<107?toneHair(view,x,y,r,warm):toneCloth(view,x,y,warm,r)));
+    }
+  }
+  const info={frame,view,mask};
+  toneMasks.set(reference,info);
+  return info;
+}
+
+// Blend both layers by the same amount at a partially exposed kneecap.
+// A strong skin-tone change should not look like a patch in the heat map.
+function originalInk(i,opacity,customSkin) {
+  return customSkin && opacity && i>=500*480 && i<561*480?255-(255-opacity)*.37:opacity;
+}
+
+function originalAppearance(image,reference,frame,look,map,heat) {
+  if(!look) return image;
+  const skin=toneFormula('skin',look.skin),cloth=toneFormula('shorts',look.shorts);
+  const hair=toneFormula('hair',look.hair);
+  const out=new Uint8ClampedArray(image);
+  const {mask,view}=toneMask(reference,frame);
+  const painted=map?.keys.map(key=>!!heat?.[key]);
+  const start=skin||hair?0:308*480;
+  const end=skin?reference.length/4:cloth?442*480:107*480;
+  for(let i=start,k=4*start;i<end;i++,k+=4) {
+    const r=reference[k];
+    if(r<=16) continue;
+    const material=i<mask.length?mask[i]:0;
+    const lit=painted && painted[map.zone[i]]?originalInk(i,map.opacity[i],skin):0;
+    if(!material && (!skin || lit===255)) continue;
+    const y=Math.floor(i/480);
+    if(!material && !lit && r>=48 && (y<55 || y>65)) {
+      out[k]=skin[0][image[k]];
+      out[k+1]=skin[1][image[k+1]];
+      out[k+2]=skin[2][image[k+2]];
+      continue;
+    }
+    const part=y<107?hair:cloth;
+    const exposed=1-lit/255;
+    const skinWeight=skin?exposed*(1-material/255)*eyeLight(view,frame>4?479-i%480:i%480,y):0;
+    const tint=part?material/255:0;
+    if(!skinWeight && !tint) continue;
+    const visible=y<107 && material?toneRamp(15,26,r):toneRamp(24,48,r);
+    const lum=Math.round(.30*image[k]+.59*image[k+1]+.11*image[k+2]);
+    for(let j=0;j<3;j++) {
+      const v=image[k+j];
+      let delta=skinWeight?skinWeight*(skin[j][v]-v):0;
+      if(tint && y<107) delta+=tint*(1-.38*toneRamp(65,97,y))*(hair[j][Math.min(99,lum)]-v);
+      else if(tint) delta+=tint*(cloth[j][lum]-v);
+      out[k+j]=v+delta*visible;
+    }
+  }
+  return out;
+}
+
 /* ===== js\character\original-contours.js ===== */
 
 
@@ -15818,6 +16040,8 @@ function originalContours(source,zone,opacity,keys,angle) {
 }
 
 /* ===== js\character\original-canvas.js ===== */
+
+
 
 
 
@@ -16037,7 +16261,7 @@ function finishSkinMask(source,zone,opacity,angle) {
 // Composition is synchronous. Reuse two scratch canvases even during a
 // long slider drag. Only the finished, independent ImageData is retained.
 let tintTools;
-function originalTint(source,map,heat) {
+function originalTint(source,map,heat,bare,customSkin) {
   const {zone,opacity,keys}=map;
   const palette=keys.map(key=>{
     const tint=heat[key];
@@ -16052,10 +16276,12 @@ function originalTint(source,map,heat) {
   ink.data.fill(0);
   for(let i=0,k=0;i<zone.length;i++,k+=4) {
     const color=palette[zone[i]];
-    const warmth=source[k]-source[k+2];
-    if(!color || source[k]<43 || warmth<9) continue;
+    // Sample the neutral light here. A warm garment or a darker skin
+    // must not change where a muscle starts or how its colour is scaled.
+    const warmth=bare[k]-bare[k+2];
+    if(!color || bare[k]<43 || warmth<9) continue;
     ink.data[k]=color[0];ink.data[k+1]=color[1];ink.data[k+2]=color[2];
-    ink.data[k+3]=opacity[i]*color[3]*Math.min(1,(source[k]-42)/34,(warmth-8)/15);
+    ink.data[k+3]=originalInk(i,opacity[i],customSkin)*color[3]*Math.min(1,(bare[k]-42)/34,(warmth-8)/15);
   }
   coat.putImageData(ink,0,0);
   ctx.putImageData(new ImageData(source,originalW,originalH),0,0);
@@ -16068,7 +16294,8 @@ function originalTint(source,map,heat) {
 // Returning to a view needs no new mask, colour blending or deformation.
 // Replacing a size drops the previous snapshot, including after a drag.
 async function drawOriginal(canvas,sizes,settings,frame,heat=null) {
-  const shape=JSON.stringify([sizes,originalDefinition(settings,sizes)]);
+  const look=originalLook(settings.look);
+  const shape=JSON.stringify([sizes,originalDefinition(settings,sizes),look]);
   let job=plateJobs.get(canvas);
   if(!job || job.shape!==shape) {
     job={shape,views:new Map(),sequence:0};
@@ -16086,7 +16313,8 @@ async function drawOriginal(canvas,sizes,settings,frame,heat=null) {
       if(stale()) return false;
       const source=originalSource(image);
       const surface=originalSurface(source,sizes,frame,settings);
-      const shaded=map?originalTint(surface,map,heat):surface;
+      const styled=originalAppearance(surface,source,frame,look,map,heat);
+      const shaded=map?originalTint(styled,map,heat,surface,look?.skin):styled;
       const pixels=originalPixels(shaded,sizes,frame,surface);
       view=pixels===source?image:new ImageData(pixels,originalW,originalH);
     } catch(error) {
@@ -16996,6 +17224,18 @@ function plateSummary(sizes,readings) {
   return n('height')+' см · '+n('weight')+' кг';
 }
 
+const toneParts={skin:'Тон кожи',hair:'Волосы',shorts:'Шорты'};
+function studioColorRow(part) {
+  const title=toneParts[part];
+  const buttons=Object.entries(originalTones[part]).map(([code,[name,color]])=>
+    `<button type="button" data-tone="${part}" data-shade="${code}" style="--swatch:${color}"
+      aria-label="${title}, ${name.toLowerCase()}" title="${name}"></button>`);
+  return `<div class="oc-tones" role="group" aria-label="${title}">
+    <div>${title}<span data-tone-name="${part}"></span></div>
+    ${buttons.join('')}
+  </div>`;
+}
+
 function studioPlateRange(key) {
   const [label,lo,hi,unit]=key==='definition'?['Рельеф мышц',0,100,'%']:figureFields[key];
   const step=key==='definition'?1:.1;
@@ -17013,7 +17253,9 @@ function mountOriginalEditor(root,options={}) {
   const base=originalSettings();
   const baseSizes=figureMeasurements(base);
   const preset=build=>originalSettings({build});
-  const saved=originalSettings(options.saved);
+  const {look:savedLook,...saved}=originalSettings(options.saved);
+  let look=savedLook;
+  const styled=c=>look?{...c,look}:c;
   let follow=saved.source==='profile' && !!options.profile;
   let user=saved.source==='profile'?saved.free||base:saved;
   let lastAuto=user.followWeight?user:null;
@@ -17062,7 +17304,11 @@ function mountOriginalEditor(root,options={}) {
       </div>
     </div>
     <div class="oc-controls">
-      <div class="oc-heading"><h2>Телосложение</h2><button type="button" data-reset>Сбросить</button></div>
+      <div class="oc-heading">
+        <h2>Телосложение</h2>
+        <button type="button" data-to-colors aria-label="Настроить цвета">Цвета</button>
+        <button type="button" data-reset aria-label="Сбросить всю фигуру">Сбросить</button>
+      </div>
       <div class="oc-presets">${items(['thin','slim','regular','fit','central','lower','broad','full'],'bodyshape',plateNames)}</div>
       <div class="oc-modes" role="group" aria-label="Источник размеров">
         <button type="button" data-free-mode>Вручную</button>
@@ -17081,6 +17327,11 @@ function mountOriginalEditor(root,options={}) {
       <div class="oc-title">Замеры</div>
       <p class="oc-help">Коснитесь нужной части тела, чтобы перейти к замеру.</p>
       ${Object.entries(plateFields).map(([name,keys])=>`<details><summary>${name}</summary><p class="oc-help">${plateHelp[name]}</p>${keys.map(studioPlateRange).join('')}</details>`).join('')}
+      <div class="oc-heading oc-color-title">
+        <h3>Цвета</h3>
+        <button type="button" data-clear-colors>Вернуть исходные</button>
+      </div>
+      ${Object.keys(toneParts).map(studioColorRow).join('')}
       <p class="oc-note" role="status">${options.save?'Изменения фигуры не меняют записи в дневнике.':'Примерка на устройстве. После закрытия настройки сбросятся.'}</p>
     </div>
     <dialog class="oc-inspect" aria-label="Крупный план фигуры" data-area="full">
@@ -17155,6 +17406,20 @@ function mountOriginalEditor(root,options={}) {
     return {input,key,number:field.querySelector('[data-size]'),note:field.querySelector('[data-origin]'),release:field.querySelector('[data-release]')};
   });
   const hint=one('.oc-explain');
+  const shadeButtons=[...root.querySelectorAll('[data-tone]')];
+  function refreshColors() {
+    for(const b of shadeButtons) {
+      const {tone,shade}=b.dataset;
+      const active=shade===(look?.[tone]||'source');
+      b.setAttribute('aria-pressed',String(active));
+      if(active) {
+        const [name,color]=originalTones[tone][shade];
+        one('[data-tone-name="'+tone+'"]').textContent=name;
+        one('[data-to-colors]').style.setProperty('--'+tone,color);
+      }
+    }
+    one('[data-clear-colors]').disabled=!look;
+  }
   function refreshFields() {
     const sizes=measurements();
     const auto=!follow && !!user.followWeight;
@@ -17196,8 +17461,8 @@ function mountOriginalEditor(root,options={}) {
       const heat=mode==='off'?null:muscleHeat(mode==='groups'?options.load||samples:Object.fromEntries(MUSCLES.map(key=>[key,Number(mode)])),'goal');
       const sizes=measurements();
       const before=paired && previous?figureMeasurements(byProfile,previous):baseSizes;
-      const jobs=[drawOriginal(current,sizes,follow?byProfile:user,frame,heat)];
-      if(paired) jobs.push(drawOriginal(ref,before,previous?byProfile:base,frame,heat));
+      const jobs=[drawOriginal(current,sizes,styled(follow?byProfile:user),frame,heat)];
+      if(paired) jobs.push(drawOriginal(ref,before,previous?styled(byProfile):base,frame,heat));
       try {
         await Promise.all(jobs);
         if(id!==sequence) return;
@@ -17280,12 +17545,22 @@ function mountOriginalEditor(root,options={}) {
     const button=e.target.closest('button');
     if(!button || !root.contains(button)) return;
     const d=button.dataset;
+    if('toColors' in d) {
+      const first=one('[data-tone="skin"][aria-pressed="true"]');
+      first.focus({preventScroll:true});
+      one('.oc-color-title').scrollIntoView({block:'start',inline:'nearest'});
+      return;
+    }
+    if(d.tone || 'clearColors' in d) {
+      look=d.tone?originalLook({...look,[d.tone]:d.shade}):undefined;
+      refreshColors();queue();return;
+    }
     if(d.part) return region(d.part);
     if(d.rotate) return turn(Number(d.rotate));
     if('view' in d) frame=Number(d.view);
     else if(d.bodyshape || 'reset' in d) {
       follow=false;lastAuto=null;user=preset(d.bodyshape||'fit');
-      if(!d.bodyshape) {frame=0;light('off');history.value='';previous=null;}
+      if(!d.bodyshape) {frame=0;light('off');history.value='';previous=null;look=undefined;refreshColors();}
     } else if('sample' in d) light(d.sample);
     else if('pair' in d) {
       paired=!paired;
@@ -17308,9 +17583,9 @@ function mountOriginalEditor(root,options={}) {
     const field=document.activeElement;
     // Safari may leave the numeric field focused when a button is tapped.
     if(root.contains(field) && field.matches('[data-size]')) field.blur();
-    options.save(follow?{...byProfile,free:user}:user);
+    options.save(styled(follow?{...byProfile,free:user}:user));
   });
-  light(mode);refreshFields();queue();
+  light(mode);refreshColors();refreshFields();queue();
 }
 
 /* ===== js\views\original-figure.js ===== */
@@ -19271,11 +19546,14 @@ function refreshCloudLabel() { showStatus(statusText); }
 
 
 
+
 let installOpen = false;
 
 function renderProfile() {
   const s = state.settings;
   const original = malePlateAvailable();
+  const colors = s.originalMale?.look;
+  const colorHead = colors?.hair || colors?.skin;
   const stats = totalStats();
   const streak = currentStreak();
   const program = (state.programs || []).find((p) => p.id === state.activeProgramId);
@@ -19286,6 +19564,7 @@ function renderProfile() {
       <div class="card card--pad profile-head">
         <div class="row">
           <button class="avatar character-avatar" data-action="${original?'original-male':'character'}" aria-label="Настроить персонажа">${original && s.originalMale?
+            colorHead?'<canvas class="oc-avatar" width="480" height="800" aria-hidden="true"></canvas>':
             `<img class="oc-avatar" src="${anatomyImage('000-body.webp')}" alt="">`:
             !original && s.character ? '<canvas aria-hidden="true"></canvas>' : escapeHtml(initialsOf(s.name))}</button>
           <div class="grow" style="min-width:0">
@@ -19496,9 +19775,12 @@ function renderProfile() {
     html: topbar({ title: 'Профиль' }) + `<div class="view">${body}</div>`,
     mount() {
       const avatar=document.querySelector('.character-avatar canvas');
-      if(avatar) mountSavedFigure(avatar,{zoom:'face',onError:()=>{
-        avatar.parentElement.textContent=initialsOf(s.name);
-      }});
+      if(!avatar) return;
+      const onError=()=>{if(avatar.isConnected) avatar.parentElement.textContent=initialsOf(s.name);};
+      if(avatar.classList.contains('oc-avatar')) {
+        const {sizes,c}=savedOriginal();
+        drawOriginal(avatar,sizes,c,0).catch(onError);
+      } else mountSavedFigure(avatar,{zoom:'face',onError});
     },
   };
 }

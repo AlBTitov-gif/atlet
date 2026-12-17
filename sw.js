@@ -121,6 +121,7 @@ const CORE = [
   './js/character/original.js',
   './js/character/original-editor.js',
   './js/character/original-contours.js',
+  './js/character/original-colors.js',
   './js/character/original-canvas.js',
   './js/character/original-gestures.js',
   './js/main.js',

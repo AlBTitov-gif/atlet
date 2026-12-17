@@ -1,5 +1,31 @@
 import { characterSettings,figureFields,figureMeasurements,editFigureSize } from '../character.js';
 
+// Original names are omitted when saved. Each choice affects colour only.
+// Lighting, silhouette, folds in the shorts and the original hairline remain
+// those of the eight plates. No user photo or 3D asset is involved.
+export const originalTones={
+  skin:{light:['Светлый','#dfbca7'],source:['Исходный','#bd9780'],gold:['Золотистый','#c78f63'],
+    tan:['Смуглый','#a16e50'],brown:['Коричневый','#7e5139'],deep:['Тёмный','#673f2e']},
+  hair:{black:['Чёрные','#201e20'],source:['Исходные','#382d27'],chestnut:['Каштановые','#543323'],
+    copper:['Рыжие','#84452b'],wheat:['Русые','#8d7355'],ash:['Седые','#818081']},
+  shorts:{black:['Чёрные','#26282e'],source:['Исходные','#575659'],navy:['Тёмно-синие','#273b5d'],
+    blue:['Синие','#225c98'],green:['Зелёные','#2c625b'],wine:['Бордовые','#782d40']}
+};
+export function originalLook(raw) {
+  if(!raw || typeof raw!=='object') return undefined;
+  const look={};
+  for(const [part,colors] of Object.entries(originalTones)) {
+    const name=Object.hasOwn(raw,part)?raw[part]:undefined;
+    if(typeof name==='string' && name!=='source' && Object.hasOwn(colors,name)) look[part]=name;
+  }
+  return Object.keys(look).length?look:undefined;
+}
+
+function withOriginalColors(settings,raw) {
+  const look=originalLook(raw?.look);
+  return look?{...settings,look}:settings;
+}
+
 const originalKeys=Object.keys(figureFields);
 
 // The free figure can stay in memory while new diary entries drive the map.
@@ -34,10 +60,10 @@ function freeOriginal(raw) {
 }
 
 export function originalSettings(raw) {
-  if(raw?.source!=='profile') return freeOriginal(raw);
+  if(raw?.source!=='profile') return withOriginalColors(freeOriginal(raw),raw);
   const measured={model:'m',source:'profile',autoBuild:true};
   if(raw.free?.source==='free') measured.free=freeOriginal(raw.free);
-  return measured;
+  return withOriginalColors(measured,raw);
 }
 
 export function copyOriginalMeasurements(sizes,profile,definition) {
@@ -63,7 +89,7 @@ const originalPairs=[
 ];
 
 export function editOriginalSize(raw,key,value) {
-  const free=freeOriginal(raw);
+  const free=withOriginalColors(freeOriginal(raw),raw);
   const release=value===null;
   if(!release && !Number.isFinite(value)) return free;
   if(key==='definition') {
@@ -83,7 +109,7 @@ export function editOriginalSize(raw,key,value) {
     // Touching a local measurement starts from the actual displayed
     // estimate. A wrist edit must never reset the rest to a preset.
     const manual=copyOriginalMeasurements(figureMeasurements(free),{values:free.dimensions},free.definition);
-    return editOriginalSize(manual,key,value);
+    return editOriginalSize(withOriginalColors(manual,raw),key,value);
   }
   const origin=free.origin || figureMeasurements({model:'m',source:'free',build:free.build});
   const fixed={};

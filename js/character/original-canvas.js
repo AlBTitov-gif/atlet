@@ -1,5 +1,7 @@
 import { anatomyImage,muscleLayers,MASK_PRIORITY } from '../anatomy-regions.js';
 import { originalLocator,originalPixels,originalSurface,originalDefinition,profileArmCoverage } from './original.js';
+import { originalLook } from './original-sizes.js';
+import { originalAppearance,originalInk } from './original-colors.js';
 import { originalContours } from './original-contours.js';
 
 // Keep the old 480 × 800 artwork at native resolution. Reuse decoded plates
@@ -217,7 +219,7 @@ function finishSkinMask(source,zone,opacity,angle) {
 // Composition is synchronous. Reuse two scratch canvases even during a
 // long slider drag. Only the finished, independent ImageData is retained.
 let tintTools;
-function originalTint(source,map,heat) {
+function originalTint(source,map,heat,bare,customSkin) {
   const {zone,opacity,keys}=map;
   const palette=keys.map(key=>{
     const tint=heat[key];
@@ -232,10 +234,12 @@ function originalTint(source,map,heat) {
   ink.data.fill(0);
   for(let i=0,k=0;i<zone.length;i++,k+=4) {
     const color=palette[zone[i]];
-    const warmth=source[k]-source[k+2];
-    if(!color || source[k]<43 || warmth<9) continue;
+    // Sample the neutral light here. A warm garment or a darker skin
+    // must not change where a muscle starts or how its colour is scaled.
+    const warmth=bare[k]-bare[k+2];
+    if(!color || bare[k]<43 || warmth<9) continue;
     ink.data[k]=color[0];ink.data[k+1]=color[1];ink.data[k+2]=color[2];
-    ink.data[k+3]=opacity[i]*color[3]*Math.min(1,(source[k]-42)/34,(warmth-8)/15);
+    ink.data[k+3]=originalInk(i,opacity[i],customSkin)*color[3]*Math.min(1,(bare[k]-42)/34,(warmth-8)/15);
   }
   coat.putImageData(ink,0,0);
   ctx.putImageData(new ImageData(source,originalW,originalH),0,0);
@@ -248,7 +252,8 @@ function originalTint(source,map,heat) {
 // Returning to a view needs no new mask, colour blending or deformation.
 // Replacing a size drops the previous snapshot, including after a drag.
 export async function drawOriginal(canvas,sizes,settings,frame,heat=null) {
-  const shape=JSON.stringify([sizes,originalDefinition(settings,sizes)]);
+  const look=originalLook(settings.look);
+  const shape=JSON.stringify([sizes,originalDefinition(settings,sizes),look]);
   let job=plateJobs.get(canvas);
   if(!job || job.shape!==shape) {
     job={shape,views:new Map(),sequence:0};
@@ -266,7 +271,8 @@ export async function drawOriginal(canvas,sizes,settings,frame,heat=null) {
       if(stale()) return false;
       const source=originalSource(image);
       const surface=originalSurface(source,sizes,frame,settings);
-      const shaded=map?originalTint(surface,map,heat):surface;
+      const styled=originalAppearance(surface,source,frame,look,map,heat);
+      const shaded=map?originalTint(styled,map,heat,surface,look?.skin):styled;
       const pixels=originalPixels(shaded,sizes,frame,surface);
       view=pixels===source?image:new ImageData(pixels,originalW,originalH);
     } catch(error) {

@@ -4,7 +4,8 @@
 import { state, save, setSettings, exportJSON, importJSON, inspectBackup, inspectProgramList, resetAll } from '../store.js';
 import { loadPhotos, readImportBackup } from '../photos.js';
 import { saveProfileFields } from '../measurements.js';
-import { malePlateAvailable } from './original-figure.js';
+import { malePlateAvailable, savedOriginal } from './original-figure.js';
+import { drawOriginal } from '../character/original-canvas.js';
 import { anatomyImage } from '../anatomy-regions.js';
 import { mountSavedFigure } from '../character/viewer.js';
 import { stepsTarget, enduranceTarget, muscleTarget } from '../analytics.js';
@@ -25,6 +26,8 @@ let installOpen = false;
 export default function renderProfile() {
   const s = state.settings;
   const original = malePlateAvailable();
+  const colors = s.originalMale?.look;
+  const colorHead = colors?.hair || colors?.skin;
   const stats = totalStats();
   const streak = currentStreak();
   const program = (state.programs || []).find((p) => p.id === state.activeProgramId);
@@ -35,6 +38,7 @@ export default function renderProfile() {
       <div class="card card--pad profile-head">
         <div class="row">
           <button class="avatar character-avatar" data-action="${original?'original-male':'character'}" aria-label="Настроить персонажа">${original && s.originalMale?
+            colorHead?'<canvas class="oc-avatar" width="480" height="800" aria-hidden="true"></canvas>':
             `<img class="oc-avatar" src="${anatomyImage('000-body.webp')}" alt="">`:
             !original && s.character ? '<canvas aria-hidden="true"></canvas>' : escapeHtml(initialsOf(s.name))}</button>
           <div class="grow" style="min-width:0">
@@ -245,9 +249,12 @@ export default function renderProfile() {
     html: topbar({ title: 'Профиль' }) + `<div class="view">${body}</div>`,
     mount() {
       const avatar=document.querySelector('.character-avatar canvas');
-      if(avatar) mountSavedFigure(avatar,{zoom:'face',onError:()=>{
-        avatar.parentElement.textContent=initialsOf(s.name);
-      }});
+      if(!avatar) return;
+      const onError=()=>{if(avatar.isConnected) avatar.parentElement.textContent=initialsOf(s.name);};
+      if(avatar.classList.contains('oc-avatar')) {
+        const {sizes,c}=savedOriginal();
+        drawOriginal(avatar,sizes,c,0).catch(onError);
+      } else mountSavedFigure(avatar,{zoom:'face',onError});
     },
   };
 }

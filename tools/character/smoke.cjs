@@ -88,7 +88,14 @@ async function checkOriginal(p,button,saved) {
   assert.deepEqual(await sample(p.locator('[data-figure-out]'),198,197),plain);
   await change('[data-sample="0"]');
   assert.deepEqual(await sample(p.locator('[data-figure-out]'),198,197),blue);
+  const tone=key=>change('[data-tone=skin][data-shade='+key+']');
+  await tone('deep');
+  assert.deepEqual(await sample(p.locator('[data-figure-out]'),198,197),blue);
   await change('[data-sample=off]');
+  const styled=await sample(p.locator('[data-figure-out]'),198,197);
+  assert.ok(styled[0]<plain[0]);
+  await change('[data-clear-colors]');
+  assert.deepEqual(await sample(p.locator('[data-figure-out]'),198,197),plain);
   const prevSize=await size('biceps');
   await tap(p.locator('[data-figure-out]'),143,231);
   await p.locator('[data-slider=biceps]:focus').waitFor();
@@ -111,13 +118,21 @@ async function checkOriginal(p,button,saved) {
   await p.keyboard.press('Escape');
   await p.locator('.oc-layout>.oc-model').waitFor();
   assert.equal(await p.locator('[data-figure-out]').getAttribute('data-original-view'),'90');
+  await tone('tan');
+  await change('[data-tone=hair][data-shade=chestnut]');
+  await change('[data-tone=shorts][data-shade=navy]');
   await button('#original-male-editor [data-apply]');
   await p.locator('#original-male-editor').waitFor({state:'detached'});
   const data=await saved();
   assert.equal(data.settings.originalMale.source,'profile');
+  assert.deepEqual(data.settings.originalMale.look,{skin:'tan',hair:'chestnut',shorts:'navy'});
+  const avatar=p.locator('canvas.oc-avatar[data-original-view="0"]');
+  await avatar.waitFor();
+  const head=await sample(avatar,239,45);
   assert.deepEqual(data.measurements,fixture.measurements);
   await button('[data-tab=progress]');
   await p.locator('.f360-original[data-original-view="0"]').waitFor();
+  assert.deepEqual(await sample(plate,239,45),head);
   assert.equal(await p.locator('.f360-athlete').count(),0);
 }
 

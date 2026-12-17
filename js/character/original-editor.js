@@ -1,5 +1,5 @@
 import { figureFields,figureMeasurements } from '../character.js';
-import { originalSettings,copyOriginalMeasurements,editOriginalSize } from './original-sizes.js';
+import { originalTones,originalLook,originalSettings,copyOriginalMeasurements,editOriginalSize } from './original-sizes.js';
 import { muscleHeat } from '../anatomy360.js';
 import { MUSCLES } from '../muscles.js';
 import { originalDefinition } from './original.js';
@@ -28,6 +28,18 @@ function plateSummary(sizes,readings) {
   return n('height')+' см · '+n('weight')+' кг';
 }
 
+const toneParts={skin:'Тон кожи',hair:'Волосы',shorts:'Шорты'};
+function studioColorRow(part) {
+  const title=toneParts[part];
+  const buttons=Object.entries(originalTones[part]).map(([code,[name,color]])=>
+    `<button type="button" data-tone="${part}" data-shade="${code}" style="--swatch:${color}"
+      aria-label="${title}, ${name.toLowerCase()}" title="${name}"></button>`);
+  return `<div class="oc-tones" role="group" aria-label="${title}">
+    <div>${title}<span data-tone-name="${part}"></span></div>
+    ${buttons.join('')}
+  </div>`;
+}
+
 function studioPlateRange(key) {
   const [label,lo,hi,unit]=key==='definition'?['Рельеф мышц',0,100,'%']:figureFields[key];
   const step=key==='definition'?1:.1;
@@ -45,7 +57,9 @@ export function mountOriginalEditor(root,options={}) {
   const base=originalSettings();
   const baseSizes=figureMeasurements(base);
   const preset=build=>originalSettings({build});
-  const saved=originalSettings(options.saved);
+  const {look:savedLook,...saved}=originalSettings(options.saved);
+  let look=savedLook;
+  const styled=c=>look?{...c,look}:c;
   let follow=saved.source==='profile' && !!options.profile;
   let user=saved.source==='profile'?saved.free||base:saved;
   let lastAuto=user.followWeight?user:null;
@@ -94,7 +108,11 @@ export function mountOriginalEditor(root,options={}) {
       </div>
     </div>
     <div class="oc-controls">
-      <div class="oc-heading"><h2>Телосложение</h2><button type="button" data-reset>Сбросить</button></div>
+      <div class="oc-heading">
+        <h2>Телосложение</h2>
+        <button type="button" data-to-colors aria-label="Настроить цвета">Цвета</button>
+        <button type="button" data-reset aria-label="Сбросить всю фигуру">Сбросить</button>
+      </div>
       <div class="oc-presets">${items(['thin','slim','regular','fit','central','lower','broad','full'],'bodyshape',plateNames)}</div>
       <div class="oc-modes" role="group" aria-label="Источник размеров">
         <button type="button" data-free-mode>Вручную</button>
@@ -113,6 +131,11 @@ export function mountOriginalEditor(root,options={}) {
       <div class="oc-title">Замеры</div>
       <p class="oc-help">Коснитесь нужной части тела, чтобы перейти к замеру.</p>
       ${Object.entries(plateFields).map(([name,keys])=>`<details><summary>${name}</summary><p class="oc-help">${plateHelp[name]}</p>${keys.map(studioPlateRange).join('')}</details>`).join('')}
+      <div class="oc-heading oc-color-title">
+        <h3>Цвета</h3>
+        <button type="button" data-clear-colors>Вернуть исходные</button>
+      </div>
+      ${Object.keys(toneParts).map(studioColorRow).join('')}
       <p class="oc-note" role="status">${options.save?'Изменения фигуры не меняют записи в дневнике.':'Примерка на устройстве. После закрытия настройки сбросятся.'}</p>
     </div>
     <dialog class="oc-inspect" aria-label="Крупный план фигуры" data-area="full">
@@ -187,6 +210,20 @@ export function mountOriginalEditor(root,options={}) {
     return {input,key,number:field.querySelector('[data-size]'),note:field.querySelector('[data-origin]'),release:field.querySelector('[data-release]')};
   });
   const hint=one('.oc-explain');
+  const shadeButtons=[...root.querySelectorAll('[data-tone]')];
+  function refreshColors() {
+    for(const b of shadeButtons) {
+      const {tone,shade}=b.dataset;
+      const active=shade===(look?.[tone]||'source');
+      b.setAttribute('aria-pressed',String(active));
+      if(active) {
+        const [name,color]=originalTones[tone][shade];
+        one('[data-tone-name="'+tone+'"]').textContent=name;
+        one('[data-to-colors]').style.setProperty('--'+tone,color);
+      }
+    }
+    one('[data-clear-colors]').disabled=!look;
+  }
   function refreshFields() {
     const sizes=measurements();
     const auto=!follow && !!user.followWeight;
@@ -228,8 +265,8 @@ export function mountOriginalEditor(root,options={}) {
       const heat=mode==='off'?null:muscleHeat(mode==='groups'?options.load||samples:Object.fromEntries(MUSCLES.map(key=>[key,Number(mode)])),'goal');
       const sizes=measurements();
       const before=paired && previous?figureMeasurements(byProfile,previous):baseSizes;
-      const jobs=[drawOriginal(current,sizes,follow?byProfile:user,frame,heat)];
-      if(paired) jobs.push(drawOriginal(ref,before,previous?byProfile:base,frame,heat));
+      const jobs=[drawOriginal(current,sizes,styled(follow?byProfile:user),frame,heat)];
+      if(paired) jobs.push(drawOriginal(ref,before,previous?styled(byProfile):base,frame,heat));
       try {
         await Promise.all(jobs);
         if(id!==sequence) return;
@@ -312,12 +349,22 @@ export function mountOriginalEditor(root,options={}) {
     const button=e.target.closest('button');
     if(!button || !root.contains(button)) return;
     const d=button.dataset;
+    if('toColors' in d) {
+      const first=one('[data-tone="skin"][aria-pressed="true"]');
+      first.focus({preventScroll:true});
+      one('.oc-color-title').scrollIntoView({block:'start',inline:'nearest'});
+      return;
+    }
+    if(d.tone || 'clearColors' in d) {
+      look=d.tone?originalLook({...look,[d.tone]:d.shade}):undefined;
+      refreshColors();queue();return;
+    }
     if(d.part) return region(d.part);
     if(d.rotate) return turn(Number(d.rotate));
     if('view' in d) frame=Number(d.view);
     else if(d.bodyshape || 'reset' in d) {
       follow=false;lastAuto=null;user=preset(d.bodyshape||'fit');
-      if(!d.bodyshape) {frame=0;light('off');history.value='';previous=null;}
+      if(!d.bodyshape) {frame=0;light('off');history.value='';previous=null;look=undefined;refreshColors();}
     } else if('sample' in d) light(d.sample);
     else if('pair' in d) {
       paired=!paired;
@@ -340,7 +387,7 @@ export function mountOriginalEditor(root,options={}) {
     const field=document.activeElement;
     // Safari may leave the numeric field focused when a button is tapped.
     if(root.contains(field) && field.matches('[data-size]')) field.blur();
-    options.save(follow?{...byProfile,free:user}:user);
+    options.save(styled(follow?{...byProfile,free:user}:user));
   });
-  light(mode);refreshFields();queue();
+  light(mode);refreshColors();refreshFields();queue();
 }
