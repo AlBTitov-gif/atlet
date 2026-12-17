@@ -1,5 +1,5 @@
 import { anatomyImage,muscleLayers,MASK_PRIORITY } from '../anatomy-regions.js';
-import { originalPixels,originalSurface,originalDefinition,profileArmCoverage } from './original.js';
+import { originalLocator,originalPixels,originalSurface,originalDefinition,profileArmCoverage } from './original.js';
 import { originalContours } from './original-contours.js';
 
 // Keep the old 480 × 800 artwork at native resolution. Reuse decoded plates
@@ -281,6 +281,36 @@ export async function drawOriginal(canvas,sizes,settings,frame,heat=null) {
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   if(view instanceof ImageData) ctx.putImageData(view,0,0);
   else ctx.drawImage(view,0,0);
+  job.visible={frame,sizes,settings};
   canvas.dataset.originalView=String(angle);
   return true;
+}
+
+// A tap uses the currently displayed plate. Decode colour labels on demand
+// even in plain view. A later turn or size change invalidates a pending tap.
+export async function originalHit(canvas,clientX,clientY) {
+  const box=canvas.getBoundingClientRect();
+  const scale=Math.min(box.width/originalW,box.height/originalH);
+  if(!scale) return null;
+  const x=Math.floor(originalW/2+(clientX-box.left-box.width/2)/scale);
+  const y=Math.floor(originalH/2+(clientY-box.top-box.height/2)/scale);
+  if(x<0 || x>=originalW || y<114 || y>705) return null;
+  const view=plateJobs.get(canvas)?.visible;
+  if(!view) return null;
+  const {frame,sizes,settings}=view;
+  const angle=45*frame,number=String(angle).padStart(3,'0');
+  if(!view.pick) {
+    const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),originalMap(angle,number)]);
+    if(view!==plateJobs.get(canvas)?.visible) return null;
+    const source=originalSource(image),surface=originalSurface(source,sizes,frame,settings);
+    const locate=originalLocator(surface,sizes,frame);
+    view.pick=(x,y)=>{
+      const i=locate(x,y);
+      if(i<0 || !map.zone[i] || map.opacity[i]<=20) return null;
+      const j=4*i;
+      if(source[j]<=55 || source[j]-source[j+2]<15) return null;
+      return {muscle:map.keys[map.zone[i]],row:Math.floor(i/originalW)};
+    };
+  }
+  return view.pick(x,y);
 }

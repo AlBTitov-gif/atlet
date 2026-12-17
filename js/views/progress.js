@@ -322,7 +322,7 @@ export default function renderProgress() {
     mount() {
       health.mount();
       document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalMale(mMap));
-      mountAnatomy360(document,mMap,'goal',original);
+      mountAnatomy360(document,mMap,'goal',original,openMuscleSheet);
       for (const button of document.querySelectorAll('[data-figure]')) {
         button.addEventListener('click', () => {
           const classic = button.dataset.figure === 'classic';

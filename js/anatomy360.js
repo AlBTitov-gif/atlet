@@ -7,6 +7,7 @@
 import { muscleLayers, muscleClipPath, muscleMaskStyle, anatomyImage } from './anatomy-regions.js';
 import { mountSavedFigure, positionFigureFloor } from './character/viewer.js';
 import { drawOriginal } from './character/original-canvas.js';
+import { originalGestures } from './character/original-gestures.js';
 import { MUSCLES, MUSCLE_LABEL } from './muscles.js';
 
 const FRAME_COUNT = 8;
@@ -132,13 +133,13 @@ export function anatomy360Html(pct = {}, mode = 'goal', character = null, origin
       <div class="f360__dots">${dots}</div>
       <button class="f360__arrow" data-dir="1" aria-label="Повернуть вправо">›</button>
     </div>
-    <div class="f360__hint">${!character && original?'Тяните фигуру для поворота на 45°':'Тяните фигуру — поворот плавный'}</div>
+    <div class="f360__hint">${!character && original?'Тяните для поворота · нажмите на мышцу':'Тяните фигуру — поворот плавный'}</div>
   </div>`;
 }
 
 
 /** Навешивает плавное вращение: перетаскивание, кнопки, точки */
-export function mountAnatomy360(root = document,pct={},mode='goal',original=null) {
+export function mountAnatomy360(root = document,pct={},mode='goal',original=null,onMuscle=null) {
   const fig = root.querySelector('.f360');
   if (!fig) return;
   const frames = [...fig.querySelectorAll('.f360-frame')];
@@ -262,57 +263,55 @@ export function mountAnatomy360(root = document,pct={},mode='goal',original=null
     b.addEventListener('click', () => animateTo(Math.round(pos) + Number(b.dataset.dir)));
   }
 
-  if(original) stage.addEventListener('keydown',e=>{
-    if(e.key!=='ArrowLeft' && e.key!=='ArrowRight') return;
-    e.preventDefault();
-    animateTo(Math.round(pos)+(e.key==='ArrowLeft'?-1:1));
-  });
+  if(original && plate) {
+    originalGestures(stage,plate,{
+      current:()=>Math.round(normalize(pos))%N,
+      rotate:next=>{clearTimeout(stage._wt);animateTo(next);},
+      select:onMuscle?hit=>onMuscle(hit.muscle):null
+    });
+  } else {
+    let dragging = false;
+    let lastX = 0;
+    let lastT = 0;
+    let vel = 0;
 
-  let dragging = false;
-  let pointer = null;
-  let lastX = 0;
-  let lastT = 0;
-  let vel = 0;
+    stage.addEventListener('pointerdown', (e) => {
+      stopAnim();
+      dragging = true;
+      lastX = e.clientX;
+      lastT = performance.now();
+      vel = 0;
+      stage.style.cursor = 'grabbing';
+      stage.setPointerCapture?.(e.pointerId);
+    });
 
-  stage.addEventListener('pointerdown', (e) => {
-    if(original && (!e.isPrimary || e.button!==0 || dragging)) return;
-    stopAnim();
-    pointer=e.pointerId;
-    dragging = true;
-    lastX = e.clientX;
-    lastT = performance.now();
-    vel = 0;
-    stage.style.cursor = 'grabbing';
-    stage.setPointerCapture?.(e.pointerId);
-  });
+    stage.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const now = performance.now();
+      const dx = e.clientX - lastX;
+      const dt = Math.max(16, now - lastT);
+      lastX = e.clientX;
+      lastT = now;
+      const width = stage.clientWidth || 320;
+      const dPos = (-dx / width) * (viewer?4.5:2.4);
+      pos = normalize(pos + dPos);
+      vel = dPos / (dt / 1000);
+      stage.classList.add('is-moving');
+      paint();
+    });
 
-  stage.addEventListener('pointermove', (e) => {
-    if (!dragging || (original && pointer!==e.pointerId)) return;
-    const now = performance.now();
-    const dx = e.clientX - lastX;
-    const dt = Math.max(16, now - lastT);
-    lastX = e.clientX;
-    lastT = now;
-    const width = stage.clientWidth || 320;
-    const dPos = original?-dx/Math.max(38,width*.17):(-dx / width) * (viewer?4.5:2.4);
-    pos = normalize(pos + dPos);
-    vel = dPos / (dt / 1000);
-    if(!original) stage.classList.add('is-moving');
-    paint();
-  });
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      stage.style.cursor = '';
+      stage.classList.remove('is-moving');
+      if(!viewer) animateTo(Math.round(normalize(pos + vel*.08)), 220);
+    };
 
-  const finish = (e) => {
-    if (!dragging || (original && pointer!==e.pointerId)) return;
-    pointer=null;
-    dragging = false;
-    stage.style.cursor = '';
-    stage.classList.remove('is-moving');
-    if(!viewer) animateTo(Math.round(normalize(pos + (original?0:vel*.08))), 220);
-  };
-
-  stage.addEventListener('pointerup', finish);
-  stage.addEventListener('pointercancel', finish);
-  stage.addEventListener(original?'lostpointercapture':'pointerleave',finish);
+    stage.addEventListener('pointerup', finish);
+    stage.addEventListener('pointercancel', finish);
+    stage.addEventListener('pointerleave',finish);
+  }
 
   stage.addEventListener(
     'wheel',

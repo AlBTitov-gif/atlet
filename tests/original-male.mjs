@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { state, migrate } from '../js/store.js';
 import { characterOptions, figureMeasurements, editFigureSize } from '../js/character.js';
-import { originalDefinition, originalProportions, originalPixels, originalSurface } from '../js/character/original.js';
+import { originalDefinition, originalProportions, originalPixels, originalSurface, originalLocator } from '../js/character/original.js';
 import { calibrateOriginalMap } from '../js/character/original-canvas.js';
 import { muscleLayers } from '../js/anatomy-regions.js';
 import { savedOriginal } from '../js/views/original-figure.js';
@@ -75,6 +75,10 @@ for(let i=0;i<pixels.length;i+=4) {
 }
 const before=pixels.slice();
 for(let frame=0;frame<8;frame++) {
+  const locate=originalLocator(pixels,base,frame);
+  assert.equal(locate(176,197),197*480+176);
+  assert.equal(locate(480,197),-1);
+  assert.equal(locate(NaN,100),-1);
   assert.equal(originalSurface(pixels,base,frame,old),pixels);
   assert.equal(originalPixels(pixels,base,frame),pixels);
   const test=builds[frame===2?0:frame===6?7:frame];
@@ -115,8 +119,13 @@ let lastArea=0;
 for(const weight of [53,70,83,98,118,144]) {
   const sizes=figureMeasurements({source:'profile',model:'m',autoBuild:true},{values:{height:180,weight}});
   const out=originalPixels(stripe,sizes,0);
+  const locate=originalLocator(stripe,sizes,0);
   let area=0;
-  for(let y=293;y<=306;y++) for(let x=0;x<180;x++) if(out[(480*y+x)*4]>96) area++;
+  for(let y=293;y<=306;y++) for(let x=0;x<180;x++) {
+    const red=out[(480*y+x)*4];
+    if(red>96) area++;
+    if(red>180 || red<20) assert.equal(stripe[locate(x,y)*4]>96,red>96);
+  }
   assert.ok(area>lastArea+14,'forearm gets wider at '+weight+' kg');
   lastArea=area;
 }
@@ -159,9 +168,13 @@ for(const frame of [2,6]) {
   for(let y=230;y<470;y++) for(let x=200;x<302;x++) side.set([101,101,101,255],at(x,y));
   for(let y=377;y<387;y++) for(let x=207;x<219;x++) side[at(x,y)]=255;
   const hand=originalPixels(side,short,frame);
+  const locate=originalLocator(side,short,frame);
   let count=0;
   for(let y=300;y<490;y++) for(let x=160;x<322;x++) {
     const k=at(x,y);
+    const pixel=locate(frame===6?479-x:x,y);
+    if(hand[k]-hand[k+1]>130) assert.equal(side[pixel*4],255,'pick the thumb in its new position');
+    if(y>=410 && y<=433) assert.notEqual(side[pixel*4],255,'the original thumb is covered by the shorts');
     if(hand[k]-hand[k+1]<=8) continue;
     assert.ok(y>=350 && y<=370,'stray thumb on shorts at '+x+', '+y);
     count++;

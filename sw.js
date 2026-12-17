@@ -122,6 +122,7 @@ const CORE = [
   './js/character/original-editor.js',
   './js/character/original-contours.js',
   './js/character/original-canvas.js',
+  './js/character/original-gestures.js',
   './js/main.js',
   './js/app-update.js?v=2.16.0',
   './js/utils.js',

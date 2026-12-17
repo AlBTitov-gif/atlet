@@ -440,8 +440,10 @@ export function profileArmCoverage(x,y) {
   return alpha;
 }
 
-function profileFabric(image,read,reference) {
-  const fabric=new Uint8ClampedArray(image);
+// When hit testing, trace just the dominant visible sample instead of
+// compositing RGB. Coordinates, occlusion and seams are shared with paint.
+function profileFabric(image,read,reference,lookup=null) {
+  const fabric=lookup?null:new Uint8ClampedArray(image);
   for(let y=281;y<=446;y++) {
     const left=rowValue(y,palmOutline),right=rowValue(y,palmOutline,2);
     // Reconstruct the narrow hidden strip using fabric from the same row.
@@ -467,6 +469,13 @@ function profileFabric(image,read,reference) {
       const depth=-23*easePlate(232,202,x)*easePlate(359,385,y)*easePlate(405,386,y);
       const texture=read(264+Math.floor((x-204)*.35),y);
       const k=read(x,y);
+      if(lookup) {
+        if(blend>.5) {
+          const across=fabricWeight>.5?b:a;
+          lookup.set(k,(fold>.5?(rise>.5?lowEdge:up):across)/4);
+        }
+        continue;
+      }
       for(let j=0;j<3;j++) {
         const across=image[a+j]+(image[b+j]-image[a+j])*fabricWeight;
         const along=image[up+j]+(image[lowEdge+j]-image[up+j])*rise+depth;
@@ -500,6 +509,10 @@ function profileFabric(image,read,reference) {
       const band=read(222,Math.round(325+clampPlate(hem,1,28)));
       const fabricWeight=easePlate(-1.4,1.7,hem);
       const k=read(x,y);
+      if(lookup) {
+        if(amount>.5) lookup.set(k,alpha<.5?-1:(fabricWeight>.5?band:skin)/4);
+        continue;
+      }
       for(let j=0;j<3;j++) {
         const torso=image[skin+j]*depth;
         const layer=torso+(image[band+j]*(.96+.1*t)-torso)*fabricWeight;
@@ -563,23 +576,20 @@ function plateArmEdges(image,read,r) {
   });
 }
 
-// Trace contours against the original lighting for both the bare and
-// coloured images. Changing the heat must never change the silhouette.
-export function originalPixels(image,sizes,frame,reference=image) {
+// Painting and tapping share the same inverse projection. Apply the
+// silhouette corrections in source space, before sampling either layer.
+function plateProjection(sizes,frame,reference) {
   const r=originalProportions(sizes);
-  if(Object.values(r).every(value=>Math.abs(value-1)<1e-8)) return image;
+  if(Object.values(r).every(value=>Math.abs(value-1)<1e-8)) return null;
   const mirrored=frame>4,index=mirrored?8-frame:frame;
-  const guide=plateGuides[index];
-  const slice=plateOutline(r,guide,index);
-  const out=new Uint8ClampedArray(image.length),p=[0,0,0,0,0];
-  out.set(image.subarray(0,115*plateW*4));
+  const outline=plateOutline(r,plateGuides[index],index);
   const read=(x,y)=>(y*plateW+(mirrored?plateW-1-x:x))*4;
   const arms=index===2?null:plateArmEdges(reference,read,r);
-  const layer=index===2?profileFabric(image,read,reference):image;
   const edge=index===2?abdomenEdge(reference,read,easePlate(1,1.4,r.belly),1-easePlate(.74,.96,r.chest)):null;
-  for(let y=115;y<plateH;y++) {
-    const map=slice(y);
-    for(let x=0;x<plateW;x++) {
+  function slice(y) {
+    const map=outline(y);
+    if(!arms && !edge) return map;
+    return (x,p)=>{
       map(x,p);
       if(arms && p[1]>165 && p[1]<345) {
         const col=p[0],left=col<240;
@@ -592,6 +602,62 @@ export function originalPixels(image,sizes,frame,reference=image) {
         const k=Math.floor(p[1]);
         p[0]+=(edge[k]+(edge[k+1]-edge[k])*(p[1]-k))*easePlate(222,204,p[0]);
       }
+    };
+  }
+  return {index,mirrored,read,slice};
+}
+function profileMix(dx,dy,x,y) {
+  if(Math.abs(dx-x)>3.5 || Math.abs(dy-y)>3.5) return 1;
+  return easePlate(0,3.5,Math.hypot(dx-x,dy-y));
+}
+
+// Return the visible source pixel. When a hand moves away from the
+// waist in profile, the uncovered area belongs to the flank or shorts.
+export function originalLocator(reference,sizes,frame) {
+  const plane=plateProjection(sizes,frame,reference);
+  let row,scan,occlusion;
+  const p=[0,0,0,0,0];
+  return (x,y)=>{
+    if(!Number.isInteger(x) || !Number.isInteger(y) || x<0 || x>=plateW || y<0 || y>=plateH) return -1;
+    if(!plane || y<115) return y*plateW+x;
+    const {index,mirrored,read,slice}=plane;
+    if(row!==y) {row=y;scan=slice(y);}
+    if(mirrored) x=plateW-1-x;
+    scan(x,p);
+    let [u,v]=p;
+    if(index===2 && p[4] && v<525 && x>148 && x<342) {
+      const mix=profileMix(u,v,p[2],p[3]);
+      const near=p[4]*profileArmCoverage(p[2],p[3]);
+      if(mix*near>.5) {
+        u+=(p[2]-u)*mix;
+        v+=(p[3]-v)*mix;
+      } else if(mix*(1-near)>.5 && v>=217 && v<=447 && u>=198 && u<=317) {
+        if(!occlusion) {
+          occlusion=new Map();
+          profileFabric(null,read,reference,occlusion);
+        }
+        const pixel=read(Math.round(u),Math.round(v));
+        return occlusion.get(pixel)??pixel/4;
+      }
+    }
+    const col=clampPlate(Math.round(u),0,plateW-1),line=clampPlate(Math.round(v),0,plateH-1);
+    return read(col,line)/4;
+  };
+}
+
+// Trace contours against the original lighting for both the bare and
+// coloured images. Changing the heat must never change the silhouette.
+export function originalPixels(image,sizes,frame,reference=image) {
+  const plane=plateProjection(sizes,frame,reference);
+  if(!plane) return image;
+  const {index,mirrored,read,slice}=plane;
+  const out=new Uint8ClampedArray(image.length),p=[0,0,0,0,0];
+  out.set(image.subarray(0,115*plateW*4));
+  const layer=index===2?profileFabric(image,read,reference):image;
+  for(let y=115;y<plateH;y++) {
+    const map=slice(y);
+    for(let x=0;x<plateW;x++) {
+      map(x,p);
       const dx=clampPlate(p[0],0,plateW-1.0001),dy=clampPlate(p[1],0,plateH-1.0001);
       const x0=Math.floor(dx),y0=Math.floor(dy);
       const i=read(x0,y0),j=i+(mirrored?-4:4),dest=read(x,y);
@@ -608,8 +674,7 @@ export function originalPixels(image,sizes,frame,reference=image) {
         const xx=Math.floor(p[2]),yy=Math.floor(p[3]);
         const ix=read(xx,yy),jx=ix+(mirrored?-4:4);
         const u=p[2]-xx,v=p[3]-yy;
-        const mix=Math.abs(dx-p[2])>3.5 || Math.abs(dy-p[3])>3.5?
-          1:easePlate(0,3.5,Math.hypot(dx-p[2],dy-p[3]));
+        const mix=profileMix(dx,dy,p[2],p[3]);
         for(let k=0;k<3;k++) {
           const above=image[ix+k]+(image[jx+k]-image[ix+k])*u;
           const below=image[ix+k+plateW*4]+(image[jx+k+plateW*4]-image[ix+k+plateW*4])*u;

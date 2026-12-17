@@ -71,6 +71,8 @@
 .oc-metrics {padding-top:12px;border-top:1px solid var(--line)}
 .oc-range {display:grid;align-items:center;grid-template-columns:minmax(90px,1.05fr) minmax(80px,1.75fr) 83px;
   min-height:51px;gap:12px;font-size:14px}
+.oc-range:focus-within .oc-field {color:var(--accent)}
+.oc-range:focus-within {border-radius:8px;background:#d1fa630d;box-shadow:0 0 0 4px #d1fa630d}
 .oc-range input {font:inherit;border:0;color:var(--ink)}
 .oc-range input[type=range] {appearance:none;width:100%;min-width:0;height:30px;cursor:pointer;
   background:linear-gradient(to right,var(--accent) var(--pos),#39424f var(--pos)) center / 100% 4px no-repeat;margin:0;padding:0}

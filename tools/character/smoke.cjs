@@ -38,6 +38,18 @@ async function checkOriginal(p,button,saved) {
   const sample=(el,x,y)=>el.evaluate((c,[x,y])=>Array.from(c.getContext('2d').getImageData(x,y,1,1).data),[x,y]);
   const blue=await sample(plate,198,197);
   assert.ok(blue[2]>blue[1] && blue[1]>blue[0]);
+  const tap=async(el,x,y)=>{
+    const box=await el.boundingBox(),s=Math.min(box.width/480,box.height/800);
+    await p.touchscreen.tap(box.x+box.width/2+(x-240)*s,box.y+box.height/2+(y-400)*s);
+  };
+  await plate.evaluate(c=>c.scrollIntoView({block:'center',behavior:'instant'}));
+  await tap(plate,200,185);
+  const detail=p.locator('.sheet:has(.mprog)');
+  await detail.waitFor();
+  // Wait through the synthetic click following pointerup on a phone.
+  await p.waitForTimeout(300);
+  assert.equal(await detail.locator('.sheet__title').innerText(),'Грудь');
+  await detail.locator('.sheet__close').click();
   const face=await sample(plate,238,62);
   const clothes=await sample(plate,237,381);
   await button('.f360 [data-heat]');
@@ -77,6 +89,10 @@ async function checkOriginal(p,button,saved) {
   await change('[data-sample="0"]');
   assert.deepEqual(await sample(p.locator('[data-figure-out]'),198,197),blue);
   await change('[data-sample=off]');
+  const prevSize=await size('biceps');
+  await tap(p.locator('[data-figure-out]'),143,231);
+  await p.locator('[data-slider=biceps]:focus').waitFor();
+  assert.equal(await size('biceps'),prevSize);
   await change('[data-mass-mode]');
   await draw(()=>p.locator('[data-slider=weight]').fill('144'));
   assert.equal(await size('waist'),'137.6');

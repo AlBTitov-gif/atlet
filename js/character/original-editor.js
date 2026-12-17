@@ -4,6 +4,7 @@ import { muscleHeat } from '../anatomy360.js';
 import { MUSCLES } from '../muscles.js';
 import { originalDefinition } from './original.js';
 import { drawOriginal } from './original-canvas.js';
+import { originalGestures } from './original-gestures.js';
 
 const plateViews=['Спереди','Спереди слева','Слева','Сзади слева','Сзади','Сзади справа','Справа','Спереди справа'];
 const plateFields={
@@ -52,7 +53,7 @@ export function mountOriginalEditor(root,options={}) {
   const byProfile=originalSettings({source:'profile'});
   let previous=null;
   const measurements=()=>follow?figureMeasurements(byProfile,options.profile):figureMeasurements(user);
-  let queued=0,sequence=0,active=false;
+  let queued=0,sequence=0;
   const samples={chest:92,back:76,shoulders:35,biceps:82,triceps:47,forearms:22,
     core:52,glutes:67,quads:100,hamstrings:58,calves:18};
   const items=(keys,prefix,names)=>keys.map(k=>`<button type="button" data-${prefix}="${k}">${names[k]}</button>`).join('');
@@ -110,6 +111,7 @@ export function mountOriginalEditor(root,options={}) {
       </div>
       <p class="oc-help oc-shared-heat" hidden>Обе фигуры показывают одну нагрузку. Дата сравнения меняет только замеры.</p>
       <div class="oc-title">Замеры</div>
+      <p class="oc-help">Коснитесь нужной части тела, чтобы перейти к замеру.</p>
       ${Object.entries(plateFields).map(([name,keys])=>`<details><summary>${name}</summary><p class="oc-help">${plateHelp[name]}</p>${keys.map(studioPlateRange).join('')}</details>`).join('')}
       <p class="oc-note" role="status">${options.save?'Изменения фигуры не меняют записи в дневнике.':'Примерка на устройстве. После закрытия настройки сбросятся.'}</p>
     </div>
@@ -219,6 +221,7 @@ export function mountOriginalEditor(root,options={}) {
     sequence++;
     const note=follow?followNote:status;
     if(queued) cancelAnimationFrame(queued);
+    current.setAttribute('aria-busy','true');
     queued=requestAnimationFrame(async()=>{
       queued=0;
       const id=sequence;
@@ -250,6 +253,8 @@ export function mountOriginalEditor(root,options={}) {
         root.dataset.rendered=String(sequence);
       } catch {
         if(id===sequence) msg.textContent='Не удалось открыть выбранный ракурс. Повторите попытку.';
+      } finally {
+        if(id===sequence) current.setAttribute('aria-busy','false');
       }
     });
   }
@@ -280,21 +285,22 @@ export function mountOriginalEditor(root,options={}) {
     input.addEventListener('keydown',e=>{if(e.key==='Enter') input.blur();});
   }
   function turn(step) {frame=(frame+step+8)%8;queue();}
-  let start=0,down=0;
-  stage.addEventListener('pointerdown',e=>{
-    if(!e.isPrimary || e.button!==0 || e.target.closest('figcaption')) return;
-    stage.setPointerCapture?.(e.pointerId);active=true;start=e.clientX;down=frame;
-  });
-  stage.addEventListener('pointermove',e=>{
-    if(!active || !e.isPrimary) return;
-    const steps=Math.round((start-e.clientX)/Math.max(38,stage.clientWidth*.17));
-    const next=((down+steps)%8+8)%8;
-    if(next!==frame) {frame=next;queue();}
-  });
-  for(const name of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(name,()=>{active=false;});
-  stage.addEventListener('keydown',e=>{
-    if(e.target!==stage) return;
-    if(e.key==='ArrowRight'||e.key==='ArrowLeft') {e.preventDefault();turn(e.key==='ArrowRight'?1:-1);}
+  originalGestures(stage,current,{
+    current:()=>frame,
+    rotate:next=>{frame=next;queue();},
+    select({muscle,row}) {
+      const field={
+        chest:'chest',shoulders:row<138?'neck':'shoulders',biceps:'biceps',triceps:'biceps',
+        back:row<146?'neck':row<245?'chest':'waist',core:row<282?'waist':'belly',
+        forearms:row<333?'forearm':'wrist',quads:'thigh',hamstrings:'thigh',
+        calves:row<658?'calf':'ankle'
+      }[muscle];
+      const input=one('[data-slider="'+field+'"]');
+      if(!input) return;
+      input.closest('details').open=true;
+      input.focus({preventScroll:true});
+      input.scrollIntoView({block:'start',inline:'nearest'});
+    }
   });
   function light(value) {
     mode=value;
