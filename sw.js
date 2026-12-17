@@ -120,6 +120,7 @@ const CORE = [
   './js/character/original-sizes.js',
   './js/character/original.js',
   './js/character/original-editor.js',
+  './js/character/original-contours.js',
   './js/character/original-canvas.js',
   './js/main.js',
   './js/app-update.js?v=2.16.0',

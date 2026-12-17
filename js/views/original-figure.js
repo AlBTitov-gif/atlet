@@ -15,10 +15,9 @@ export function savedOriginal() {
   if(!malePlateAvailable()) return null;
   const saved=state.settings.originalMale || {source:'free',build:'fit'};
   const c=originalSettings(saved);
-  // Untouched profiles start with the pre-editor CSS map. After saving
-  // any build, use the same calibrated colour boundaries as the editor.
-  const native=!state.settings.originalMale;
-  return {c,native,sizes:figureMeasurements(c,c.source==='profile'?ownerMeasurements():{})};
+  // The untouched build uses the same eight plates and heat boundaries
+  // as the editor. Saving this preset must not change its appearance.
+  return {c,sizes:figureMeasurements(c,c.source==='profile'?ownerMeasurements():{})};
 }
 
 export function openOriginalMale(load) {

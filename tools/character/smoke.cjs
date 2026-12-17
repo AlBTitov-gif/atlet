@@ -30,6 +30,24 @@ async function checkOriginal(p,button,saved) {
   const change=sel=>draw(()=>button(sel));
   const size=key=>p.locator('[data-size='+key+']').inputValue();
   const rotate=k=>change('[data-view="'+k+'"]');
+  // The very first view of Progress must already have the same continuous
+  // colours as the editor. This profile has no workouts, so the chest is blue.
+  await button('[data-tab=progress]');
+  const plate=p.locator('.f360-original[aria-busy=false]');
+  await plate.waitFor();
+  const sample=(el,x,y)=>el.evaluate((c,[x,y])=>Array.from(c.getContext('2d').getImageData(x,y,1,1).data),[x,y]);
+  const blue=await sample(plate,198,197);
+  assert.ok(blue[2]>blue[1] && blue[1]>blue[0]);
+  const face=await sample(plate,238,62);
+  const clothes=await sample(plate,237,381);
+  await button('.f360 [data-heat]');
+  await plate.waitFor();
+  const plain=await sample(plate,198,197);
+  assert.ok(plain[0]>plain[1] && plain[1]>plain[2]);
+  assert.deepEqual(await sample(plate,238,62),face);
+  assert.deepEqual(await sample(plate,237,381),clothes);
+  await p.locator('.f360 [data-stage]').press('ArrowLeft');
+  await p.locator('.f360-original[data-original-view="315"]').waitFor();
   await button('[data-tab=profile]');
   await button('.oc-link');
   await p.locator('[data-original-editor][data-rendered]').waitFor();
@@ -55,6 +73,10 @@ async function checkOriginal(p,button,saved) {
     assert.deepEqual(exact,{count:0,max:0},'original artwork differs at '+45*k);
   }
   await rotate(0);
+  assert.deepEqual(await sample(p.locator('[data-figure-out]'),198,197),plain);
+  await change('[data-sample="0"]');
+  assert.deepEqual(await sample(p.locator('[data-figure-out]'),198,197),blue);
+  await change('[data-sample=off]');
   await change('[data-mass-mode]');
   await draw(()=>p.locator('[data-slider=weight]').fill('144'));
   assert.equal(await size('waist'),'137.6');

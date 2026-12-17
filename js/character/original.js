@@ -22,7 +22,7 @@ function rowValue(y,knots,col=1) {
 
 // Interpolate the thickness along a limb without introducing a corner
 // at the measured section or going beyond either measured diameter.
-function plateCurve(y,knots) {
+export function plateCurve(y,knots) {
   if(y<=knots[0][0]) return knots[0][1];
   for(let i=1;i<knots.length;i++) {
     const a=knots[i-1],b=knots[i];

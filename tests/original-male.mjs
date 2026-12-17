@@ -13,18 +13,18 @@ const base=figureMeasurements(old);
 const {sizes}=savedOriginal();
 assert.deepEqual(sizes,base);
 const saved=savedOriginal();
-assert.equal(saved.native,true);
 const original=anatomy360Html({},'goal',null,saved);
-assert.equal(original.match(/class="f360-frame__body"/g).length,8);
+assert.match(original,/f360-original/);
+assert.equal(original.match(/data-goto=/g).length,8);
+assert.doesNotMatch(original,/f360-frame__tints/);
 assert.match(original,/data-heat/);
 assert.doesNotMatch(original,/f360-athlete/);
 state.settings.originalMale={...old};
 const fit=savedOriginal();
-assert.equal(fit.native,false,'keep the editor masks after saving the original preset');
 assert.deepEqual(fit.sizes,base);
 const html=anatomy360Html({},'goal',null,fit);
 delete state.settings.originalMale;
-assert.match(html,/f360-original/);
+assert.equal(html,original,'one calibrated map before and after the first save');
 assert.doesNotMatch(html,/f360-athlete/);
 assert.equal(html.match(/data-goto=/g).length,8);
 assert.equal(originalDefinition(old,base),100);
@@ -157,7 +157,8 @@ for(let angle=0;angle<360;angle+=45) {
   };
   const side=angle===90 || angle===270;
   seed(240,80,'core');seed(230,711,'calves');seed(side?238:70,398,'forearms');
-  for(let x=225;x<240;x++) seed(x,281,x===225?'core':null);
+  const trunk=angle>=135 && angle<=225?'back':'core';
+  for(let x=225;x<240;x++) seed(x,281,x===225?trunk:null);
   skin.set([105,105,105,255],4*at(240,281));
   if(!side) seed(241,281);
   if(side) {
@@ -166,13 +167,30 @@ for(let angle=0;angle<360;angle+=45) {
     seed(278,239,'core');seed(228,431,'quads');
   }
   if(!angle) for(let x=182;x<=205;x++) seed(x,529,'quads');
+  // Curved edges must wrap around both the elbow and kneecap.
+  // Choose points on the same scanline so a straight cut cannot pass.
+  const boundaries=[
+    [[113,265,'biceps'],[98,265,'forearms'],[183,553,'quads'],[163,553,'calves'],
+     [152,195,'shoulders'],[186,195,'chest'],[188,225,'core'],[237,142,'']],
+    [[159,259,'biceps'],[144,259,'forearms'],[207,553,'quads'],[220,553,'calves'],
+     [343,259,'biceps'],[360,259,'triceps'],[367,259,'forearms'],[233,144,'']],
+    [[244,551,'quads'],[270,551,'calves'],[268,530,'hamstrings'],[231,131,'']],
+    [[167,268,'triceps'],[147,268,'forearms'],[182,545,'quads'],[205,545,'calves']],
+    [[116,271,'triceps'],[98,271,'forearms'],[204,540,'hamstrings'],[188,540,'calves'],
+     [130,171,'shoulders'],[203,171,'back'],[239,116,'']]
+  ][Math.min(angle,360-angle)/45];
+  for(const [x,y] of boundaries) seed(x,y,y>480?'calves':'core');
   const originalSkin=skin.slice();
   calibrateOriginalMap(skin,{zone,opacity,keys},angle);
   const group=(x,y)=>keys[zone[at(x,y)]];
   const alpha=(x,y)=>opacity[at(x,y)];
   assert.deepEqual(skin,originalSkin);
+  for(const [x,y,name] of boundaries) {
+    assert.equal(group(x,y),name,angle+'° at '+x+', '+y);
+    if(!name) assert.equal(alpha(x,y),0);
+  }
   for(const [x,y] of [[240,80],[230,711],[side?238:70,398],[240,281]]) assert.equal(group(x,y),'');
-  assert.equal(group(239,281),'core');
+  assert.equal(group(239,281),trunk);
   assert.equal(alpha(239,281),255);
   if(!side) assert.equal(group(241,281),'');
   if(side) {

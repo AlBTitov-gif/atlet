@@ -1,5 +1,6 @@
 import { anatomyImage,muscleLayers,MASK_PRIORITY } from '../anatomy-regions.js';
 import { originalPixels,originalSurface,originalDefinition,profileArmCoverage } from './original.js';
+import { originalContours } from './original-contours.js';
 
 // Keep the old 480 × 800 artwork at native resolution. Reuse decoded plates
 // but never read back the canvas that was already changed by another edit.
@@ -85,6 +86,7 @@ export function calibrateOriginalMap(source,map,angle) {
   const {zone,opacity,keys}=map;
   finishSkinMask(source,zone,opacity,angle);
   if(angle===90 || angle===270) refineProfile(source,zone,opacity,keys,angle===270);
+  originalContours(source,zone,opacity,keys,angle);
   return map;
 }
 
@@ -112,16 +114,16 @@ function refineProfile(source,zone,opacity,keys,mirrored) {
         const boundary=171+.67*(x-277)+.016*(x-277)**2;
         zone[i]=y<boundary?spine:back;
         opacity[i]=255;
-      } else if(y>=353) {
+      } else if(y>=351+.16*(x-236)) {
         if(a>.01 || k===forearm || keys[k]==='glutes') {
           zone[i]=0;opacity[i]=0;
         }
-      } else if(a>.12 && k!==shoulder) {
+      } else if((a>.12 && k!==shoulder) || (skin && x>271 && y>=202 && y<=313)) {
         const t=Math.max(0,Math.min(1,(x-249)/35));
         const elbow=258+11*t*t*(3-2*t)-3*Math.sin(Math.PI*t);
         const split=264-9*Math.max(0,Math.min(1,(y-222)/36));
         zone[i]=y>=elbow?forearm:x<split?front:back;
-        opacity[i]=Math.round(a*255);
+        opacity[i]=skin && x>271?255:Math.round(a*255);
       } else if(k!==shoulder && x<254) {
         const belt=321-(x-235)*.213;
         if(x<240 && y<218-.014*(x-208)**2) {
@@ -141,15 +143,23 @@ function refineProfile(source,zone,opacity,keys,mirrored) {
 
 // Stop the paint at a slanted wrist line and above each bare foot.
 // Coordinates are on the original illustrations, before changing shape.
+const ankleCenters=[[165,305],[195,307],null,[196,314],[168,312]];
 const wristLines=[[68,405,354,.52],[110,384,353,.54],null,[96,400,351,.5],[68,412,358,.5]];
 function paintLimit(angle,x,y) {
   const view=Math.min(angle,360-angle)/45;
   if(angle>180) x=originalW-1-x;
   if(y<114 || y>694) return 0;
-  if(y>=680) return Math.max(0,Math.min(1,(view===3?694:690)-y));
+  if(y>=680) {
+    const axis=view===2?262:ankleCenters[view][x<238?0:1];
+    const tilt=view===2?.18:x<238?-.23:.23;
+    const end=(view===3?691:689)+tilt*(x-axis);
+    return Math.max(0,Math.min(1,end+.75-y));
+  }
   if(y<325 || y>=441) return 1;
   if(view===2) {
-    return y>=353 && (y<=425 || profileArmCoverage(x,y)>.01)?0:1;
+    const end=351+.16*(x-236);
+    if(y>=end && (y<=425 || profileArmCoverage(x,y)>.01)) return 0;
+    return 1;
   }
   if(x>149 && x<330) return y>=336 && y<=417?0:1;
   const [left,right,h,tilt]=wristLines[view];
