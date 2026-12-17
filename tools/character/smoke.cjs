@@ -133,6 +133,13 @@ async function checkOriginal(p,button,saved) {
   await draw(()=>p.locator('[data-history]').selectOption('2025-03-03'));
   assert.match(await p.locator('[data-baseline]').textContent(),/104 кг/);
   assert.match(await p.locator('[data-current]').textContent(),/75 кг/);
+  await change('[data-differences]');
+  const row=editor.locator('tr:has([data-to-size=weight])');
+  assert.deepEqual(await row.locator('td').allTextContents(),['104','75','−29 кг']);
+  await button('[data-to-size=weight]');
+  await editor.locator('[data-slider=weight]:focus').waitFor();
+  assert.equal(await size('weight'),'75');
+  await change('[data-differences]');
   await button('[data-expand]');
   await button('[data-part=torso]');
   await draw(()=>p.locator('[data-light]').selectOption('75'));

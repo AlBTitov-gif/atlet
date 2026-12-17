@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { characterOptions,figureMeasurements,figureFields } from '../js/character.js';
-import { originalSettings,originalPreset,copyOriginalMeasurements,editOriginalSize } from '../js/character/original-sizes.js';
+import { originalSettings,originalPreset,originalSizeChanges,copyOriginalMeasurements,editOriginalSize } from '../js/character/original-sizes.js';
 import { migrate } from '../js/store.js';
 
 const edit=editOriginalSize;
@@ -80,6 +80,16 @@ assert.deepEqual(read(originalPreset('thin',{height:178,weight:53})),read(origin
 assert.equal(restore({source:'profile',keepSize:true}).keepSize,true);
 assert.equal(restore({keepSize:'no',fitted:'false'}).keepSize,undefined);
 assert.equal(restore({fitted:1}).fitted,undefined);
+
+const oldSizes={...origin,weight:104.4,calf:42.6,waist:88.6};
+const newSizes={...origin,weight:104.3,calf:42.6,waist:89.1};
+assert.deepEqual(originalSizeChanges(oldSizes,newSizes,{weight:104.4},{waist:89.1}),[
+  {key:'weight',a:104.4,b:104.3,delta:-.1,estimatedA:false,estimatedB:true},
+  {key:'waist',a:88.6,b:89.1,delta:.5,estimatedA:true,estimatedB:false},
+]);
+assert.deepEqual(originalSizeChanges(origin,{...origin,bodyfat:20,weight:origin.weight-1e-10}),[]);
+assert.equal(originalSizeChanges(newSizes,oldSizes)[0].delta,.1);
+assert.deepEqual(originalSizeChanges({height:180},{weight:90}),[]);
 
 const heavier=edit(base,'weight',99);
 const before=read(heavier);

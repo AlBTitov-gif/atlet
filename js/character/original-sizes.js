@@ -112,6 +112,19 @@ function scaledOriginal(origin,height,weight) {
   return {...start.dimensions};
 }
 
+// Compare the dimensions used to paint each figure. Round the difference
+// once in tenths, so equal fields never show a negative zero.
+export function originalSizeChanges(before,after,left=null,right=null) {
+  const changes=[];
+  for(const key of originalKeys) {
+    const a=before[key],b=after[key];
+    const delta=Math.round((b-a)*10)/10;
+    if(!Number.isFinite(delta) || !delta) continue;
+    changes.push({key,a,b,delta,estimatedA:!!left && !left[key],estimatedB:!!right && !right[key]});
+  }
+  return changes;
+}
+
 // Only a dependent measurement that is still an estimate can follow its
 // neighbour. Both numbers stay independent once the user specifies them.
 const originalPairs=[

@@ -1,5 +1,5 @@
 import { figureFields,figureMeasurements } from '../character.js';
-import { originalTones,originalLook,originalSettings,originalPreset,copyOriginalMeasurements,editOriginalSize } from './original-sizes.js';
+import { originalTones,originalLook,originalSettings,originalPreset,originalSizeChanges,copyOriginalMeasurements,editOriginalSize } from './original-sizes.js';
 import { muscleHeat } from '../anatomy360.js';
 import { MUSCLES } from '../muscles.js';
 import { originalDefinition } from './original.js';
@@ -26,6 +26,26 @@ function plateSummary(sizes,readings) {
     return approx+String(sizes[key]).replace('.',',');
   }
   return n('height')+' см · '+n('weight')+' кг';
+}
+
+function plateReadings(c,profile) {
+  if(c.source==='profile') return profile;
+  if(c.followWeight) return c.dimensions;
+  if(!c.origin) return null;
+  const fixed=Object.entries(c.dimensions).filter(([key])=>
+    key==='weight' || key==='height' || !c.linked.includes(key));
+  return Object.fromEntries(fixed);
+}
+
+function plateDifferenceRows(changes) {
+  const n=v=>String(v).replace('.',',');
+  return changes.map(({key,a,b,delta,estimatedA,estimatedB})=>{
+    const [label,,,unit]=figureFields[key];
+    const d=(delta>0?'+':'−')+n(Math.abs(delta));
+    return `<tr><th scope="row"><button type="button" data-to-size="${key}">${label}</button></th>
+      <td>${estimatedA?'≈':''}${n(a)}</td><td>${estimatedB?'≈':''}${n(b)}</td>
+      <td>${estimatedA || estimatedB?'≈':''}${d} ${unit}</td></tr>`;
+  }).join('');
 }
 
 const toneParts={skin:'Тон кожи',hair:'Волосы',shorts:'Шорты'};
@@ -118,9 +138,19 @@ export function mountOriginalEditor(root,options={}) {
         <button type="button" data-to-colors aria-label="Настроить цвета">Цвета</button>
         <button type="button" data-reset aria-label="Сбросить всю фигуру">Сбросить</button>
       </div>
-      <div class="oc-reference" hidden>
-        <span>Образец действует до закрытия.</span>
-        <button type="button" data-restore>Вернуть образец</button>
+      <div class="oc-comparison" hidden>
+        <div class="oc-reference">
+          <button type="button" data-differences aria-expanded="false">Разница в замерах</button>
+          <button type="button" data-restore hidden>Вернуть образец</button>
+        </div>
+        <div class="oc-differences" hidden>
+          <p class="oc-help" data-estimate-note hidden>≈ означает расчётное значение.</p>
+          <table aria-label="Разница в размерах фигур">
+            <thead><tr><th>Замер</th><th>Слева</th><th>Справа</th><th>Разница</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p class="oc-help" data-difference-note></p>
+        </div>
       </div>
       <div class="oc-presets">${items(['thin','slim','regular','fit','central','lower','broad','full'],'bodyshape',plateNames)}</div>
       <button type="button" class="oc-keep" role="switch" aria-checked="false" data-keep-size
@@ -217,7 +247,7 @@ export function mountOriginalEditor(root,options={}) {
     if(!reference) history.add(new Option('Образец','reference'),1);
     reference={
       sizes:measurements(),settings:styled(follow?byProfile:user),
-      readings:follow?readings:null,follow,user,lastAuto,look,keepSize
+      readings:plateReadings(follow?byProfile:user,readings),follow,user,lastAuto,look,keepSize
     };
     history.hidden=false;
     history.value='reference';
@@ -283,6 +313,28 @@ export function mountOriginalEditor(root,options={}) {
     const selected=template && Object.keys(template).every(k=>template[k]===sizes[k])?user.build:'';
     for(const button of root.querySelectorAll('[data-bodyshape]')) button.setAttribute('aria-pressed',String(selected===button.dataset.bodyshape));
   }
+  const differencePanel=one('.oc-differences');
+  const differenceTable=differencePanel.querySelector('table');
+  let lastRows='';
+  function compareSizes(before,sizes,sample) {
+    one('.oc-comparison').hidden=!paired;
+    one('[data-restore]').hidden=!sample;
+    if(!paired || differencePanel.hidden) return;
+    const left=sample?.readings || previous?.values;
+    const right=plateReadings(follow?byProfile:user,readings);
+    const changes=originalSizeChanges(before,sizes,left,right);
+    const rows=plateDifferenceRows(changes);
+    if(rows!==lastRows) {
+      differenceTable.tBodies[0].innerHTML=rows;
+      lastRows=rows;
+    }
+    differenceTable.hidden=!rows;
+    const estimated=changes.some(x=>x.estimatedA || x.estimatedB);
+    one('[data-estimate-note]').hidden=!estimated;
+    const note=rows?'Нажмите на название замера, чтобы изменить его.':
+      'Размеры совпадают. Цвета и рельеф на замеры не влияют.';
+    one('[data-difference-note]').textContent=note+(sample?' Образец действует до закрытия.':'');
+  }
   function queue() {
     sequence++;
     const note=follow?followNote:status;
@@ -316,7 +368,7 @@ export function mountOriginalEditor(root,options={}) {
           one('[data-current]').textContent=plateSummary(sizes,follow?readings:null);
           ref.setAttribute('aria-label',previous?'Фигура на '+title:title);
         } else current.style.removeProperty('--oc-scale');
-        one('.oc-reference').hidden=!sample;
+        compareSizes(before,sizes,sample);
         const pinButton=one('[data-pin]');
         pinButton.textContent=sample?'Заменить':'Закрепить';
         pinButton.title=sample?'Заменить образец фигурой справа':'Закрепить эту фигуру слева для сравнения';
@@ -360,6 +412,14 @@ export function mountOriginalEditor(root,options={}) {
     input.addEventListener('keydown',e=>{if(e.key==='Enter') input.blur();});
   }
   function turn(step) {frame=(frame+step+8)%8;queue();}
+  function focusSize(field) {
+    const input=one('[data-slider="'+field+'"]');
+    if(!input) return;
+    const group=input.closest('details');
+    if(group) group.open=true;
+    input.focus({preventScroll:true});
+    input.scrollIntoView({block:'start',inline:'nearest'});
+  }
   originalGestures(stage,current,{
     current:()=>frame,
     rotate:next=>{frame=next;queue();},
@@ -370,11 +430,7 @@ export function mountOriginalEditor(root,options={}) {
         forearms:row<333?'forearm':'wrist',quads:'thigh',hamstrings:'thigh',
         calves:row<658?'calf':'ankle'
       }[muscle];
-      const input=one('[data-slider="'+field+'"]');
-      if(!input) return;
-      input.closest('details').open=true;
-      input.focus({preventScroll:true});
-      input.scrollIntoView({block:'start',inline:'nearest'});
+      focusSize(field);
     }
   });
   function light(value) {
@@ -387,6 +443,12 @@ export function mountOriginalEditor(root,options={}) {
     const button=e.target.closest('button');
     if(!button || !root.contains(button)) return;
     const d=button.dataset;
+    if(d.toSize) return focusSize(d.toSize);
+    if('differences' in d) {
+      differencePanel.hidden=!differencePanel.hidden;
+      button.setAttribute('aria-expanded',String(!differencePanel.hidden));
+      queue();return;
+    }
     if('toColors' in d) {
       const first=one('[data-tone="skin"][aria-pressed="true"]');
       first.focus({preventScroll:true});
@@ -411,6 +473,8 @@ export function mountOriginalEditor(root,options={}) {
       follow=false;lastAuto=null;
     } else if('reset' in d) {
       follow=false;lastAuto=null;user=base;keepSize=false;
+      differencePanel.hidden=true;
+      one('[data-differences]').setAttribute('aria-expanded','false');
       frame=0;light('off');history.value='';previous=null;look=undefined;refreshColors();
     } else if('sample' in d) light(d.sample);
     else if('pair' in d) {
