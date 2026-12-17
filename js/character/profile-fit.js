@@ -60,8 +60,11 @@ export function traceSide({data,width,height},marks) {
   const depth=p=>dir*(p.x-eye.x)/span;
   const level=p=>(p.y-eye.y)/span;
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
-  const lipTop=auto?clamp(level(upper),h+.25*(1-h),h+.54*(1-h)):h+.43*(1-h);
-  const lipBottom=auto?clamp(level(lower),lipTop+.065,.9):h+.63*(1-h);
+  // From the side the network may put the upper lip near the underside
+  // of the nose. Keep its search centred in the mouth, below the philtrum.
+  const topPrior=h+.44*(1-h), bottomPrior=h+.63*(1-h);
+  const lipTop=auto?clamp((level(upper)+topPrior)/2,h+.42*(1-h),h+.53*(1-h)):h+.43*(1-h);
+  const lipBottom=auto?clamp((level(lower)+bottomPrior)/2,lipTop+.08,.89):bottomPrior;
   const levels=[-.12,0,h*.54,h,h+.24*(1-h),lipTop,lipBottom,1];
   const depths=auto?[depth(root),depth(root),depth(ridge),nose+.025,
     depth(upper),depth(upper),depth(lower),jaw+.035]:
@@ -119,9 +122,10 @@ export function traceSide({data,width,height},marks) {
   }
   if(auto) {
     const nosePoint=peak(h,.091,1), jawPoint=peak(1,.067,1);
-    const lipRange=Math.min(.07,(lipBottom-lipTop)*.47);
+    const lipRange=Math.min(.065,(lipBottom-lipTop)*.47);
+    const minUpper=level(nosePoint)*.65+.35;
     const proposed=[eye,nosePoint,jawPoint,peak(-.01,.115,-1),peak(level(nosePoint)*.51,.012,1),
-      peak(lipTop,lipRange,1),peak(lipBottom,lipRange,1)];
+      peak(Math.max(lipTop,minUpper+lipRange),lipRange,1),peak(lipBottom,lipRange,1)];
     return measureSide(proposed)?proposed:measureSide(marks)?marks:null;
   }
   return [eye,tip,chin,peak(-.01,.105,-1),peak(h*.51,.012,1),

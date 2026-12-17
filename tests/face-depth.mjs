@@ -72,6 +72,11 @@ for(const dir of [-1,1]) {
   for(const [i,target] of [0,40,18,12,29,27,23].entries()) {
     assert.ok(Math.abs((auto[i].x-110)*dir-target)<4,'auto point '+i+' '+JSON.stringify(auto[i]));
   }
+  // A proposal at the base of the nose should still find the upper lip.
+  const underNose=guides.map(p=>({...p}));
+  underNose[5].y=93;
+  const corrected=traceSide({width,height,data},underNose);
+  assert.ok(Math.abs(corrected[5].y-108)<5 && corrected[5].y<corrected[6].y);
   assert.equal(sideGuides(coords,frame,width,80),null,'reject truncated face');
   assert.equal(sideGuides(coords.fill(NaN),frame,width,height),null);
   const contour=traceSide({width,height,data},marks);
