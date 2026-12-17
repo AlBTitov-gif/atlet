@@ -657,6 +657,17 @@
 .mprog__delta.is-up {
   color: var(--accent);
 }
+.mprog__exercises .mrow {padding:12px}
+.mprog__exercises .mrow__name {white-space:normal;overflow-wrap:anywhere}
+.mprog__totals .metric__v {
+  font-size:clamp(16px,5vw,21px);
+  overflow-wrap:anywhere;
+}
+@media (max-width:370px) {
+  .mprog__totals {gap:6px}
+  .mprog__totals .metric {padding-inline:7px}
+  .mprog__totals .metric__l {font-size:11px}
+}
 .mprog__delta.is-down {
   color: #f18c38;
 }

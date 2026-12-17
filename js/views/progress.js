@@ -169,7 +169,7 @@ export default function renderProgress() {
             .slice()
             .sort((a, b) => b.pct - a.pct || b.sessionsEff - a.sessionsEff)
             .map((s) => {
-              const shown = s.pct >= 100 ? '100' : s.pct < 10 ? s.pct.toFixed(1) : String(Math.round(s.pct));
+              const shown = musclePercent(s.pct);
               const width = s.pct;
               const color = heatColor(s.pct);
               const info = `${fmt(s.sessionsEff, 2)}/${fmt(mTarget, 2)}`;
@@ -369,6 +369,14 @@ export default function renderProgress() {
 
 
 /* ---------- свод по одной мышце ---------- */
+// The list and the detail ring use the same localised labels. A rounded
+// near-target value should not read as 100% while the goal is still open.
+function musclePercent(pct) {
+  if(pct>=100) return '100';
+  if(pct>=99.5) return fmt(Math.min(99.9,pct),1);
+  return fmt(pct,pct<10?1:0);
+}
+
 export function openMuscleSheet(muscle) {
   const isWeek = period === 'week';
   const { from, to, days } = progressRange(period);
@@ -380,7 +388,7 @@ export function openMuscleSheet(muscle) {
   const prev = muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
   const { pct, rawPct } = muscleProgress(eff, period, days);
-  const goalDone = pct >= 10 ? String(Math.round(pct)) : pct.toFixed(1);
+  const goalDone = musclePercent(pct);
   const avgIntensity = cur.sets > 0 ? cur.score / cur.sets : 0;
 
   const delta = cur.sessions - prev.sessions;
@@ -420,20 +428,20 @@ export function openMuscleSheet(muscle) {
         </div>
       </div>
 
-      <div class="metrics" style="margin-top:14px">
-        <div class="metric"><div class="metric__v">${eff.toFixed(1)}</div><div class="metric__l">Тренировок (взвеш.)</div></div>
+      <div class="metrics mprog__totals" style="margin-top:14px">
+        <div class="metric"><div class="metric__v">${fmt(eff, 2)}</div><div class="metric__l metric__l--wrap">Взвешенных тренировок</div></div>
         <div class="metric"><div class="metric__v">${cur.sets}</div><div class="metric__l">Подходов</div></div>
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
       <div class="section-title" style="margin-top:16px"><h2>Цель выбранного периода</h2></div>
-      <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${avgIntensity.toFixed(2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
+      <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${fmt(avgIntensity, 2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
 
       <div class="section-title" style="margin-top:16px"><h2>Последний раз</h2></div>
       <div class="hint-box">${cur.lastDate ? fmtDateFull(new Date(cur.lastDate), true) : "Пока не было"}</div>
 
       <div class="section-title" style="margin-top:16px"><h2>Упражнения</h2></div>
-      <div class="card">${topRows}</div>
+      <div class="card mprog__exercises">${topRows}</div>
     `,
   });
   return sh;

@@ -70,6 +70,9 @@ assert.deepEqual(monthly.chest,{value:25,color:heatColor(25),opacity:'0.86'});
 assert.ok(anatomy360Html({chest:25}).includes('data-zone="chest" data-pct="25.0" style="background:' + heatColor(25)));
 let detail = openMuscleSheet('chest').el.innerHTML;
 assert.ok(detail.includes('<b>25%</b>'));
+assert.ok(detail.includes('metric__l--wrap">Взвешенных тренировок'));
+assert.ok(detail.includes('средняя интенсивность подхода 1<'));
+assert.ok(!detail.includes('>1.0<'));
 assert.ok(detail.includes('--p:25%;--c:' + heatColor(25)));
 // Цвет одной мышцы не меняется при росте нагрузки другой.
 const tint = (map) => anatomy360Html(map, 'goal').match(/data-zone="chest"[^>]+/)[0];
