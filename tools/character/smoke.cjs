@@ -49,6 +49,10 @@ async function checkOriginal(p,button,saved) {
   // Wait through the synthetic click following pointerup on a phone.
   await p.waitForTimeout(300);
   assert.equal(await detail.locator('.sheet__title').innerText(),'Грудь');
+  await detail.locator('.mprog__compare summary').click();
+  await detail.locator('.mprog__compare[aria-busy=false]').waitFor();
+  assert.equal(await detail.locator('canvas[data-load-view]').count(),2);
+  assert.deepEqual(await sample(detail.locator('[data-load-view="1"]'),198,197),blue);
   await detail.locator('.sheet__close').click();
   const face=await sample(plate,238,62);
   const clothes=await sample(plate,237,381);

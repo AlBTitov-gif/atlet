@@ -16,7 +16,8 @@ import {
 import { GROUPS, GROUP_ORDER, MUSCLE_GROUPS } from '../exercises.js';
 import { bodyMapSvg } from '../body-map.js';
 import { anatomySvg, LABEL_META } from '../anatomy.js';
-import { anatomy360Html, mountAnatomy360, heatColor } from '../anatomy360.js';
+import { anatomy360Html, mountAnatomy360, heatColor, muscleHeat } from '../anatomy360.js';
+import { drawOriginal } from '../character/original-canvas.js';
 import { muscleLoad, muscleLoadDetail, muscleSessionStats, muscleTarget, muscleProgress, sportBreakdown, enduranceStats } from '../analytics.js';
 import { MUSCLE_LABEL } from '../muscles.js';
 import { topbar, emptyState, refresh, sheet, confirmDialog, toast, promptDialog } from '../ui.js';
@@ -377,6 +378,75 @@ function musclePercent(pct) {
   return fmt(pct,pct<10?1:0);
 }
 
+// Display the same saved build twice. Only the chosen muscle's colour
+// changes between adjacent periods. A change in load is not a tape reading.
+function muscleComparison(muscle,periods,target) {
+  const clothed=muscle==='glutes';
+  const date=d=>d.slice(2).split('-').reverse().join('.');
+  const figures=periods.map(({from,to,pct,title,eff},index)=>{
+    const percent=musclePercent(pct)+'%';
+    const label=MUSCLE_LABEL[muscle]+', '+title.toLowerCase()+', '+percent;
+    return `<figure style="--load-color:${heatColor(pct)}" data-load-pct="${pct}">
+      <figcaption>${title}<span>${date(from)} – ${date(to)}</span></figcaption>
+      ${clothed?'':`<canvas width="480" height="800" data-load-view="${index}" aria-label="${label}"></canvas>`}
+      <strong>${percent}</strong><span>${fmt(eff,2)} из ${fmt(target,2)}</span>
+    </figure>`;
+  }).join('');
+  const title=clothed?(periods.length>1?'Нагрузка по периодам':'Нагрузка за всё время'):
+    (periods.length>1?'Сравнить на фигуре':'Нагрузка на фигуре');
+  const help=clothed?'Ягодицы закрыты шортами. Цвет показан рядом с процентом.':
+    (periods.length===1?'':'Размеры обеих фигур одинаковые. ')+'Цвет показывает выполнение цели для выбранной группы мышц.';
+  return `<details class="mprog__compare">
+    <summary>${title}</summary>
+    <div class="mprog__figures">${figures}</div>
+    <p>${help}</p>
+    <button type="button" class="link" data-load-retry hidden>Повторить загрузку фигуры</button>
+  </details>`;
+}
+
+function mountMuscleComparison(root,original,muscle,periods) {
+  const details=root.querySelector('.mprog__compare');
+  if(!details || muscle==='glutes') return;
+  const frame=({back:4,triceps:3,hamstrings:4,calves:4})[muscle] || 0;
+  const retry=details.querySelector('[data-load-retry]');
+  const views=[...details.querySelectorAll('[data-load-view]')];
+  let pending=false,done=false;
+  async function paint() {
+    if(!details.open || done || pending) return;
+    pending=true;
+    retry.hidden=true;
+    details.setAttribute('aria-busy','true');
+    try {
+      await Promise.all(views.map((canvas,i)=>{
+        const palette=muscleHeat({[muscle]:periods[i].pct},'goal');
+        return drawOriginal(canvas,original.sizes,original.c,frame,{[muscle]:palette[muscle]});
+      }));
+      done=true;
+      details.classList.remove('is-unavailable');
+    } catch {
+      details.classList.add('is-unavailable');
+      retry.hidden=false;
+    } finally {
+      pending=false;
+      details.setAttribute('aria-busy','false');
+    }
+  }
+  details.addEventListener('toggle',()=>{
+    if(!details.open) return;
+    // Keep the entire pair visible on short phone screens when possible.
+    // The surrounding sheet owns the scroll position, not the main page.
+    const scroller=details.closest('.sheet__body');
+    if(scroller) {
+      const area=scroller.getBoundingClientRect(),box=details.getBoundingClientRect();
+      if(box.bottom>area.bottom && box.top>area.top) {
+        scroller.scrollTop+=Math.min(box.top-area.top,box.bottom-area.bottom+8);
+      }
+    }
+    paint();
+  });
+  retry.addEventListener('click',paint);
+}
+
 export function openMuscleSheet(muscle) {
   const isWeek = period === 'week';
   const { from, to, days } = progressRange(period);
@@ -385,13 +455,20 @@ export function openMuscleSheet(muscle) {
   const prevFrom = isoDate(addDays(parseDate(from), -days));
 
   const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
-  const prev = muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
+  const prev = period==='all' ? null :
+    muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
   const { pct, rawPct } = muscleProgress(eff, period, days);
   const goalDone = musclePercent(pct);
   const avgIntensity = cur.sets > 0 ? cur.score / cur.sets : 0;
 
-  const delta = cur.sessions - prev.sessions;
+  const original=savedOriginal();
+  const periods=[{from,to,pct,eff,title:period==='all'?'Всё время':'Сейчас'}];
+  if(period!=='all') periods.unshift({
+    from:prevFrom,to:prevTo,title:'Ранее',eff:prev.sessionsEff,
+    pct:muscleProgress(prev.sessionsEff,period,days).pct
+  });
+  const delta = prev ? cur.sessions - prev.sessions : 0;
   const color = heatColor(pct);
   const status = eff >= target
       ? "Цель выполнена"
@@ -420,10 +497,10 @@ export function openMuscleSheet(muscle) {
           <b>${goalDone}%</b><span>${periodLabel(period)}</span>
         </div>
         <div class="mprog__info">
-          <div class="mprog__status" style="color:${color}">${status}</div>
+          <div class="mprog__status" style="--tone:${color}">${status}</div>
           <div class="mprog__sub">${subtitle}</div>
           <div class="mprog__delta ${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}" ${period === 'all' ? 'hidden' : ''}>
-            ${delta > 0 ? "+" : ""}${delta} к прошлому периоду
+            Тренировки · ${prev?.sessions??0} → ${cur.sessions}
           </div>
         </div>
       </div>
@@ -434,6 +511,7 @@ export function openMuscleSheet(muscle) {
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
+      ${original?muscleComparison(muscle,periods,target):''}
       <div class="section-title" style="margin-top:16px"><h2>Цель выбранного периода</h2></div>
       <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${fmt(avgIntensity, 2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
 
@@ -444,6 +522,7 @@ export function openMuscleSheet(muscle) {
       <div class="card mprog__exercises">${topRows}</div>
     `,
   });
+  if(original) mountMuscleComparison(sh.el,original,muscle,periods);
   return sh;
 }
 
