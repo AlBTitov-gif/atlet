@@ -1,3 +1,5 @@
+import { checkedLabs, checkLab } from './health.js';
+
 // Only diary fields cross devices. Timer, active session and connection
 // credentials are properties of the current device.
 const recordLists = ['workouts','measurements','photos','programs','customExercises'];
@@ -6,6 +8,12 @@ const sharedFields = [
   'enduranceGoal','muscleWeeklyGoal','muscleMonthlyGoal','character','altCharacter',
   'profileHeightDate','profileWeightDate','profileFallback','e1rmFormula','classicMap',
 ];
+
+// Same identity as manual entry and CSV. Units and ranges belong to the
+// result, so editing either on two devices must not produce duplicate tests.
+function labRecordKey(row) {
+  return 'labs/' + row.date + '/' + row.key;
+}
 
 export function diaryRecords(data) {
   const out = Object.create(null);
@@ -16,6 +24,7 @@ export function diaryRecords(data) {
     if (list === 'programs' && item.preset) delete out[key].createdAt;
   }
   for (const field of sharedFields) if (data.settings[field] !== undefined) out['settings/' + field] = data.settings[field];
+  for (const row of checkedLabs(data.labs ?? [])) out[labRecordKey(row)] = row;
   for (const [date, count] of Object.entries(data.steps || {})) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(count) || count < 0) throw new Error('Проверьте шаги в дневнике');
     out['steps/' + date] = count;
@@ -26,12 +35,17 @@ export function diaryRecords(data) {
 }
 
 export function recordsToDiary(local, rows) {
-  const data = {...local, settings:{...local.settings}, steps:{}, activeProgramId:null, programStart:null, portrait:null, freePortrait:null};
+  const data = {...local, settings:{...local.settings}, steps:{}, labs:[], activeProgramId:null, programStart:null, portrait:null, freePortrait:null};
   for (const field of sharedFields) delete data.settings[field];
   for (const list of recordLists) data[list] = [];
   for (const [key,value] of Object.entries(rows)) {
     const [list,id] = key.split('/');
     if (recordLists.includes(list) && value.id === id) data[list].push(value);
+    else if (list === 'labs') {
+      const lab = checkLab(value);
+      if (key !== labRecordKey(lab)) throw new Error('Дата или показатель анализа не совпадает с записью в облаке.');
+      data.labs.push(lab);
+    }
     else if (list === 'steps' && /^\d{4}-\d{2}-\d{2}$/.test(id) && Number.isInteger(value) && value >= 0) data.steps[id] = value;
     else if (list === 'settings' && sharedFields.includes(id)) data.settings[id] = value;
     else if (key === 'portrait' || key === 'freePortrait') data[key] = value;
@@ -39,6 +53,7 @@ export function recordsToDiary(local, rows) {
     else throw new Error('Неизвестный формат дневника. Обновите Атлет.');
   }
   data.measurements.sort((a,b) => a.date.localeCompare(b.date));
+  data.labs.sort((a,b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
   return data;
 }
 
@@ -56,9 +71,12 @@ export function mergeDiary(base, local, remote, defaults, choice) {
     else if (!base && !b) take = a;
     else if (!base && a === defaults[key]) take = b;
     else if (!base && b === defaults[key]) take = a;
-    else if (choice === 'local') take = a;
-    else if (choice === 'cloud') take = b;
-    else conflicts.push(key);
+    else {
+      const source = choice instanceof Map ? choice.get(key) : choice;
+      if (source === 'local') take = a;
+      else if (source === 'cloud') take = b;
+      else conflicts.push(key);
+    }
     if (take) merged[key] = take;
   }
   return {merged, conflicts};
