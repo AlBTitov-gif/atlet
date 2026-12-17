@@ -353,7 +353,8 @@ export function applySettings(s) {
   settings.keepAwake = s.keepAwake !== false;
   settings.autoTimer = s.autoTimer !== false;
   settings.restSec = Math.max(5, Math.round(Number(s.restSec) || 90));
-  settings.engine = s.restEngine === 'iphone' ? 'iphone' : 'web';
+  const desktop = typeof document !== 'undefined' && document.documentElement?.hasAttribute?.('data-desktop');
+  settings.engine = !desktop && s.restEngine === 'iphone' ? 'iphone' : 'web';
   settings.shortcutName = s.restShortcutName || DEFAULT_TIMER_SHORTCUT;
   settings.shortcutReady = s.restShortcutReady === true;
 }
