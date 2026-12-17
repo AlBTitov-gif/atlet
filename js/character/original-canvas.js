@@ -1,5 +1,5 @@
 import { anatomyImage,muscleLayers,MASK_PRIORITY } from '../anatomy-regions.js';
-import { originalPixels,originalSurface,profileArmCoverage } from './original.js';
+import { originalPixels,originalSurface,originalDefinition,profileArmCoverage } from './original.js';
 
 // Keep the old 480 × 800 artwork at native resolution. Reuse decoded plates
 // but never read back the canvas that was already changed by another edit.
@@ -204,14 +204,22 @@ function finishSkinMask(source,zone,opacity,angle) {
   }
 }
 
+// Composition is synchronous. Reuse two scratch canvases even during a
+// long slider drag. Only the finished, independent ImageData is retained.
+let tintTools;
 function originalTint(source,map,heat) {
   const {zone,opacity,keys}=map;
   const palette=keys.map(key=>{
     const tint=heat[key];
     return tint?[...tint.color.match(/\d+/g).map(Number),Number(tint.opacity)]:null;
   });
-  const canvas=originalCanvas(),ctx=canvas.getContext('2d',{willReadFrequently:true});
-  const ink=ctx.createImageData(originalW,originalH);
+  if(!tintTools) {
+    const ctx=originalCanvas().getContext('2d',{willReadFrequently:true});
+    const coat=originalCanvas().getContext('2d');
+    tintTools={ctx,coat,ink:ctx.createImageData(originalW,originalH)};
+  }
+  const {ctx,coat,ink}=tintTools;
+  ink.data.fill(0);
   for(let i=0,k=0;i<zone.length;i++,k+=4) {
     const color=palette[zone[i]];
     const warmth=source[k]-source[k+2];
@@ -219,29 +227,50 @@ function originalTint(source,map,heat) {
     ink.data[k]=color[0];ink.data[k+1]=color[1];ink.data[k+2]=color[2];
     ink.data[k+3]=opacity[i]*color[3]*Math.min(1,(source[k]-42)/34,(warmth-8)/15);
   }
-  const coat=originalCanvas();
-  coat.getContext('2d').putImageData(ink,0,0);
+  coat.putImageData(ink,0,0);
   ctx.putImageData(new ImageData(source,originalW,originalH),0,0);
   ctx.globalCompositeOperation='color';
-  ctx.drawImage(coat,0,0);
+  ctx.drawImage(coat.canvas,0,0);
   return ctx.getImageData(0,0,originalW,originalH).data;
 }
 
+// One body per canvas and at most one revolution of finished frames.
+// Returning to a view needs no new mask, colour blending or deformation.
+// Replacing a size drops the previous snapshot, including after a drag.
 export async function drawOriginal(canvas,sizes,settings,frame,heat=null) {
-  const id=(plateJobs.get(canvas)||0)+1;
-  plateJobs.set(canvas,id);
+  const shape=JSON.stringify([sizes,originalDefinition(settings,sizes)]);
+  let job=plateJobs.get(canvas);
+  if(!job || job.shape!==shape) {
+    job={shape,views:new Map(),sequence:0};
+    plateJobs.set(canvas,job);
+  }
+  const id=++job.sequence;
+  const stale=()=>plateJobs.get(canvas)!==job || job.sequence!==id;
   const angle=45*frame, number=String(angle).padStart(3,'0');
-  const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),heat?originalMap(angle,number):null]);
-  if(plateJobs.get(canvas)!==id) return false;
-  const source=originalSource(image);
-  const surface=originalSurface(source,sizes,frame,settings);
-  const shaded=map?originalTint(surface,map,heat):surface;
-  const pixels=originalPixels(shaded,sizes,frame,surface);
+  const key=number+JSON.stringify(heat);
+  let view=job.views.get(key);
+  if(view) job.views.delete(key);
+  else {
+    try {
+      const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),heat?originalMap(angle,number):null]);
+      if(stale()) return false;
+      const source=originalSource(image);
+      const surface=originalSurface(source,sizes,frame,settings);
+      const shaded=map?originalTint(surface,map,heat):surface;
+      const pixels=originalPixels(shaded,sizes,frame,surface);
+      view=pixels===source?image:new ImageData(pixels,originalW,originalH);
+    } catch(error) {
+      if(stale()) return false;
+      throw error;
+    }
+  }
+  job.views.set(key,view);
+  if(job.views.size>8) job.views.delete(job.views.keys().next().value);
   if(canvas.width!==originalW) canvas.width=originalW;
   if(canvas.height!==originalH) canvas.height=originalH;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  if(pixels===source) ctx.drawImage(image,0,0);
-  else ctx.putImageData(new ImageData(pixels,originalW,originalH),0,0);
+  if(view instanceof ImageData) ctx.putImageData(view,0,0);
+  else ctx.drawImage(view,0,0);
   canvas.dataset.originalView=String(angle);
   return true;
 }

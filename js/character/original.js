@@ -177,21 +177,27 @@ function plateOutline(r,guide,index) {
     const pelvis=easePlate(346,467,sy);
     const width=scale+(legWidth-scale)*pelvis;
     const body=x=>center+(x-center-move)/width;
-    const leg=x=>{
-      if(!pelvis) return body(x);
-      const column=side || x<guide.hip?1:2;
+    // The leg axes, hip displacement and stance are constant along a scanline.
+    const travel=(hips-1)*.59+(r.thigh-1)*.41;
+    const stance=side?0:travel*(travel>0?.53:.86)*(.29+.71*easePlate(724,432,sy));
+    function legColumn(column) {
       const axis=rowValue(sy,guide.leg,column);
-      const travel=(hips-1)*.59+(r.thigh-1)*.41;
-      const stance=side?0:travel*(travel>0?.53:.86)*(.29+.71*easePlate(724,432,sy));
       const delta=(axis-guide.hip)*stance;
       const anchor=center+move+(axis-center)*width;
       const dst=anchor+pelvis*(axis+delta-anchor);
-      if(side) return axis+(x-dst)/width;
-      const along=easePlate(0,Math.abs(dst-guide.hip)*.60,Math.abs(x-guide.hip));
-      const root=guide.hip+(x-guide.hip)/width;
-      const far=axis+(x-dst)/width;
-      return root+along*(far-root);
-    };
+      if(side) return x=>axis+(x-dst)/width;
+      const fade=Math.abs(dst-guide.hip)*.60;
+      return x=>{
+        const along=easePlate(0,fade,Math.abs(x-guide.hip));
+        const root=guide.hip+(x-guide.hip)/width;
+        const far=axis+(x-dst)/width;
+        return root+along*(far-root);
+      };
+    }
+    const left=pelvis?legColumn(1):body;
+    const right=pelvis && !side?legColumn(2):left;
+    const leg=x=>x<guide.hip?left(x):right(x);
+    if(Math.min(sy,ay)>=465) return (x,p)=>{p[0]=leg(x);p[1]=sy;p[4]=0;};
     const armScale=plateCurve(ay,armWidths);
     if(side) {
       const row=guide.profile;
@@ -220,6 +226,7 @@ function plateOutline(r,guide,index) {
       const shoulderWidth=Math.max(.55,1+(armLeft-start-delta)/Math.max(14,start-front));
       const weight=easePlate(187,221,ay);
       const factor=palm+(armScale-palm)*easePlate(364,342,ay);
+      const coverage=easePlate(190,219,ay)*easePlate(172,205,sy);
       return (x,p)=>{
         const base=leg(x);
         const u=(x-mid-shift)/factor+mid;
@@ -232,7 +239,7 @@ function plateOutline(r,guide,index) {
         p[0]=base+mask*(joined-base);
         p[1]=sy+(ay-sy)*weight*inner*(1-lower);
         p[2]=u;p[3]=ay;
-        p[4]=easePlate(190,219,ay)*easePlate(172,205,sy);
+        p[4]=coverage;
       };
     }
     const joint=easePlate(168,233,sy);
@@ -242,6 +249,7 @@ function plateOutline(r,guide,index) {
     // Keep sampling the arm at its own height until BOTH layers are clear,
     // otherwise switching back to the leg mapping draws a second hand.
     const span=joint*easePlate(457,439,Math.min(ay,sy));
+    if(!span && !riseChest) return (x,p)=>{p[0]=leg(x);p[1]=sy;};
     const arms=[-1,1].map((sign,i)=>{
       const axis=rowValue(ay,guide.arm,i+1);
       const next=axis+armShift(ay,sign);
@@ -257,20 +265,25 @@ function plateOutline(r,guide,index) {
       const previous=sign*(boundary-(center+move));
       const hip=sign*(inner-center)/Math.max(1,previous);
       const sleeve=armSpan/Math.max(1,sign*(next-boundary));
-      return {axis,next,inner,outer,boundary,hip,sleeve};
+      const toBody=Math.min(seamWidth,Math.abs(boundary-center-move)*.82);
+      const toArm=Math.max(2,Math.abs(next-boundary)*.76);
+      return {axis,next,inner,outer,boundary,hip,sleeve,toBody,toArm};
     });
     return (x,p)=>{
       const sign=x<center+move?-1:1;
-      const {axis,next,inner,outer,boundary,hip,sleeve}=arms[sign<0?0:1];
+      const {axis,next,inner,outer,boundary,hip,sleeve,toBody,toArm}=arms[sign<0?0:1];
       const d=sign*(x-boundary);
       const sx=leg(x);
-      const inArm=d>=0;
-      const arm=axis+(x-next)/armScale;
-      const middle=inner+(x-boundary)*hip;
-      const torso=middle+(sx-middle)*easePlate(0,Math.min(seamWidth,Math.abs(boundary-center-move)*.82),-d);
-      const joined=outer+(x-boundary)*sleeve;
-      const limb=joined+(arm-joined)*easePlate(0,Math.max(2,Math.abs(next-boundary)*.76),d);
-      p[0]=sx+span*((inArm?limb:torso)-sx);
+      let point;
+      if(d>=0) {
+        const arm=axis+(x-next)/armScale;
+        const joined=outer+(x-boundary)*sleeve;
+        point=joined+(arm-joined)*easePlate(0,toArm,d);
+      } else {
+        const middle=inner+(x-boundary)*hip;
+        point=middle+(sx-middle)*easePlate(0,toBody,-d);
+      }
+      p[0]=sx+span*(point-sx);
       p[1]=sy+(ay-sy)*span*easePlate(-6,6,d)+riseChest*easePlate(-4,-28,d);
     };
   }
@@ -559,12 +572,15 @@ export function originalPixels(image,sizes,frame,reference=image) {
         const b=layer[i+k+plateW*4]+(layer[j+k+plateW*4]-layer[i+k+plateW*4])*fx;
         out[dest+k]=a+(b-a)*fy;
       }
-      if(index===2 && (p[4] || dy>281) && dy<525 && x>148 && x<342) {
+      out[dest+3]=255;
+      if(index===2 && p[4] && dy<525 && x>148 && x<342) {
         const a=p[4]*profileArmCoverage(p[2],p[3]);
+        if(!a && (dy<217 || dy>447 || dx<204 || dx>316)) continue;
         const xx=Math.floor(p[2]),yy=Math.floor(p[3]);
         const ix=read(xx,yy),jx=ix+(mirrored?-4:4);
         const u=p[2]-xx,v=p[3]-yy;
-        const mix=easePlate(0,3.5,Math.hypot(dx-p[2],dy-p[3]));
+        const mix=Math.abs(dx-p[2])>3.5 || Math.abs(dy-p[3])>3.5?
+          1:easePlate(0,3.5,Math.hypot(dx-p[2],dy-p[3]));
         for(let k=0;k<3;k++) {
           const above=image[ix+k]+(image[jx+k]-image[ix+k])*u;
           const below=image[ix+k+plateW*4]+(image[jx+k+plateW*4]-image[ix+k+plateW*4])*u;
@@ -576,7 +592,6 @@ export function originalPixels(image,sizes,frame,reference=image) {
           out[dest+k]=src+(bg+(hand-bg)*a-src)*mix;
         }
       }
-      out[dest+3]=255;
     }
   }
   return out;
