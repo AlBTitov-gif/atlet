@@ -26,6 +26,7 @@ import { stepsSyncStatus, autoSyncSteps } from '../stepsync.js';
 import { stepsTarget, enduranceTarget, historyStart, comparePeriods } from '../analytics.js';
 import { photoSource } from '../photos.js';
 import { PROGRESS_PERIODS, progressRange, periodBins } from '../periods.js';
+import { openOriginalMale,savedOriginal } from './original-figure.js';
 import { renderHealth } from './health.js';
 
 let period = 'month';
@@ -54,6 +55,7 @@ export default function renderProgress() {
       ...muscleProgress(s.sessionsEff, period, periodDays),
     };
   });
+  const original=savedOriginal();
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
   const sports = sportBreakdown(from, isoDate(new Date()));
   const endurance = enduranceStats(from, to);
@@ -148,15 +150,15 @@ export default function renderProgress() {
       </details>
     </div>
 
-    <div class="section-title"><h2>Прогресс по мышцам</h2><button class="link" data-action="character">Персонаж</button></div>
+    <div class="section-title"><h2>Прогресс по мышцам</h2>${original?'<button class="link" data-edit-original>Фигура</button>':'<button class="link" data-action="character">Персонаж</button>'}</div>
     <div class="pad">
       <div class="card card--pad bodymap-card">
-        ${state.settings.character ? `<div class="segmented" data-figure-mode>
+        ${!original && state.settings.character ? `<div class="segmented" data-figure-mode>
           <button data-figure="character" aria-pressed="${!state.settings.classicMap}" class="${state.settings.classicMap?'':'is-on'}">Мой персонаж</button>
           <button data-figure="classic" aria-pressed="${!!state.settings.classicMap}" class="${state.settings.classicMap?'is-on':''}">Анатомия</button>
         </div>` : ''}
         <div class="anatomy-wrap">
-          ${anatomy360Html(mMap, 'goal', state.settings.classicMap ? null : state.settings.character)}
+          ${anatomy360Html(mMap, 'goal', original || state.settings.classicMap ? null : state.settings.character,original)}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
@@ -319,7 +321,8 @@ export default function renderProgress() {
       }) + `<div class="view">${body}</div>`,
     mount() {
       health.mount();
-      mountAnatomy360(document,mMap);
+      document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalMale(mMap));
+      mountAnatomy360(document,mMap,'goal',original);
       for (const button of document.querySelectorAll('[data-figure]')) {
         button.addEventListener('click', () => {
           const classic = button.dataset.figure === 'classic';

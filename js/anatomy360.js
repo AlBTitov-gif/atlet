@@ -6,6 +6,7 @@
 
 import { muscleLayers, muscleClipPath, muscleMaskStyle, anatomyImage } from './anatomy-regions.js';
 import { mountSavedFigure, positionFigureFloor } from './character/viewer.js';
+import { drawOriginal } from './character/original-canvas.js';
 import { MUSCLES } from './muscles.js';
 
 const FRAME_COUNT = 8;
@@ -104,12 +105,13 @@ function frameHtml(index, heat, prefix) {
  * @param {'goal'|'share'} mode — как считать цвет
  */
 let figureId = 0;
-export function anatomy360Html(pct = {}, mode = 'goal', character = null) {
+export function anatomy360Html(pct = {}, mode = 'goal', character = null, original = null) {
+  const custom=!!(character || (original && !original.native));
   const prefix = 'muscle-clip-' + (++figureId);
   const heat = muscleHeat(pct, mode);
-  const clips = character ? '' : Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
+  const clips = custom ? '' : Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
   const definitions = `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${clips}</defs></svg>`;
-  const frames = character ? `<canvas class="f360-athlete" role="img" aria-label="Ваш персонаж и нагрузка мышц"></canvas>
+  const frames = custom ? `<canvas class="${character?'f360-athlete':'f360-original'}" width="480" height="800" role="img" aria-label="Ваш персонаж и нагрузка мышц"></canvas>
       <span class="f360-status" role="status">Загружаем модель…</span>` :
     Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, heat, prefix)).join('');
   const dots = Array.from({ length: 8 }, (_, k) =>
@@ -120,20 +122,20 @@ export function anatomy360Html(pct = {}, mode = 'goal', character = null) {
       ${frames}
       <span class="f360__badge" data-badge>Спереди</span>
     </div>
-    ${character?'<button class="f360-toggle" data-heat aria-pressed="true">Показать без подсветки</button>':''}
+    ${(character || original)?'<button class="f360-toggle" data-heat aria-pressed="true">Показать без подсветки</button>':''}
     <div class="f360__legend"><span>меньше</span><i class="f360__grad"></i><span>больше</span></div>
     <div class="f360__nav">
       <button class="f360__arrow" data-dir="-1" aria-label="Повернуть влево">‹</button>
       <div class="f360__dots">${dots}</div>
       <button class="f360__arrow" data-dir="1" aria-label="Повернуть вправо">›</button>
     </div>
-    <div class="f360__hint">Тяните фигуру — поворот плавный</div>
+    <div class="f360__hint">${!character && original?'Тяните фигуру для поворота на 45°':'Тяните фигуру — поворот плавный'}</div>
   </div>`;
 }
 
 
 /** Навешивает плавное вращение: перетаскивание, кнопки, точки */
-export function mountAnatomy360(root = document,pct={},mode='goal') {
+export function mountAnatomy360(root = document,pct={},mode='goal',original=null) {
   const fig = root.querySelector('.f360');
   if (!fig) return;
   const frames = [...fig.querySelectorAll('.f360-frame')];
@@ -152,13 +154,28 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
     },
     onError() { status.textContent='Не удалось загрузить модель. Доступна карта «Анатомия».'; },
   });
+  const plate=fig.querySelector('.f360-original');
+  let shown=-1,lit=true;
+  function paintPlate(frame) {
+    if(!plate || !original || shown===frame) return;
+    shown=frame;
+    drawOriginal(plate,original.sizes,original.c,frame,lit?heat:null).then(done=>{
+      if(done) status.hidden=true;
+    }).catch(()=>{
+      shown=-1;
+      status.hidden=false;
+      status.textContent='Не удалось загрузить ракурс. Попробуйте повернуть фигуру.';
+    });
+  }
   const toggle=fig.querySelector('[data-heat]');
   toggle?.addEventListener('click',()=>{
     const show=toggle.getAttribute('aria-pressed')!=='true';
     toggle.setAttribute('aria-pressed',String(show));
     toggle.textContent=show?'Показать без подсветки':'Показать нагрузку';
     fig.querySelector('.f360__legend').style.visibility=show?'visible':'hidden';
-    viewer.update({heat:show?heat:null});
+    if(plate) {lit=show;shown=-1;paintPlate(Math.round(normalize(pos))%N);}
+    else if(viewer) viewer.update({heat:show?heat:null});
+    else for(const layer of fig.querySelectorAll('.f360-frame__tints')) layer.style.visibility=show?'visible':'hidden';
   });
 
   let pos = 0;
@@ -166,7 +183,7 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
   const normalize = (v) => ((v % N) + N) % N;
 
   const paint = () => {
-    const p = normalize(pos);
+    const p = normalize(original?Math.round(pos):pos);
     viewer?.update({angle:p*DEG_PER_FRAME});
     const i0 = Math.floor(p);
     const i1 = (i0 + 1) % N;
@@ -179,6 +196,7 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
       fr.style.zIndex = o > 0.5 ? '2' : '1';
     });
     const near = Math.round(p) % N;
+    paintPlate(near);
     dots.forEach(d => {
       const selected=Number(d.dataset.goto)===near;
       if(d.classList.contains('is-on')===selected) return;
@@ -196,6 +214,7 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
 
   const animateTo = (next, duration = 320) => {
     stopAnim();
+    if(original) {pos=normalize(Math.round(next));paint();return;}
     const start = pos;
     let delta = normalize(next) - normalize(start);
     if (delta > N / 2) delta -= N;
@@ -246,7 +265,7 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
     lastX = e.clientX;
     lastT = now;
     const width = stage.clientWidth || 320;
-    const dPos = (-dx / width) * (viewer?4.5:2.4);
+    const dPos = original?-dx/Math.max(38,width*.17):(-dx / width) * (viewer?4.5:2.4);
     pos = normalize(pos + dPos);
     vel = dPos / (dt / 1000);
     stage.classList.add('is-moving');
@@ -258,7 +277,7 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
     dragging = false;
     stage.style.cursor = '';
     stage.classList.remove('is-moving');
-    if(!viewer) animateTo(Math.round(normalize(pos + vel * 0.08)), 220);
+    if(!viewer) animateTo(Math.round(normalize(pos + (original?0:vel*.08))), 220);
   };
 
   stage.addEventListener('pointerup', finish);

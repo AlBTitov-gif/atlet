@@ -31,6 +31,7 @@ import renderPrograms, {
 import renderJournal, { renderWorkoutDetail } from './views/journal.js';
 import renderProgress from './views/progress.js';
 import { openCharacter } from './views/character.js';
+import { openOriginalMale } from './views/original-figure.js';
 import renderProfile, {
   editProfileSheet, weeklyGoalSheet, restDefaultSheet, installHelpSheet, aboutSheet,
   doExport, doImport, doReset, doExportPrograms, doImportPrograms, themeSheet, applyTheme,
@@ -624,6 +625,7 @@ action('all-photos', el => viewAllPhotos({ from: el.dataset.from, to: el.dataset
 /* профиль */
 action('edit-profile', () => editProfileSheet());
 action('character', () => openCharacter());
+action('original-male', () => openOriginalMale());
 action('weekly-goal', () => weeklyGoalSheet());
 action('rest-default', () => restDefaultSheet());
 action('toggle-auto-timer', () => {

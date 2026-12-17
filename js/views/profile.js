@@ -4,6 +4,8 @@
 import { state, save, setSettings, exportJSON, importJSON, inspectBackup, inspectProgramList, resetAll } from '../store.js';
 import { loadPhotos, readImportBackup } from '../photos.js';
 import { saveProfileFields } from '../measurements.js';
+import { malePlateAvailable } from './original-figure.js';
+import { anatomyImage } from '../anatomy-regions.js';
 import { mountSavedFigure } from '../character/viewer.js';
 import { stepsTarget, enduranceTarget, muscleTarget } from '../analytics.js';
 import { icon } from '../icons.js';
@@ -22,6 +24,7 @@ let installOpen = false;
 
 export default function renderProfile() {
   const s = state.settings;
+  const original = malePlateAvailable();
   const stats = totalStats();
   const streak = currentStreak();
   const program = (state.programs || []).find((p) => p.id === state.activeProgramId);
@@ -31,14 +34,17 @@ export default function renderProfile() {
     <div class="pad" style="margin-top:4px">
       <div class="card card--pad profile-head">
         <div class="row">
-          <button class="avatar character-avatar" data-action="character" aria-label="Настроить персонажа">${s.character ? '<canvas aria-hidden="true"></canvas>' : escapeHtml(initialsOf(s.name))}</button>
+          <button class="avatar character-avatar" data-action="${original?'original-male':'character'}" aria-label="Настроить персонажа">${original && s.originalMale?
+            `<img class="oc-avatar" src="${anatomyImage('000-body.webp')}" alt="">`:
+            !original && s.character ? '<canvas aria-hidden="true"></canvas>' : escapeHtml(initialsOf(s.name))}</button>
           <div class="grow" style="min-width:0">
             <div class="h2 ellipsis">${escapeHtml(s.name || 'Без имени')}</div>
             <div class="muted">${weight ? fmt(weight, 1) + ' кг · ' : ''}${stats.workouts} ${plural(stats.workouts, 'тренировка', 'тренировки', 'тренировок')}</div>
           </div>
           <button class="btn btn--icon btn--soft" data-action="edit-profile" aria-label="Изменить профиль">${icon('edit', 18)}</button>
         </div>
-        <button class="character-link" data-action="character">${icon('sparkles',19)}<span class="grow">Мой персонаж</span><small>${s.character?'Изменить':'Создать'}</small>${icon('chevronRight',15)}</button>
+        ${original?`<button class="character-link oc-link" data-action="original-male">${icon('ruler',19)}<span class="grow">Мужская фигура</span><small>${s.originalMale?'Изменить':'Настроить'}</small>${icon('chevronRight',15)}</button>`:''}
+        <button class="character-link${original?' oc-secondary':''}" data-action="character">${icon('sparkles',19)}<span class="grow">${original?'Другие персонажи':'Мой персонаж'}</span><small>${original?'3D':s.character?'Изменить':'Создать'}</small>${icon('chevronRight',15)}</button>
         <div class="metrics" style="margin-top:14px">
           <div class="metric metric--accent"><div class="metric__v">${streak}</div><div class="metric__l">Дней подряд</div></div>
           <div class="metric"><div class="metric__v">${fmtVolume(stats.volume)}</div><div class="metric__l">Всего объём</div></div>
@@ -226,7 +232,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.15.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.16.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -390,7 +396,7 @@ export function installHelpSheet() {
 export function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.15.0',
+    sub: 'Дневник тренировок v2.16.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
