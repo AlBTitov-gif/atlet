@@ -119,7 +119,7 @@ export function mountOriginalEditor(root,options={}) {
   const dialog=one('.oc-inspect'),expand=one('[data-expand]');
   const past=[],future=[];
   let look=originalLook(options.saved?.look),frame=0,serial=0;
-  let tab='hair',mode='face',sample='groups';
+  let tab='hair',mode='body',sample='groups';
   const checked=(selector,test)=>{
     for(const b of root.querySelectorAll(selector)) b.setAttribute('aria-pressed',String(test(b.dataset)));
   };
@@ -211,13 +211,13 @@ export function mountOriginalEditor(root,options={}) {
     if('uncover' in d) return edit({...look,hat:'source'});
     if(d.lookTab) {
       tab=d.lookTab;
-      mode=tab==='kit'?'body':'face';
+      if(tab==='kit') mode='body';
       one('.oc-options').scrollTop=0;
       sync();
     } else if(d.tone || d.choice) {
       const key=d.tone||d.choice;
       if(key==='shorts' && mode==='face') mode='body';
-      if(key==='skin' && mode==='map') mode='face';
+      if(key==='skin' && mode==='map') mode='body';
       return edit({...look,[key]:d.option||d.shade});
     } else if(d.modeView) mode=d.modeView;
     else if(d.sample) sample=d.sample;

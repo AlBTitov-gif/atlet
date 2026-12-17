@@ -411,6 +411,15 @@
   cursor: grab;
   user-select: none;
 }
+.f360__stage:has(> .f360-original) {
+  /* Keep the whole figure between the sticky header and the bottom tabs. */
+  max-height: max(160px, 100svh - var(--safe-top) - var(--safe-bottom) - var(--tabbar-h) - 84px);
+  background: #0a0c10;
+}
+.f360-original ~ .f360__badge {
+  max-width: 34%;
+  text-align: center;
+}
 .f360-frame {
   position: absolute;
   inset: 0;
@@ -422,6 +431,7 @@
 .f360-frame.is-on {
   opacity: 1;
 }
+.f360-original,
 .f360-frame__body,
 .f360-frame__tint {
   position: absolute;

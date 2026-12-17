@@ -3096,6 +3096,15 @@ html.timer-alert .rest-pill {
   cursor: grab;
   user-select: none;
 }
+.f360__stage:has(> .f360-original) {
+  /* Keep the whole figure between the sticky header and the bottom tabs. */
+  max-height: max(160px, 100svh - var(--safe-top) - var(--safe-bottom) - var(--tabbar-h) - 84px);
+  background: #0a0c10;
+}
+.f360-original ~ .f360__badge {
+  max-width: 34%;
+  text-align: center;
+}
 .f360-frame {
   position: absolute;
   inset: 0;
@@ -3107,6 +3116,7 @@ html.timer-alert .rest-pill {
 .f360-frame.is-on {
   opacity: 1;
 }
+.f360-original,
 .f360-frame__body,
 .f360-frame__tint {
   position: absolute;
@@ -16867,7 +16877,7 @@ function mountOriginalEditor(root,options={}) {
   const dialog=one('.oc-inspect'),expand=one('[data-expand]');
   const past=[],future=[];
   let look=originalLook(options.saved?.look),frame=0,serial=0;
-  let tab='hair',mode='face',sample='groups';
+  let tab='hair',mode='body',sample='groups';
   const checked=(selector,test)=>{
     for(const b of root.querySelectorAll(selector)) b.setAttribute('aria-pressed',String(test(b.dataset)));
   };
@@ -16959,13 +16969,13 @@ function mountOriginalEditor(root,options={}) {
     if('uncover' in d) return edit({...look,hat:'source'});
     if(d.lookTab) {
       tab=d.lookTab;
-      mode=tab==='kit'?'body':'face';
+      if(tab==='kit') mode='body';
       one('.oc-options').scrollTop=0;
       sync();
     } else if(d.tone || d.choice) {
       const key=d.tone||d.choice;
       if(key==='shorts' && mode==='face') mode='body';
-      if(key==='skin' && mode==='map') mode='face';
+      if(key==='skin' && mode==='map') mode='body';
       return edit({...look,[key]:d.option||d.shade});
     } else if(d.modeView) mode=d.modeView;
     else if(d.sample) sample=d.sample;
@@ -19237,7 +19247,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.16.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.16.1 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -19403,7 +19413,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.16.0',
+    sub: 'Дневник тренировок v2.16.1',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
