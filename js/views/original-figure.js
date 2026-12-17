@@ -22,7 +22,14 @@ export function savedOriginal() {
 export function openOriginalMale(load) {
   if(!malePlateAvailable() || document.getElementById('original-male-editor')) return;
   const modal=sheet({title:'Мужская фигура',body:'<div data-original-editor></div>',id:'original-male-editor'});
+  const apply=document.createElement('button');
+  apply.type='button';
+  apply.className='oc-apply';
+  apply.dataset.apply='';
+  apply.textContent='Сохранить';
+  modal.el.querySelector('.sheet__close').before(apply);
   mountOriginalEditor(modal.el.querySelector('[data-original-editor]'),{
+    apply,
     profile:ownerMeasurements(),saved:state.settings.originalMale,load,
     save(value) {
       const previous=state.settings;

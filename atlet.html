@@ -3936,7 +3936,7 @@ html.timer-alert .rest-pill {
   border:1px solid var(--line);border-radius:11px;padding:10px 12px;min-height:40px;line-height:1.15;transition:background .12s}
 .oc-layout button:hover {background:#323b46}
 .oc-layout button:focus-visible,.oc-layout input:focus-visible,.oc-stage:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
-.oc-layout button[aria-pressed=true]:not(.oc-dot),.oc-layout .oc-save {background:var(--accent);color:#161d0b;border-color:transparent}
+.oc-layout button[aria-pressed=true]:not(.oc-dot) {background:var(--accent);color:#161d0b;border-color:transparent}
 .oc-model,.oc-controls {background:#161b22;border-radius:22px;border:1px solid #2a303a}
 .oc-model {position:sticky;top:10px;background:#0a0d11;z-index:1;overflow:hidden}
 .oc-bar,.oc-heading,.oc-stepper,.oc-number {display:flex;align-items:center}
@@ -3963,7 +3963,7 @@ html.timer-alert .rest-pill {
 .oc-presets button,.oc-heat button {font-size:13px;white-space:nowrap;padding:9px 5px}
 .oc-heat {display:flex;flex-flow:row wrap;gap:6px;margin:10px 0 0}
 .oc-heat button {flex:auto;padding-inline:8px}
-.oc-me,.oc-save {width:100%;margin-bottom:12px}
+.oc-me {width:100%;margin-bottom:12px}
 .oc-metrics {padding-top:12px;border-top:1px solid var(--line)}
 .oc-range {display:grid;align-items:center;grid-template-columns:minmax(90px,1.05fr) minmax(80px,1.75fr) 83px;
   min-height:51px;gap:12px;font-size:14px}
@@ -3983,7 +3983,13 @@ html.timer-alert .rest-pill {
 .oc-controls summary::after {content:'+';color:var(--quiet);float:right}
 .oc-controls details[open] summary::after {content:'−'}
 .oc-note {font-size:12px;color:var(--quiet);margin:14px 0 2px}
-.oc-controls .oc-save {margin:14px 0 0}
+.oc-apply {background:var(--accent);color:#161d0b;border-radius:12px;min-height:36px;
+  font-size:14px;font-weight:700;padding:6px 14px;cursor:pointer}
+@media(max-width:370px){
+ #original-male-editor .sheet__head {padding-inline:9px;gap:6px}
+ #original-male-editor .sheet__title {font-size:16px}
+ .oc-apply {font-size:13px;padding-inline:10px}
+}
 @media (max-width:800px){
  .oc-layout {grid-template-columns:minmax(0,1fr);max-width:560px;gap:12px}
  .oc-model {top:0;border-radius:17px}
@@ -16041,7 +16047,7 @@ function mountOriginalEditor(root,options={}) {
   const preset=b=>characterSettings({...base,build:b});
   let user=characterSettings({...options.saved,model:'m',source:'free'});
   let follow=options.saved?.source==='profile' && !!options.profile;
-  let selected=options.saved && (follow || Object.keys(user.dimensions).length)?'':user.build;
+  let selected=options.saved && (follow || Object.keys(user.dimensions).length || user.definition!=null)?'':user.build;
   let frame=0,mode='off',paired=false;
   const byProfile=characterSettings({source:'profile',model:'m',autoBuild:true});
   const measurements=()=>follow?figureMeasurements(byProfile,options.profile):figureMeasurements(user);
@@ -16073,13 +16079,12 @@ function mountOriginalEditor(root,options={}) {
       <div class="oc-title">Подсветка мышц</div>
       <div class="oc-heat">
         <button type="button" data-sample="off">Без цвета</button>
-        <button type="button" data-sample="groups">${options.load?'Моя нагрузка':'По группам'}</button>
+        <button type="button" data-sample="groups">${options.load?'Моя нагрузка':'Пример по группам'}</button>
         ${[0,25,50,75,100].map(v=>`<button type="button" data-sample="${v}">${v}%</button>`).join('')}
       </div>
       <div class="oc-title">Замеры</div>
       ${Object.entries(plateFields).map(([name,keys])=>`<details><summary>${name}</summary>${keys.map(studioPlateRange).join('')}</details>`).join('')}
       <p class="oc-note" role="status">${options.save?'Изменения фигуры не меняют записи в дневнике.':'Примерка на устройстве. После закрытия настройки сбросятся.'}</p>
-      ${options.save?'<button type="button" class="oc-save" data-apply>Сохранить фигуру</button>':''}
     </div>
   </div>`;
   const one=sel=>root.querySelector(sel);
@@ -16087,6 +16092,9 @@ function mountOriginalEditor(root,options={}) {
   const current=one('[data-figure-out]'),ref=one('[data-base]');
   const msg=one('.oc-note');
   const status=msg.textContent;
+  const hasMeasurements=Object.keys(options.profile?.values||{}).length>0;
+  const followNote=hasMeasurements?'Фигура следует за замерами из дневника. Ручная правка создаст свободный вариант.':
+    'Замеров пока нет. После их добавления фигура изменится автоматически.';
   function refreshFields() {
     const sizes=measurements();
     one('[data-use-me]')?.setAttribute('aria-pressed',String(follow));
@@ -16102,7 +16110,7 @@ function mountOriginalEditor(root,options={}) {
   }
   function queue() {
     sequence++;
-    const note=follow?'Фигура следует за замерами из дневника. Ручная правка создаст свободный вариант.':status;
+    const note=follow?followNote:status;
     if(queued) cancelAnimationFrame(queued);
     queued=requestAnimationFrame(async()=>{
       queued=0;
@@ -16125,7 +16133,9 @@ function mountOriginalEditor(root,options={}) {
   function change(key,n,origin=user) {
     if(follow) {
       const sizes=measurements();
-      origin=characterSettings({...base,dimensions:sizes,linked:Object.keys(sizes).filter(k=>!options.profile.values[k])});
+      origin=characterSettings({...base,dimensions:sizes,
+        definition:sizes.bodyfat?originalDefinition(byProfile,sizes):undefined,
+        linked:Object.keys(sizes).filter(k=>!options.profile.values[k])});
       follow=false;
       if(dragBase) dragBase=origin;
     }
@@ -16188,10 +16198,15 @@ function mountOriginalEditor(root,options={}) {
       current.nextElementSibling.hidden=!paired;
     } else if('useMe' in d) {
       follow=!follow;
-      selected='';
-    } else if('apply' in d) {options.save(follow?byProfile:user);return;}
-    else return;
+      selected=follow || Object.keys(user.dimensions).length || user.definition!=null?'':user.build;
+    } else return;
     refreshFields();queue();
+  });
+  options.apply?.addEventListener('click',()=>{
+    const field=document.activeElement;
+    // Safari may leave the numeric field focused when a button is tapped.
+    if(root.contains(field) && field.matches('[data-size]')) field.blur();
+    options.save(follow?byProfile:user);
   });
   light(mode);refreshFields();queue();
 }
@@ -16221,7 +16236,14 @@ function savedOriginal() {
 function openOriginalMale(load) {
   if(!malePlateAvailable() || document.getElementById('original-male-editor')) return;
   const modal=sheet({title:'Мужская фигура',body:'<div data-original-editor></div>',id:'original-male-editor'});
+  const apply=document.createElement('button');
+  apply.type='button';
+  apply.className='oc-apply';
+  apply.dataset.apply='';
+  apply.textContent='Сохранить';
+  modal.el.querySelector('.sheet__close').before(apply);
   mountOriginalEditor(modal.el.querySelector('[data-original-editor]'),{
+    apply,
     profile:ownerMeasurements(),saved:state.settings.originalMale,load,
     save(value) {
       const previous=state.settings;

@@ -26,7 +26,7 @@ export function mountOriginalEditor(root,options={}) {
   const preset=b=>characterSettings({...base,build:b});
   let user=characterSettings({...options.saved,model:'m',source:'free'});
   let follow=options.saved?.source==='profile' && !!options.profile;
-  let selected=options.saved && (follow || Object.keys(user.dimensions).length)?'':user.build;
+  let selected=options.saved && (follow || Object.keys(user.dimensions).length || user.definition!=null)?'':user.build;
   let frame=0,mode='off',paired=false;
   const byProfile=characterSettings({source:'profile',model:'m',autoBuild:true});
   const measurements=()=>follow?figureMeasurements(byProfile,options.profile):figureMeasurements(user);
@@ -58,13 +58,12 @@ export function mountOriginalEditor(root,options={}) {
       <div class="oc-title">Подсветка мышц</div>
       <div class="oc-heat">
         <button type="button" data-sample="off">Без цвета</button>
-        <button type="button" data-sample="groups">${options.load?'Моя нагрузка':'По группам'}</button>
+        <button type="button" data-sample="groups">${options.load?'Моя нагрузка':'Пример по группам'}</button>
         ${[0,25,50,75,100].map(v=>`<button type="button" data-sample="${v}">${v}%</button>`).join('')}
       </div>
       <div class="oc-title">Замеры</div>
       ${Object.entries(plateFields).map(([name,keys])=>`<details><summary>${name}</summary>${keys.map(studioPlateRange).join('')}</details>`).join('')}
       <p class="oc-note" role="status">${options.save?'Изменения фигуры не меняют записи в дневнике.':'Примерка на устройстве. После закрытия настройки сбросятся.'}</p>
-      ${options.save?'<button type="button" class="oc-save" data-apply>Сохранить фигуру</button>':''}
     </div>
   </div>`;
   const one=sel=>root.querySelector(sel);
@@ -72,6 +71,9 @@ export function mountOriginalEditor(root,options={}) {
   const current=one('[data-figure-out]'),ref=one('[data-base]');
   const msg=one('.oc-note');
   const status=msg.textContent;
+  const hasMeasurements=Object.keys(options.profile?.values||{}).length>0;
+  const followNote=hasMeasurements?'Фигура следует за замерами из дневника. Ручная правка создаст свободный вариант.':
+    'Замеров пока нет. После их добавления фигура изменится автоматически.';
   function refreshFields() {
     const sizes=measurements();
     one('[data-use-me]')?.setAttribute('aria-pressed',String(follow));
@@ -87,7 +89,7 @@ export function mountOriginalEditor(root,options={}) {
   }
   function queue() {
     sequence++;
-    const note=follow?'Фигура следует за замерами из дневника. Ручная правка создаст свободный вариант.':status;
+    const note=follow?followNote:status;
     if(queued) cancelAnimationFrame(queued);
     queued=requestAnimationFrame(async()=>{
       queued=0;
@@ -110,7 +112,9 @@ export function mountOriginalEditor(root,options={}) {
   function change(key,n,origin=user) {
     if(follow) {
       const sizes=measurements();
-      origin=characterSettings({...base,dimensions:sizes,linked:Object.keys(sizes).filter(k=>!options.profile.values[k])});
+      origin=characterSettings({...base,dimensions:sizes,
+        definition:sizes.bodyfat?originalDefinition(byProfile,sizes):undefined,
+        linked:Object.keys(sizes).filter(k=>!options.profile.values[k])});
       follow=false;
       if(dragBase) dragBase=origin;
     }
@@ -173,10 +177,15 @@ export function mountOriginalEditor(root,options={}) {
       current.nextElementSibling.hidden=!paired;
     } else if('useMe' in d) {
       follow=!follow;
-      selected='';
-    } else if('apply' in d) {options.save(follow?byProfile:user);return;}
-    else return;
+      selected=follow || Object.keys(user.dimensions).length || user.definition!=null?'':user.build;
+    } else return;
     refreshFields();queue();
+  });
+  options.apply?.addEventListener('click',()=>{
+    const field=document.activeElement;
+    // Safari may leave the numeric field focused when a button is tapped.
+    if(root.contains(field) && field.matches('[data-size]')) field.blur();
+    options.save(follow?byProfile:user);
   });
   light(mode);refreshFields();queue();
 }
