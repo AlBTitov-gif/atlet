@@ -153,7 +153,7 @@ export default function renderProgress() {
           <button data-figure="classic" class="${state.settings.classicMap?'is-on':''}">Анатомия</button>
         </div>` : ''}
         <div class="anatomy-wrap">
-          ${anatomy360Html(mMap, 'goal', state.settings.classicMap ? null : state.settings.character, photoSource(state.portrait || {}))}
+          ${anatomy360Html(mMap, 'goal', state.settings.classicMap ? null : state.settings.character)}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
@@ -315,7 +315,7 @@ export default function renderProgress() {
                   <button class="btn btn--icon btn--soft" data-action="open-photo" aria-label="Добавить фото">${icon('camera', 19)}</button>`,
       }) + `<div class="view">${body}</div>`,
     mount() {
-      mountAnatomy360();
+      mountAnatomy360(document,mMap);
       for (const button of document.querySelectorAll('[data-figure]')) {
         button.addEventListener('click', () => {
           const classic = button.dataset.figure === 'classic';
@@ -323,8 +323,8 @@ export default function renderProgress() {
           save();
           const card = button.closest('.bodymap-card');
           card.querySelectorAll('[data-figure]').forEach(b => b.classList.toggle('is-on', b === button));
-          card.querySelector('.anatomy-wrap').innerHTML = anatomy360Html(mMap, 'goal', classic ? null : state.settings.character, photoSource(state.portrait || {}));
-          mountAnatomy360(card);
+          card.querySelector('.anatomy-wrap').innerHTML = anatomy360Html(mMap, 'goal', classic ? null : state.settings.character);
+          mountAnatomy360(card,mMap);
         });
       }
       autoSyncSteps();

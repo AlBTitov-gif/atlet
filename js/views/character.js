@@ -1,276 +1,361 @@
-import { characterSettings, characterOptions, characterColors, portraitColors } from '../character.js';
-import { characterSvg } from '../character-svg.js';
-import { state, save, releaseUnusedPortrait } from '../store.js';
-import { photoSource, storePhotos } from '../photos.js';
-import { sheet, toast, refresh } from '../ui.js';
-import { uid, fmtDate } from '../utils.js';
+import { characterSettings,faceStyle,figureFields,figureMeasurements,resolvedCharacter } from '../character.js';
+import { characterImageUrl } from '../character/assets.js';
+import { createFigureView,ownerMeasurements,portraitSlot } from '../character/viewer.js';
+import { characterSession,randomLook } from '../character/session.js';
+import { state } from '../store.js';
+import { sheet,toast,refresh,confirmDialog } from '../ui.js';
+import { fmt,fmtDateShort,isoDate } from '../utils.js';
 import { icon } from '../icons.js';
+import { openMeasureSheet } from './measure.js';
+import { editProfileSheet } from './profile.js';
+import { studioControls,studioTabs } from './character-controls.js';
+import { chooseProgressPortrait,previewPortrait } from './character-portrait.js';
 
-const characterTabs = {
-  body: ['Фигура', 'model','build','skin'],
-  hair: ['Волосы', 'hair','hairColor'],
-  face: ['Лицо', 'eyes','beard','glasses'],
-  outfit: ['Форма', 'kit','shirt'],
-  photo: ['Фото'],
-};
-const fieldNames = {
-  model:'Персонаж', build:'Телосложение', skin:'Цвет кожи', hair:'Причёска',
-  hairColor:'Цвет волос', eyes:'Цвет глаз', beard:'Борода', glasses:'Аксессуары',
-  kit:'Спортивная форма', shirt:'Цвет формы',
-};
-const characterViews = ['Спереди','Спереди слева','Слева','Сзади слева','Сзади','Сзади справа','Справа','Спереди справа'];
-
-function characterChoices(key, draft) {
-  const name = fieldNames[key];
-  const colors = characterColors[key];
-  const choices = colors
-    ? colors.map(value => `<button data-key="${key}" data-choice="${value}" aria-pressed="${value===draft[key]}" aria-label="${name} ${value}" style="--swatch:${value}"></button>`).join('')
-      + `<label class="custom-color"><input type="color" data-color="${key}" aria-label="Свой оттенок — ${name}" value="${draft[key]}"></label>`
-    : Object.entries(characterOptions[key]).map(([value,label]) =>
-      `<button data-key="${key}" data-choice="${value}" aria-pressed="${draft[key]===value}">${
-        key==='hair' ? characterSvg({...draft,hair:value},{portrait:true}) : ''}${label}</button>`).join('');
-  return `<fieldset><legend>${name}${colors?`<span class="current-color" style="background:${draft[key]}"></span>`:''}</legend>
-    <div class="character-choices ${colors?'swatches':key}">${choices}</div></fieldset>`;
+const studioViews = ['Спереди','Спереди слева','Слева','Сзади слева','Сзади','Сзади справа','Справа','Спереди справа'];
+function studioIcon(path) {
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
 }
+const expandIcon=studioIcon('M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5');
+const shrinkIcon=studioIcon('M9 4v5H4 M20 9h-5V4 M15 20v-5h5 M4 15h5v5');
+const undoIcon=studioIcon('M8 5 3 10l5 5 M4 10h10a6 6 0 0 1 6 6v2');
+const spinIcon=studioIcon('M5 8C1 10 1 14 5 15.5 9 17 15 17 19 15.5 23 14 23 10 19 8 M17 12l3 3.5-2 4 M12 4v9');
 
-function portraitPanel(hasFace) {
-  const photos = [...state.photos].reverse().map((p,i) => {
-    const src = photoSource(p);
-    return src ? `<button data-progress-photo="${i}"><img src="${src}" loading="lazy" alt="">${fmtDate(p.date)}</button>` : '';
-  }).join('');
-  return `<p>Выберите портрет анфас при ровном освещении. По снимку можно подобрать цвет кожи и волос или добавить лицо на вид спереди.</p>
-    <button class="btn btn--primary btn--block" data-file>${icon('camera',18)} Выбрать фото</button>
-    <input type="file" accept="image/*" hidden>
-    ${hasFace ? '<button class="btn btn--soft btn--block" data-clear-face>Вернуть рисованное лицо</button>':''}
-    <p>Обработка на устройстве. Исходный снимок из галереи не сохраняется.</p>
-    ${photos?`<h3>Фото прогресса</h3><div class="character-photos">${photos}</div>`:''}`;
+function studioLayout() {
+  return `<div class="character-stage">
+      <div class="look-angle"><span data-view-name>Спереди</span><small data-figure-info></small><time data-figure-date></time></div>
+      <div class="look-floor"></div>
+      <canvas data-figure-preview role="img" aria-label="Объёмный персонаж. Тяните для поворота." tabindex="0"></canvas>
+      <span class="look-status" role="status">Загружаем модель…</span>
+      <button data-turn="-1" aria-label="Повернуть влево">${icon('chevronLeft',23)}</button>
+      <button data-turn="1" aria-label="Повернуть вправо">${icon('chevronRight',23)}</button>
+      <button data-expand aria-label="Увеличить область просмотра">${expandIcon}</button>
+      <button data-front aria-label="Повернуть прямо">${spinIcon}<span>0°</span></button>
+      <button data-zoom>Лицо</button>
+    </div>
+    <div class="look-panel">
+      <div class="character-tabs">${Object.entries(studioTabs).map(([id,label])=>
+        `<button data-character-tab="${id}">${label}</button>`).join('')}</div>
+      <div class="character-controls"></div>
+      <small class="look-limit" role="status" hidden></small>
+    </div>
+    <input type="file" accept="image/*" hidden data-local-photo>`;
 }
 
 export function openCharacter() {
-  let draft = characterSettings(state.settings.character, state.settings.gender);
-  let frame = 0, portrait = false, tab = 'body', pending = false;
-  let face = photoSource(state.portrait || {}), clearPortrait = false;
-  const originalFace = face;
-  const sh = sheet({
-    title: 'Мой персонаж', id:'character-studio',
-    body: `<div class="character-stage">
-        <span data-view-name></span>
-        <button data-random aria-label="Случайный образ">${icon('sparkles',19)}</button>
-        <div data-figure-preview></div>
-        <button data-turn="-1" aria-label="Повернуть влево">${icon('chevronLeft',24)}</button>
-        <button data-turn="1" aria-label="Повернуть вправо">${icon('chevronRight',24)}</button>
-        <button data-zoom></button>
-      </div>
-      <div class="character-tabs">${Object.entries(characterTabs).map(([id,[label]]) =>
-        `<button data-character-tab="${id}">${id==='photo'?icon('camera',15):''}${label}</button>`).join('')}</div>
-      <div class="character-controls"></div>`,
-    foot:'<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-save-character>Сохранить</button>',
+  const session=characterSession();
+  let active=session.active, draft=session.drafts[active];
+  let tab='body',angle=0,zoom='body',until='',pending=false,expanded=false;
+  let profile,dates,view,catalogModel,activeInput,mark='height';
+  const sh=sheet({
+    title:'Персонаж', id:'character-studio', closeOnMask:false, body:studioLayout(),
+    foot:`<button data-undo aria-label="Отменить изменение" title="Отменить">${undoIcon}</button>
+      <button data-redo aria-label="Повторить изменение" title="Повторить">${undoIcon}</button>
+      <button data-random aria-label="Случайный образ" title="Случайный образ">${icon('sparkles',19)}</button>
+      <button class="btn btn--primary" data-save-character>${icon('check',18)} Сохранить</button>`,
+    onClose:()=>view?.stop(),
   });
-  const find = q => sh.el.querySelector(q);
-  const controls = find('.character-controls');
-  const preview = find('[data-figure-preview]');
-  const draw = () => {
-    preview.innerHTML = characterSvg(draft,{frame,portrait,face});
-    find('[data-view-name]').textContent = characterViews[frame];
-    find('[data-zoom]').textContent = portrait ? 'В полный рост' : 'Крупнее';
-    find('.character-stage').classList.toggle('is-portrait',portrait);
-  };
-  function render() {
-    draw();
-    sh.el.querySelectorAll('[data-character-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.characterTab===tab)));
-    controls.innerHTML = tab==='photo' ? portraitPanel(face || (state.portrait && !clearPortrait)) :
-      (tab==='face' && face ? '<p>Цвет глаз виден на рисованном лице. <button class="link" data-clear-face>Вернуть рисованное лицо</button></p>' : '') +
-      characterTabs[tab].slice(1).map(key=>characterChoices(key,draft)).join('');
+  const find=q=>sh.el.querySelector(q);
+  const controls=find('.character-controls'), canvas=find('[data-figure-preview]');
+  const stage=find('.character-stage'), status=find('.look-status'), limit=find('.look-limit');
+  find('.sheet__close').insertAdjacentHTML('beforebegin',`<div class="look-modes" role="group" aria-label="Режим персонажа">
+    <button data-mode="profile">По замерам</button><button data-mode="free">Свободно</button></div>`);
+  view=createFigureView(canvas,{
+    onFrame(scene,current,camera) {
+      status.hidden=true;
+      if(current.zoom==='body') {
+        const sole=scene.c.shoes==='bare'?0:scene.c.model==='m'?1.5:1;
+        stage.style.setProperty('--floor',(50+100*(camera.center+sole)/camera.span)+'%');
+        stage.style.setProperty('--floor-width',Math.min(74,54*scene.sizes.height/camera.span*canvas.height/canvas.width)+'%');
+      }
+      const limits=scene.transform.limits;
+      limit.hidden=limits.length===0 || !['body','sizes'].includes(tab);
+      if(!limit.hidden) limit.textContent=`Для этой фигуры ограничены размеры «${limits.map(k=>figureFields[k][0]).join('», «')}». Записи не меняются.`;
+    },
+    onError() {
+      status.hidden=false;
+      status.innerHTML='Не удалось загрузить модель. <button data-retry>Повторить</button>';
+    },
+    onPortraitError() { toast('Не удалось построить лицо. Выберите более чёткий снимок анфас.','danger'); },
+  });
+  function updateProfile() {
+    // Switching to Free never consults measurement history.
+    profile=active==='profile'?ownerMeasurements(until||isoDate()):{};
+    dates=active==='profile'?[...new Set(state.measurements.filter(row=>row && /^\d{4}-\d\d-\d\d$/.test(row.date)
+      && row.date<=isoDate() && (Number(row.bodyfat)>0 || Object.keys(figureFields).some(key=>Number(row[key])>0))).map(row=>row.date))].sort().reverse():[];
   }
-  function turn(step) {
-    frame = (frame+step+8)%8;
-    draw();
+  function updateHistory() {
+    find('[data-undo]').disabled=!draft.past.length;
+    find('[data-redo]').disabled=!draft.future.length;
   }
-  let startX = null;
-  preview.onpointerdown = e => {
-    startX = e.clientX;
-    preview.setPointerCapture(e.pointerId);
-  };
-  preview.onpointermove = e => {
-    if (startX === null || Math.abs(e.clientX-startX)<34) return;
-    turn(e.clientX<startX ? 1 : -1);
-    startX = e.clientX;
-  };
-  preview.onlostpointercapture = () => { startX = null; };
-  controls.oninput = e => {
-    const key = e.target.dataset.color;
-    if (!key) return;
-    draft[key] = e.target.value;
-    draw();
-    const field = e.target.closest('fieldset');
-    field.querySelector('.current-color').style.background = draft[key];
-    field.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.choice===draft[key])));
-  };
-  function usePortrait(selection) {
-    Object.assign(draft,selection.colors);
-    if (selection.face) {
-      face = selection.face;
-      clearPortrait = false;
+  function recordChange() {
+    session.remember(draft);
+    updateHistory();
+  }
+  function updateCamera() {
+    angle=((angle%360)+360)%360;
+    find('[data-view-name]').textContent=studioViews[Math.round(angle/45)%8];
+    find('[data-front] span').textContent=(Math.round(angle)%360)+'°';
+    stage.dataset.zoom=zoom;
+    find('button[data-zoom]').textContent={body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
+    view.update({angle,zoom,measure:tab==='sizes'?mark:''});
+  }
+  function showSize(key) {
+    mark=key;
+    const time=find('[data-figure-date]');
+    time.textContent=until?fmtDateShort(until)+'.'+until.slice(0,4):'';
+    time.dateTime=until;
+    const sizes=figureMeasurements(draft.c,profile);
+    const [label,,,unit]=figureFields[key];
+    find('[data-figure-info]').textContent=tab==='sizes'?`${label} · ${fmt(sizes[key])} ${unit}`:
+      `${fmt(sizes.height)} см · ${fmt(sizes.weight)} кг`;
+    for(const el of controls.querySelectorAll('[data-dimension],[data-mark]')) {
+      const current=(el.dataset.dimension||el.dataset.mark)===key;
+      el.classList.toggle('is-measured',current);
+      if(el.dataset.mark) el.setAttribute('aria-pressed',String(current));
     }
-    frame = 0;
-    portrait = true;
+  }
+  function redraw() {
+    showSize(mark);
+    view.set(draft.c,profile,draft.record);
+    updateCamera();
+  }
+  function render(resetScroll=false) {
+    activeInput=null;
+    const c=draft.c;
+    if(catalogModel!==c.model) {
+      catalogModel=c.model;
+      controls.style.setProperty('--look-atlas',`url("${characterImageUrl('catalog-'+c.model)}")`);
+    }
+    const before=resetScroll?0:controls.scrollTop;
+    controls.innerHTML=studioControls({tab,c,profile,dates,until,record:draft.record,
+      hasMetadata:!!state[portraitSlot(active)] && !draft.clear, hasPhotos:!!state.photos.length});
+    controls.scrollTop=before;
+    for(const btn of sh.el.querySelectorAll('.character-tabs button,[data-mode]')) {
+      const current=btn.dataset.mode?btn.dataset.mode===active:btn.dataset.characterTab===tab;
+      btn.setAttribute('aria-pressed',String(current));
+    }
+    updateHistory();
+    redraw();
+  }
+  function refreshOwner() {
+    if(!sh.el.isConnected) return;
+    until='';
+    updateProfile();
     render();
   }
-  controls.onchange = async e => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-    const src = URL.createObjectURL(file);
-    try { await alignPortrait(src, usePortrait, sh.el); }
-    finally { URL.revokeObjectURL(src); }
-  };
-  sh.el.addEventListener('click', async e => {
-    const button = e.target.closest('button');
-    if (!button || pending) return;
-    const d = button.dataset;
-    if (d.characterTab) {
-      tab = d.characterTab;
-      portrait = ['hair','face','photo'].includes(tab);
-      if (portrait) frame = 0;
-      controls.scrollTop = 0;
-    } else if (d.turn) return turn(Number(d.turn));
-    else if ('zoom' in d) { portrait = !portrait; return draw(); }
-    else if ('random' in d) {
-      for (const [k,v] of Object.entries({...characterOptions,...characterColors})) {
-        if (k==='model') continue;
-        const values = Array.isArray(v)?v:Object.keys(v);
-        draft[k] = values[Math.floor(Math.random()*values.length)];
-      }
-      if (draft.model==='f') draft.beard = 'none';
-    } else if (d.key) {
-      if (d.key === 'model' && draft.model !== d.choice && !state.settings.character &&
-          draft.hair === characterSettings(null, draft.model).hair) {
-        draft.hair = characterSettings(null, d.choice).hair;
-      }
-      draft[d.key] = d.choice;
-    } else if ('file' in d) return find('input[type=file]').click();
-    else if ('progressPhoto' in d) {
-      const photo = state.photos.at(-Number(d.progressPhoto)-1);
-      return alignPortrait(photoSource(photo),usePortrait,sh.el);
-    } else if ('clearFace' in d) {
-      face = '';
-      clearPortrait = true;
-    }
-    else if ('saveCharacter' in d) {
-      pending = true;
-      button.disabled = true;
-      const previousPortrait = state.portrait;
-      let nextPortrait = previousPortrait;
-      try {
-        if (clearPortrait || face !== originalFace) {
-          nextPortrait = face ? (await storePhotos([{id:uid('face_'),data:face}]))[0] : null;
-        }
-        if (!sh.el.isConnected) return;
-        const previous = state.settings;
-        state.portrait = nextPortrait;
-        state.settings = {...state.settings,character:characterSettings(draft),classicMap:false};
-        if (!save({immediate:true})) {
-          state.settings = previous;
-          state.portrait = previousPortrait;
-          return;
-        }
-        sh.close();
-        const y = window.scrollY;
-        refresh();
-        window.scrollTo(0,y);
-        toast('Персонаж сохранён');
-      } catch {
-        toast('Не удалось сохранить портрет. Проверьте свободное место.', 'danger');
-      } finally {
-        if (previousPortrait !== nextPortrait) {
-          const unused = state.portrait === nextPortrait ? previousPortrait : nextPortrait;
-          releaseUnusedPortrait(unused).catch(() => toast('Не удалось очистить старый фрагмент фото', 'danger'));
-        }
-        pending = false;
-        button.disabled = false;
-      }
-      return;
-    } else return;
-    render();
-    if (d.key) controls.querySelector(`[data-key="${d.key}"][data-choice="${d.choice}"]`)?.focus({preventScroll:true});
-  });
-  render();
-  return sh;
-}
-
-// Изображение декодируется локально. В хранилище по выбору пользователя
-// отправляется только обрезанный JPEG без метаданных исходного файла.
-async function alignPortrait(source, apply, parent) {
-  const img = new Image();
-  img.src = source;
-  try { await img.decode(); }
-  catch { toast('Не удалось открыть снимок. Попробуйте JPEG или PNG.', 'danger'); return; }
-  if (!parent.isConnected) return;
-  const sh = sheet({
-    title:'Портрет по фото', id:'character-crop',
-    body:`<p>Переместите фото пальцем. Совместите лицо с овалом, а глаза с пунктиром.</p>
-      <div class="portrait-crop"><canvas width="320" height="320"></canvas>
-        <svg viewBox="0 0 320 320" aria-hidden="true">
-          <path fill="#080b1888" fill-rule="evenodd" d="M0 0H320V320H0Z M75 160a85 110 0 1 0 170 0a85 110 0 1 0-170 0"/>
-          <ellipse cx="160" cy="160" rx="85" ry="110" fill="none" stroke="white" stroke-width="2"/>
-          <path d="M78 162H242" stroke="white" stroke-dasharray="5 6"/>
-        </svg>
-      </div>
-      <label class="portrait-scale">Масштаб<input type="range" min="0.69" max="9" value="1" step=".01"></label>
-      <label><input type="checkbox" data-skin checked>Цвет кожи <i data-skin-sample></i></label>
-      <label><input type="checkbox" data-hair checked>Цвет волос <i data-hair-sample></i></label>
-      <label><input type="checkbox" data-face>Лицо на виде спереди</label>
-      <p>Если выбрать лицо, его фрагмент сохранится на устройстве и войдёт в экспорт дневника. Остальные ракурсы останутся рисованными.</p>`,
-    foot:'<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-apply>Применить</button>',
-  });
-  const find = q=>sh.el.querySelector(q);
-  const canvas = find('canvas'), ctx = canvas.getContext('2d',{willReadFrequently:true});
-  const base = 320/Math.min(img.naturalWidth,img.naturalHeight);
-  let zoom = 1, x = 0, y = 0, start, colors;
-  function paint() {
-    const w = img.naturalWidth*base*zoom, h = img.naturalHeight*base*zoom;
-    const clamp = (v,limit)=>Math.max(-limit,Math.min(limit,v));
-    x = clamp(x,Math.max(0,w/2-85));
-    y = clamp(y,Math.max(0,h/2-110));
-    ctx.clearRect(0,0,320,320);
-    ctx.drawImage(img,160+x-w/2,160+y-h/2,w,h);
-    colors = portraitColors(ctx.getImageData(0,0,320,320).data);
-    find('[data-skin-sample]').style.background = colors.skin || 'transparent';
-    find('[data-hair-sample]').style.background = colors.hairColor || 'transparent';
+  function switchTab(next) {
+    if(next!=='sizes' && until) {until='';updateProfile();}
+    tab=next;
+    zoom=['face','hair','photo'].includes(tab)?'face':'body';
+    if(zoom==='face') angle=0;
+    render(true);
   }
-  canvas.onpointerdown = e=>{
-    start = {x,y,px:e.clientX,py:e.clientY};
+  function switchView() {
+    zoom=({body:'torso',torso:'face',face:'body'})[zoom];
+    updateCamera();
+  }
+  function expand() {
+    expanded=!expanded;
+    sh.el.classList.toggle('is-expanded',expanded);
+    const button=find('[data-expand]');
+    button.innerHTML=expanded?shrinkIcon:expandIcon;
+    button.setAttribute('aria-label',expanded?'Вернуться к настройкам':'Увеличить область просмотра');
+    view.update({});
+  }
+  let drag;
+  canvas.onpointerdown=e=>{
+    drag={x:e.clientX,angle};
     canvas.setPointerCapture(e.pointerId);
   };
-  canvas.onpointermove = e=>{
-    if (!start) return;
-    x = start.x+(e.clientX-start.px)*320/canvas.clientWidth;
-    y = start.y+(e.clientY-start.py)*320/canvas.clientHeight;
-    paint();
+  canvas.onpointermove=e=>{
+    if(!drag) return;
+    angle=drag.angle-(e.clientX-drag.x)*230/canvas.clientWidth;
+    updateCamera();
   };
-  canvas.onlostpointercapture = ()=>{start = null;};
-  find('input[type=range]').oninput = e=>{
-    const next = Number(e.target.value);
-    x *= next/zoom;
-    y *= next/zoom;
-    zoom = next;
-    paint();
-  };
-  find('[data-apply]').onclick = ()=>{
-    const selected = {};
-    if (find('[data-skin]').checked && colors.skin) selected.skin = colors.skin;
-    if (find('[data-hair]').checked && colors.hairColor) selected.hairColor = colors.hairColor;
-    let face = '';
-    if (find('[data-face]').checked) {
-      const crop = document.createElement('canvas');
-      crop.width = 170;
-      crop.height = 220;
-      crop.getContext('2d').drawImage(canvas,75,50,170,220,0,0,170,220);
-      face = crop.toDataURL('image/jpeg',.88);
+  canvas.onlostpointercapture=()=>{drag=null;};
+  canvas.ondblclick=switchView;
+  canvas.onkeydown=e=>{
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight') {
+      e.preventDefault();
+      angle+=e.key==='ArrowLeft'?-15:15;
+      updateCamera();
     }
-    if (!face && !Object.keys(selected).length) return toast('Выберите, что перенести с фото');
-    apply({colors:selected,face});
-    sh.close();
   };
-  paint();
+
+  function updateDimensions(except) {
+    const sizes=figureMeasurements(draft.c);
+    for(const row of controls.querySelectorAll('[data-dimension]')) {
+      const key=row.dataset.dimension;
+      for(const field of row.querySelectorAll('input')) if(field!==except) field.value=sizes[key];
+      row.querySelector('button').disabled=!(key in draft.c.dimensions);
+    }
+  }
+  controls.addEventListener('focusin',e=>{
+    const id=e.target.dataset.size||e.target.dataset.adjust;
+    if(!id) return;
+    zoom='body';
+    showSize(id);
+    updateCamera();
+  });
+  controls.oninput=e=>{
+    const el=e.target,{color,tune,adjust,size}=el.dataset;
+    const key=adjust||size;
+    const n=el.valueAsNumber;
+    if(pending || !(color||tune||key)) return;
+    if(key && (!Number.isFinite(n) || !el.validity.valid)) return;
+    if(activeInput!==el) {
+      recordChange();
+      activeInput=el;
+    }
+    const c=draft.c;
+    if(color) {
+      c[color]=el.value;
+      if(color==='eyes') c.tintEyes=true;
+      el.parentElement.style.setProperty('--custom',el.value);
+      el.parentElement.dataset.active='true';
+      for(const b of el.closest('fieldset').querySelectorAll('button')) b.setAttribute('aria-pressed','false');
+      const natural=find('[data-natural-eyes]');
+      if(natural) natural.textContent='Исходный';
+    } else if(tune) {
+      if(tune==='definition' || tune==='likeness') c[tune]=n;
+      else c.features[tune]=n;
+      find(`[data-value="${tune}"]`).textContent=n+(el.min==='0'?'%':'');
+    } else {
+      c.dimensions[key]=n;
+      mark=key;
+      zoom='body';
+      updateDimensions(el);
+    }
+    redraw();
+  };
+  controls.onchange=e=>{
+    activeInput=null;
+    if('until' in e.target.dataset) {
+      until=e.target.value;
+      updateProfile();
+      render();
+    }
+  };
+  controls.addEventListener('focusout',e=>{
+    if(e.target.dataset.size && !e.target.validity.valid || e.target.dataset.size && !e.target.value) {
+      const [,min,max]=figureFields[e.target.dataset.size];
+      toast(`Введите число от ${min} до ${max} с точностью до десятых`);
+      updateDimensions();
+    }
+    activeInput=null;
+  });
+  function openPhoto(src) {
+    previewPortrait(src,draft.c,profile,draft.record,({changes,record})=>{
+      if(!sh.el.isConnected) return;
+      recordChange();
+      draft.c=characterSettings({...draft.c,...changes});
+      if(record) { draft.record=record; draft.clear=false; }
+      switchTab('photo');
+    });
+  }
+  async function copyBuild() {
+    const ok=await confirmDialog({
+      title:'Перенести фигуру?',
+      text:'Модель тела, параметры фигуры и рельеф заменят текущие в режиме «Свободно». Портрет и одежда останутся прежними. Изменение можно отменить.',
+      ok:'Перенести',danger:false,
+    });
+    if(!ok || !sh.el.isConnected) return;
+    session.copyBuild(profile);
+    active='free';
+    draft=session.drafts.free;
+    until='';
+    updateProfile();
+    switchTab('sizes');
+  }
+  const input=find('[data-local-photo]');
+  input.onchange=()=>{
+    const file=input.files?.[0];
+    input.value='';
+    if(!file || pending) return;
+    openPhoto(file);
+  };
+  async function commit(button) {
+    pending=button.disabled=true;
+    try {
+      if(!await session.commit(active,()=>sh.el.isConnected)) return;
+      sh.close('save');
+      const y=window.scrollY;
+      refresh();
+      window.scrollTo(0,y);
+      toast(active==='free'?'Сохранён свободный персонаж':'Персонаж сохранён по замерам');
+    } catch {
+      toast('Не удалось сохранить персонажа. Проверьте доступ к хранилищу и свободное место.','danger');
+    } finally { pending=button.disabled=false; }
+  }
+  sh.el.addEventListener('click',e=>{
+    const button=e.target.closest('button');
+    if(!button || pending || !sh.el.isConnected) return;
+    const d=button.dataset;
+    if('turn' in d) { angle=Math.round(angle/45)*45+Number(d.turn)*45; return updateCamera(); }
+    if('front' in d) { angle=0; return updateCamera(); }
+    if('expand' in d) return expand();
+    if('zoom' in d) return switchView();
+    if('retry' in d) {status.textContent='Загружаем модель…'; return redraw();}
+    if('file' in d) return input.click();
+    if('gallery' in d) return chooseProgressPortrait(state.photos,openPhoto);
+    if('measure' in d) return openMeasureSheet(refreshOwner);
+    if('profile' in d) return editProfileSheet(refreshOwner);
+    if('copyBuild' in d) return copyBuild();
+    if('saveCharacter' in d) return commit(button);
+    if(d.mark) { zoom='body'; showSize(d.mark); return updateCamera(); }
+    if(d.characterTab) return switchTab(d.characterTab);
+    if(d.mode) {
+      if(d.mode===active) return;
+      active=d.mode;
+      draft=session.drafts[active];
+      until='';
+      updateProfile();
+      return render(true);
+    }
+    if('undo' in d || 'redo' in d) {
+      session.travel(draft,'undo' in d);
+      return render();
+    }
+    const c=draft.c;
+    recordChange();
+    if('random' in d) {
+      draft.c=randomLook(c,!!draft.record);
+      zoom='body';
+      angle=0;
+    } else if('clearFace' in d) {
+      draft.record=null;
+      draft.clear=true;
+      c.usePortrait=false;
+    } else if('switchFace' in d) c.usePortrait=!c.usePortrait;
+    else if('naturalEyes' in d) c.tintEyes=false;
+    else if('resetFeatures' in d) c.features=characterSettings().features;
+    else if('resetSizes' in d) c.dimensions={};
+    else if('autoBuild' in d) {
+      c.build=resolvedCharacter(c,profile).build;
+      c.autoBuild=!c.autoBuild;
+    }
+    else if(d.auto==='definition') delete c.definition;
+    else if(d.auto) delete c.dimensions[d.auto];
+    else if(d.key) {
+      if(d.key==='build') c.autoBuild=false;
+      if(d.key==='model' && c.model!==d.choice) {
+        if(c.hair===characterSettings(null,c.model).hair) c.hair=characterSettings(null,d.choice).hair;
+        if(d.choice==='f') c.beard='none';
+      }
+      if(d.key==='faceType') {
+        c.usePortrait=false;
+        c.tintEyes=false;
+        const style=faceStyle(c.model,d.choice);
+        if(style) {c.skin=style.tone; c.hairColor=style.hairColor;}
+      }
+      if(d.key==='eyes') c.tintEyes=true;
+      c[d.key]=d.choice;
+    } else return;
+    render();
+    if(d.key) controls.querySelector(`[data-key="${d.key}"][data-choice="${d.choice}"]`)?.focus({preventScroll:true});
+  });
+  updateProfile();
+  render();
+  return sh;
 }

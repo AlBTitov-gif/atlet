@@ -2,8 +2,9 @@
    Профиль: настройки, программа, данные, установка
    ============================================================ */
 import { state, save, setSettings, exportJSON, importJSON, inspectBackup, inspectProgramList, resetAll } from '../store.js';
-import { loadPhotos, readImportBackup, photoSource } from '../photos.js';
-import { characterSvg } from '../character-svg.js';
+import { loadPhotos, readImportBackup } from '../photos.js';
+import { saveProfileFields } from '../measurements.js';
+import { mountSavedFigure } from '../character/viewer.js';
 import { stepsTarget, enduranceTarget, muscleTarget } from '../analytics.js';
 import { icon } from '../icons.js';
 import {
@@ -29,7 +30,7 @@ export default function renderProfile() {
     <div class="pad" style="margin-top:4px">
       <div class="card card--pad profile-head">
         <div class="row">
-          <button class="avatar character-avatar" data-action="character" aria-label="Настроить персонажа">${s.character ? characterSvg(s.character, { portrait: true, face: photoSource(state.portrait || {}) }) : escapeHtml(initialsOf(s.name))}</button>
+          <button class="avatar character-avatar" data-action="character" aria-label="Настроить персонажа">${s.character ? '<canvas aria-hidden="true"></canvas>' : escapeHtml(initialsOf(s.name))}</button>
           <div class="grow" style="min-width:0">
             <div class="h2 ellipsis">${escapeHtml(s.name || 'Без имени')}</div>
             <div class="muted">${weight ? fmt(weight, 1) + ' кг · ' : ''}${stats.workouts} ${plural(stats.workouts, 'тренировка', 'тренировки', 'тренировок')}</div>
@@ -154,7 +155,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="export-data">
           <span class="list__icon">${icon('download', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Экспорт резервной копии</span>
-            <span class="list__sub">История, настройки, фото${state.portrait ? ' и портрет персонажа' : ''}</span></span>
+            <span class="list__sub">История, настройки, фото${state.portrait || state.freePortrait ? ' и сохранённые лица' : ''}</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
         <button class="list__row" data-action="import-data">
@@ -196,8 +197,8 @@ export default function renderProfile() {
         </button>
         <button class="list__row" data-action="import-history">
           <span class="list__icon list__icon--accent">${icon('history', 18)}</span>
-          <span class="grow"><span class="list__label" style="display:block">Импорт истории тренировок</span>
-            <span class="list__sub">Из другого приложения: текст, CSV, JSON</span></span>
+            <span class="grow"><span class="list__label" style="display:block">Импорт тренировок и замеров</span>
+              <span class="list__sub">Текст, CSV или JSON из другого приложения</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
         <button class="list__row" data-action="seed-demo">
@@ -225,7 +226,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.10.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.11.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -236,7 +237,12 @@ export default function renderProfile() {
 
   return {
     html: topbar({ title: 'Профиль' }) + `<div class="view">${body}</div>`,
-    mount() {},
+    mount() {
+      const avatar=document.querySelector('.character-avatar canvas');
+      if(avatar) mountSavedFigure(avatar,{zoom:'face',onError:()=>{
+        avatar.parentElement.textContent=initialsOf(s.name);
+      }});
+    },
   };
 }
 
@@ -253,7 +259,7 @@ function initialsOf(name) {
 /* ============================================================
    Шторки настроек
    ============================================================ */
-export function editProfileSheet() {
+export function editProfileSheet(onSaved) {
   const s = state.settings;
   const sh = sheet({
     title: 'Профиль',
@@ -261,9 +267,9 @@ export function editProfileSheet() {
       <input class="input" data-field="name" value="${escapeHtml(s.name || '')}" placeholder="Как вас называть" maxlength="30"></div>
       <div class="row" style="gap:10px;margin-top:12px">
         <div class="field grow"><div class="field__label">Рост, см</div>
-          <input class="input" type="number" inputmode="numeric" data-field="height" value="${s.height || ''}" placeholder="180"></div>
+          <input class="input" type="number" inputmode="decimal" step="0.1" data-field="height" value="${num(s.height) || ''}" placeholder="180"></div>
         <div class="field grow"><div class="field__label">Вес, кг</div>
-          <input class="input" type="number" inputmode="decimal" step="0.1" data-field="weight" value="${s.weight || ''}" placeholder="80"></div>
+          <input class="input" type="number" inputmode="decimal" step="0.1" data-field="weight" value="${num(s.weight) || ''}" placeholder="80"></div>
       </div>
       <div class="field" style="margin-top:12px"><div class="field__label">Пол</div>
         <div class="segmented" data-gender>
@@ -282,15 +288,16 @@ export function editProfileSheet() {
     });
   }
   sh.el.querySelector('[data-save]').addEventListener('click', () => {
-    setSettings({
+    if(!saveProfileFields({
       name: sh.el.querySelector('[data-field="name"]').value.trim().slice(0, 30),
       height: num(sh.el.querySelector('[data-field="height"]').value),
       weight: num(sh.el.querySelector('[data-field="weight"]').value),
       gender,
       birthYear: num(sh.el.querySelector('[data-field="birthYear"]').value),
-    });
+    })) return;
     sh.close('save');
     refresh();
+    if(typeof onSaved==='function') onSaved();
   });
   return sh;
 }
@@ -378,9 +385,9 @@ export function installHelpSheet() {
 }
 
 export function aboutSheet() {
-  sheet({
+  const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.10.0',
+    sub: 'Дневник тренировок v2.11.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -391,9 +398,34 @@ export function aboutSheet() {
         • Готовые программы: масса, сила, тонус, похудение
       </div>
       <div class="divider"></div>
+      <details class="measure-help">
+        <summary>3D-модель и лицензии</summary>
+        <p>Геометрия тела, причёски и материалы основаны на ресурсах MakeHuman Team.
+          <button class="link" data-license="CC0-1.0">CC0 1.0</button></p>
+        <p>Для поиска лица и его точек используются модели Google MediaPipe. Графы и веса преобразованы для работы в браузере.
+          <button class="link" data-license="Apache-2.0">Apache License 2.0</button></p>
+        <p>Приложение обрабатывает снимок на устройстве. После сохранения персонажа фрагмент лица и его точки включаются в резервную копию.</p>
+      </details>
       <p class="muted" style="font-size:12.5px">Приложение не заменяет тренера и врача. Перед началом занятий проконсультируйтесь со специалистом.</p>
     </div>`,
   });
+  for(const button of sh.el.querySelectorAll('[data-license]')) {
+    button.addEventListener('click',async()=>{
+      const name=button.dataset.license;
+      if(!['Apache-2.0','CC0-1.0'].includes(name)) return;
+      const dialog=sheet({title:button.textContent,body:'<pre class="look-license">Загружаем…</pre>'});
+      const text=dialog.el.querySelector('pre');
+      try {
+        const inline=document.getElementById('license-'+name);
+        if(inline) {text.textContent=inline.textContent;return;}
+        const response=await fetch('assets/licenses/'+name+'.txt');
+        if(!response.ok) throw new Error();
+        text.textContent=await response.text();
+      } catch {
+        text.textContent='Не удалось открыть текст лицензии. Повторите после загрузки приложения.';
+      }
+    });
+  }
 }
 
 /* ---------- программы: экспорт / импорт ---------- */

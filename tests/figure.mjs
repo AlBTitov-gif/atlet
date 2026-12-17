@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { characterOptions, characterSettings, figureFields } from '../js/character.js';
+import { makeAthlete, studioCamera } from '../js/character/scene.js';
+import { studioPalette, vertexFloats } from '../js/character/palette.js';
+import { characterBinary, characterImageUrl } from '../js/character/assets.js';
+import { runFaceGraph } from '../js/character/face-network.js';
+import { chooseFace } from '../js/character/portrait.js';
+import { tapeSection } from '../js/character/tape.js';
+import { validPortraitFit } from '../js/photos.js';
+import { MUSCLES } from '../js/muscles.js';
+import { muscleHeat } from '../js/anatomy360.js';
+
+// Exercise the real compiled assets and the same scene builder as the browser.
+// Only image decoding and the fetch response are stubbed. Never read a profile.
+const root = new URL('../',import.meta.url);
+globalThis.document = {baseURI:root.href,getElementById:()=>null};
+globalThis.fetch = async path=>{
+  assert.match(path,/^assets\/character\/[a-z0-9-]+\.bin$/);
+  const bytes=readFileSync(new URL(path,root));
+  return {ok:true,arrayBuffer:()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};
+};
+globalThis.Image=class {
+  async decode() {
+    assert.ok(this.src.startsWith(new URL('assets/',root).href));
+    const file=readFileSync(new URL(this.src));
+    assert.equal(file.subarray(8,12).toString(),'WEBP');
+  }
+};
+assert.throws(()=>characterImageUrl('../photo'));
+assert.throws(()=>characterBinary('data:image'));
+
+// The two model files must match the shipped inference kernel. A blank
+// synthetic input should not be accepted as a face by either network.
+const [boxes,scores]=runFaceGraph(await characterBinary('detector'),new Float32Array(128*128*3));
+assert.equal(boxes.length,896*16);
+assert.equal(scores.length,896);
+assert.equal(chooseFace(boxes,scores,{x:150,y:150,side:300}),null);
+const [points,score]=runFaceGraph(await characterBinary('landmarks'),new Float32Array(256*256*3));
+assert.equal(points.length,478*3);
+assert.ok(points.every(Number.isFinite) && score[0]<0);
+for(let i=0;i<8;i++) {
+  const values=Array.from(new Float32Array(await characterBinary('look-'+i)));
+  assert.ok(validPortraitFit({points:values,tone:'#a56a45'}));
+}
+
+// Independently calculate a taut tape length. For arms, the sweep plane
+// is oblique, so take the length in 3D after projecting for hull ordering.
+const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+function tapeLength(points) {
+  function halfHull(sorted) {
+    const hull=[];
+    for(const c of sorted) {
+      while(hull.length>=2) {
+        const [a,b]=hull.slice(-2);
+        if((b[0]-a[0])*(c[2]-a[2])>(b[2]-a[2])*(c[0]-a[0])) break;
+        hull.pop();
+      }
+      hull.push(c);
+    }
+    hull.pop();
+    return hull;
+  }
+  const sorted=[...points].sort((a,b)=>a[0]-b[0] || a[2]-b[2]);
+  const hull=[...halfHull(sorted),...halfHull(sorted.reverse())];
+  return hull.reduce((sum,p,i)=>sum+distance(p,hull.at(i-1)),0);
+}
+
+const haircuts=Object.keys(characterOptions.hair);
+const heat=muscleHeat(Object.fromEntries(MUSCLES.map((k,i)=>[k,i*10])),'goal');
+function checkMesh(scene) {
+  const zones=new Set();
+  for(const {mesh:{attributes:v,indices}} of scene.parts) {
+    const count=v.length/vertexFloats;
+    assert.ok(count>0 && Number.isInteger(count));
+    assert.ok(indices.length && indices.length%3===0);
+    assert.ok(indices.every(i=>i<count));
+    assert.ok(v.every(Number.isFinite));
+    for(let i=0;i<v.length;i+=vertexFloats) {
+      if(v[i+15]>.4) zones.add(MUSCLES[v[i+13]]);
+    }
+  }
+  assert.deepEqual(zones,new Set(MUSCLES));
+  const palette=studioPalette(scene,{heat});
+  assert.equal(palette.heat.length,MUSCLES.length*4);
+  assert.ok(palette.heat.every(Number.isFinite));
+  assert.equal(studioPalette(scene,{}).heat,null);
+  for(const zoom of ['body','torso','face']) {
+    for(let angle=0;angle<360;angle+=45) {
+      const cam=studioCamera({width:384,height:540},scene,{angle,zoom});
+      assert.equal(cam.angle,angle);
+      assert.ok(cam.span>0 && Number.isFinite(cam.center) && Number.isFinite(cam.pivot));
+      if(zoom==='body') assert.ok(cam.span>=scene.sizes.height);
+    }
+  }
+}
+
+function checkTape(scene) {
+  const {sizes}=scene;
+  assert.deepEqual(scene.transform.limits,[]);
+  const v=scene.parts[0].mesh.attributes;
+  const [a,b,c]=tapeSection(scene,'armLength').points;
+  let min=Infinity,top=-Infinity,crotch=Infinity,shoulder=0;
+  for(let i=0;i<v.length;i+=vertexFloats) {
+    const x=v[i],y=v[i+1];
+    min=Math.min(min,y);
+    top=Math.max(top,y);
+    if(Math.abs(x)<.5 && v[i+12]<.1) crotch=Math.min(crotch,y);
+    if(Math.abs(y-a[1])<.9) shoulder=Math.max(shoulder,2*Math.abs(x));
+  }
+  const actual={height:top-min,shoulders:shoulder,inseam:crotch,armLength:distance(a,b)+distance(b,c)};
+  for(const id of Object.keys(figureFields)) {
+    if(id==='weight') continue;
+    if(!(id in actual)) {
+      const tape=tapeSection(scene,id);
+      assert.ok(tape.closed && tape.points.length>=8,id);
+      actual[id]=tapeLength(tape.points);
+    }
+    const error=Math.abs(actual[id]-sizes[id]);
+    const tolerance=id==='shoulders'?1.5:.85;
+    assert.ok(error<tolerance,`${scene.c.model} ${scene.c.build} ${id}: ${actual[id]} vs ${sizes[id]}`);
+  }
+}
+
+const cases=[
+  {build:'fit',values:{height:188,weight:92,shoulders:53,chest:112,waist:86,biceps:41,forearm:30,
+    neck:42,thigh:60,calf:42,inseam:89,armLength:62}},
+  {build:'regular',values:{height:159,weight:55,shoulders:41,chest:84,waist:64,hips:89,biceps:25,
+    forearm:22,neck:31,thigh:50,calf:32,inseam:71,armLength:52}},
+  {build:'regular',values:{height:174,weight:115,waist:132,hips:124}},
+  {build:'fit',values:{height:193,weight:70,chest:92,waist:78,calf:35}},
+];
+for(const model of ['m','f']) {
+  const scenarios=[...Object.keys(characterOptions.build).map(build=>({build})),...cases];
+  for(let i=0;i<haircuts.length;i++) {
+    const {build,values}=scenarios[i]||{build:'regular'};
+    const c=characterSettings({model,build,hair:haircuts[i],faceType:Object.keys(characterOptions.faceType)[i%5],
+      glasses:Object.keys(characterOptions.glasses)[i%3],shoes:Object.keys(characterOptions.shoes)[i%4]});
+    const scene=await makeAthlete(c,{values});
+    checkMesh(scene);
+    assert.equal(scene.parts.some(p=>p.piece===4),c.hair!=='shaved');
+    assert.equal(scene.parts.some(p=>p.piece===7),c.shoes!=='bare');
+    if(i<scenarios.length) checkTape(scene);
+  }
+
+  const limited=await makeAthlete({model,source:'free',dimensions:{height:150,armLength:84,calf:65,waist:164}});
+  checkMesh(limited);
+  assert.ok(limited.transform.limits.includes('armLength'));
+  assert.ok(limited.transform.limits.includes('calf'));
+
+  // Fitting a portrait must affect depth as well as texture coordinates.
+  const pose={model,faceType:'neutral'};
+  const neutral=await makeAthlete(pose);
+  const portrait={points:Array.from(new Float32Array(await characterBinary('look-'+Number(model==='f')))),tone:'#a66146'};
+  const replica=await makeAthlete(pose,{},portrait);
+  const customized=await makeAthlete({...pose,features:{noseDepth:90,jaw:-25,chin:80}});
+  const base=neutral.parts[0].mesh.attributes;
+  for(const scene of [replica,customized]) {
+    const fit=scene.parts[0].mesh.attributes;
+    let changed=0;
+    for(let i=0;i<fit.length;i+=vertexFloats) {
+      if(Math.abs(base[i+2]-fit[i+2])>.002) {
+        assert.ok(base[i+1]>scene.sizes.height*.8);
+        changed++;
+      }
+    }
+    assert.ok(changed>40);
+  }
+  const noTransfer=await makeAthlete({...pose,likeness:0},{},portrait);
+  assert.equal(noTransfer.amount,0);
+}
+console.log('PASS: fixed networks, two 3D bodies, tape dimensions, hair, eyewear, footwear, head depth and heat coverage');

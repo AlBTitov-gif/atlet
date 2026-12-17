@@ -2,6 +2,7 @@
    Замеры тела и фото прогресса
    ============================================================ */
 import { state, save, offerUndo } from '../store.js';
+import { addReadings,saveMeasureRows,profileWithReadings } from '../measurements.js';
 import { storePhotos, photoSource } from '../photos.js';
 import { icon } from '../icons.js';
 import {
@@ -11,33 +12,48 @@ import { measurementSeries } from '../analytics.js';
 import { sheet, toast, refresh, confirmDialog, promptDialog } from '../ui.js';
 
 export const MEASURE_FIELDS = [
+  { id: 'height', label: 'Рост', unit: 'см', icon: 'ruler', step: 0.1 },
   { id: 'weight', label: 'Вес', unit: 'кг', icon: 'scale', step: 0.1 },
   { id: 'neck', label: 'Шея', unit: 'см', icon: 'ruler', step: 0.5 },
+  { id: 'shoulders', label: 'Ширина плеч', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'chest', label: 'Грудь', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'waist', label: 'Талия', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'hips', label: 'Бёдра', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'biceps', label: 'Бицепс', unit: 'см', icon: 'ruler', step: 0.5 },
+  { id: 'forearm', label: 'Предплечье', unit: 'см', icon: 'ruler', step: 0.5 },
+  { id: 'armLength', label: 'Длина руки', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'thigh', label: 'Бедро', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'calf', label: 'Голень', unit: 'см', icon: 'ruler', step: 0.5 },
+  { id: 'inseam', label: 'Длина ноги', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'bodyfat', label: 'Жир', unit: '%', icon: 'target', step: 0.5 },
 ];
 
 export const PHOTO_TYPES = { front: 'Спереди', side: 'Сбоку', back: 'Сзади', other: 'Другое' };
 
-export function openMeasureSheet() {
-  const last = measurementSeries().slice(-1)[0] || {};
+export const measureHelp=`<details class="measure-help"><summary>Как измерить для 3D-модели</summary>
+    <p>Ширина плеч — по прямой между наружными краями плеч. Длина руки — от плечевого сустава до запястья. Длина ноги — по внутренней стороне от паха до пола без обуви.</p>
+    <p>Для остальных размеров укажите обхват. Руку и бедро измеряйте по отдельности. Модель использует одинаковые значения для правой и левой стороны.</p>
+    <p>Новые рост и вес обновят профиль. Заполняйте только те поля, которые измерили сегодня. Остальные размеры сохранятся с прежними датами.</p></details>`;
+
+export function openMeasureSheet(onSaved) {
+  const last={};
+  for(const row of measurementSeries()) {
+    for(const f of MEASURE_FIELDS) if(num(row[f.id])>0) last[f.id]=row[f.id];
+  }
+  for(const key of ['height','weight']) if(num(state.settings[key])>0) last[key]=state.settings[key];
   const body = `<div class="measure-form">
     <div class="row" style="gap:8px;margin-bottom:12px">
       <div class="field grow"><div class="field__label">Дата</div>
         <input class="input" type="date" data-field="date" value="${isoDate(new Date())}" max="${isoDate(new Date())}">
       </div>
     </div>
+    ${measureHelp}
     <div class="measure-grid">
       ${MEASURE_FIELDS.map(
         (f) => `<div class="field">
           <div class="field__label">${f.label}${f.unit ? `, ${f.unit}` : ''}</div>
           <input class="input" type="number" inputmode="decimal" step="${f.step}" min="0" max="999"
-            data-field="${f.id}" value="${last[f.id] ? last[f.id] : ''}" placeholder="">
+            data-field="${f.id}" value="" placeholder="${last[f.id] ? num(last[f.id]) : ''}">
         </div>`
       ).join('')}
     </div>
@@ -48,7 +64,7 @@ export function openMeasureSheet() {
   </div>`;
   const sh = sheet({
     title: 'Новый замер',
-    sub: 'Все поля необязательны',
+    sub: 'Заполните только то, что измерили',
     body,
     foot: `<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-save-measure>${icon('check', 17)} Сохранить</button>`,
   });
@@ -69,20 +85,13 @@ export function openMeasureSheet() {
     }
     const date = sh.el.querySelector('[data-field="date"]').value || isoDate(new Date());
     const note = sh.el.querySelector('[data-field="note"]').value.trim();
-    const existing = (state.measurements || []).find((m) => m.date === date);
-    if (existing) {
-      Object.assign(existing, vals, { note, updatedAt: Date.now() });
-    } else {
-      state.measurements = [...(state.measurements || []), { id: uid('m'), date, ...vals, note, createdAt: Date.now() }]
-        .sort((a, b) => (a.date < b.date ? -1 : 1));
-    }
-    // вес из замеров синхронизируем в профиль
-    if (vals.weight) state.settings.weight = vals.weight;
-    if (!save({ immediate: true })) return;
+    if(date>isoDate()) return toast('Укажите сегодняшнюю или прошедшую дату', 'danger');
+    if (!addReadings(date,vals,note)) return;
     haptic('heavy');
     sh.close('save');
     toast('Замер сохранён');
     refresh();
+    if(typeof onSaved==='function') onSaved();
   });
   return sh;
 }
@@ -115,20 +124,24 @@ export function openMeasureHistory() {
   for (const b of sh.el.querySelectorAll('[data-measure]')) {
     b.addEventListener('click', () => {
       const m = state.measurements.find((x) => x.id === b.dataset.measure);
-      if (m) openMeasureEdit(m);
+      if (m) openMeasureEdit(m,()=>{
+        sh.close();
+        if(state.measurements.length) openMeasureHistory();
+      });
     });
   }
   return sh;
 }
 
-function openMeasureEdit(m) {
+function openMeasureEdit(m,onChange) {
   const body = `<div class="measure-form">
+    ${measureHelp}
     <div class="measure-grid">
       ${MEASURE_FIELDS.map(
         (f) => `<div class="field">
           <div class="field__label">${f.label}, ${f.unit}</div>
           <input class="input" type="number" inputmode="decimal" step="${f.step}" min="0"
-            data-field="${f.id}" value="${m[f.id] ?? ''}" placeholder="—">
+            data-field="${f.id}" value="${m[f.id] ? num(m[f.id]) : ''}" placeholder="—">
         </div>`
       ).join('')}
     </div>
@@ -142,14 +155,16 @@ function openMeasureEdit(m) {
     foot: `<button class="btn btn--danger" data-del>${icon('trash', 17)}</button><button class="btn btn--primary" data-save>Сохранить</button>`,
   });
   sh.el.querySelector('[data-save]').addEventListener('click', () => {
+    const updated={...m,updatedAt:Date.now()};
     for (const f of MEASURE_FIELDS) {
       const v = num(sh.el.querySelector(`[data-field="${f.id}"]`)?.value);
-      if (v > 0) m[f.id] = v;
-      else delete m[f.id];
+      if (v>0) updated[f.id]=v;
+      else delete updated[f.id];
     }
-    m.note = sh.el.querySelector('[data-field="note"]').value.trim();
-    if (!save({ immediate: true })) return;
+    updated.note = sh.el.querySelector('[data-field="note"]').value.trim();
+    if (!saveMeasureRows(state.measurements.map(row=>row.id===m.id?updated:row))) return;
     sh.close('save');
+    onChange();
     toast('Обновлено');
     refresh();
   });
@@ -158,11 +173,16 @@ function openMeasureEdit(m) {
     if (!ok) return;
     const previous = state.measurements;
     const index = previous.findIndex(x => x.id === m.id);
-    state.measurements = previous.filter(x => x.id !== m.id);
-    if (!save({ immediate: true })) { state.measurements = previous; return; }
+    if(!saveMeasureRows(previous.filter(x=>x.id!==m.id))) return;
     sh.close('del');
+    onChange();
     refresh();
-    offerUndo('Замер удалён', () => { if (!state.measurements.some(x => x.id === m.id)) state.measurements.splice(index, 0, m); });
+    offerUndo('Замер удалён', () => {
+      if(state.measurements.some(x=>x.id===m.id)) return;
+      const rows=state.measurements.toSpliced(index,0,m);
+      state.settings=profileWithReadings(state.settings,state.measurements,rows);
+      state.measurements=rows;
+    });
   });
 }
 

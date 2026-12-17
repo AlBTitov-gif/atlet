@@ -4,8 +4,8 @@
    групп мышц по проценту нагрузки.
    ============================================================ */
 
-import { muscleLayers, muscleClipPath, muscleMaskStyle } from './anatomy-regions.js';
-import { characterSvg } from './character-svg.js';
+import { muscleLayers, muscleClipPath, muscleMaskStyle, anatomyImage } from './anatomy-regions.js';
+import { mountSavedFigure } from './character/viewer.js';
 import { MUSCLES } from './muscles.js';
 
 const FRAME_COUNT = 8;
@@ -62,7 +62,7 @@ export function heatColor(pct) {
   return 'rgb(233, 30, 44)';
 }
 
-function muscleHeat(pct, mode) {
+export function muscleHeat(pct, mode) {
   const maxVal = Math.max(1, ...Object.values(pct));
   const heat = {};
   for (const zone of MUSCLES) {
@@ -76,11 +76,8 @@ function muscleHeat(pct, mode) {
   return heat;
 }
 
-function frameHtml(index, heat, prefix, character, face) {
+function frameHtml(index, heat, prefix) {
   const angle = index * DEG_PER_FRAME;
-  if (character) {
-    return `<div class="f360-frame ${index === 0 ? 'is-on' : ''}" data-frame="${index}">${characterSvg(character, { frame: index, heat, face })}</div>`;
-  }
   const n = String(angle).padStart(3, '0');
   const tints = muscleLayers(angle).map((layer) => {
     const zone = layer.muscle;
@@ -95,7 +92,7 @@ function frameHtml(index, heat, prefix, character, face) {
   }).join('');
   return (
     `<div class="f360-frame ${index === 0 ? 'is-on' : ''}" data-frame="${index}">` +
-    `<img class="f360-frame__body" src="assets/anatomy/${n}-body.webp" alt="" ` +
+    `<img class="f360-frame__body" src="${anatomyImage(n+'-body.webp')}" alt="" ` +
     `loading="eager" draggable="false">` +
     `<div class="f360-frame__tints">${tints}</div>` +
     `</div>`
@@ -107,20 +104,23 @@ function frameHtml(index, heat, prefix, character, face) {
  * @param {'goal'|'share'} mode — как считать цвет
  */
 let figureId = 0;
-export function anatomy360Html(pct = {}, mode = 'goal', character = null, face = '') {
+export function anatomy360Html(pct = {}, mode = 'goal', character = null) {
   const prefix = 'muscle-clip-' + (++figureId);
   const heat = muscleHeat(pct, mode);
   const clips = character ? '' : Array.from({ length: FRAME_COUNT }, (_, i) => muscleLayers(i * 45).filter(layer => layer.contour).map(layer => `<clipPath id="${prefix}-${i * 45}-${layer.muscle}" clipPathUnits="objectBoundingBox"><path d="${muscleClipPath(layer)}" clip-rule="evenodd" fill-rule="evenodd"/></clipPath>`).join('')).join('');
   const definitions = `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${clips}</defs></svg>`;
-  const frames = Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, heat, prefix, character, face)).join('');
+  const frames = character ? `<canvas class="f360-athlete" role="img" aria-label="Ваш персонаж и нагрузка мышц"></canvas>
+      <span class="f360-status" role="status">Загружаем модель…</span>` :
+    Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, heat, prefix)).join('');
   const dots = Array.from({ length: 8 }, (_, k) =>
     `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-label="${VIEW_NAME[k * 45]}"></button>`
   ).join('');
-  return `<div class="f360" data-angle="0">${definitions}
+  return `<div class="f360 ${character?'f360--model':''}" data-angle="0">${definitions}
     <div class="f360__stage" data-stage>
       ${frames}
       <span class="f360__badge" data-badge>Спереди</span>
     </div>
+    ${character?'<button class="f360-toggle" data-heat aria-pressed="true">Показать без подсветки</button>':''}
     <div class="f360__legend"><span>меньше</span><i class="f360__grad"></i><span>больше</span></div>
     <div class="f360__nav">
       <button class="f360__arrow" data-dir="-1" aria-label="Повернуть влево">‹</button>
@@ -133,14 +133,30 @@ export function anatomy360Html(pct = {}, mode = 'goal', character = null, face =
 
 
 /** Навешивает плавное вращение: перетаскивание, кнопки, точки */
-export function mountAnatomy360(root = document) {
+export function mountAnatomy360(root = document,pct={},mode='goal') {
   const fig = root.querySelector('.f360');
   if (!fig) return;
   const frames = [...fig.querySelectorAll('.f360-frame')];
   const dots = [...fig.querySelectorAll('.f360__dot')];
   const badge = fig.querySelector('[data-badge]');
   const stage = fig.querySelector('[data-stage]');
-  const N = frames.length;
+  const N = FRAME_COUNT;
+  const canvas = fig.querySelector('.f360-athlete');
+  const heat = muscleHeat(pct,mode);
+  const status=fig.querySelector('.f360-status');
+  const viewer=canvas && mountSavedFigure(canvas,{
+    heat,
+    onFrame() { status.hidden=true; },
+    onError() { status.textContent='Не удалось загрузить модель. Доступна карта «Анатомия».'; },
+  });
+  const toggle=fig.querySelector('[data-heat]');
+  toggle?.addEventListener('click',()=>{
+    const show=toggle.getAttribute('aria-pressed')!=='true';
+    toggle.setAttribute('aria-pressed',String(show));
+    toggle.textContent=show?'Показать без подсветки':'Показать нагрузку';
+    fig.querySelector('.f360__legend').style.visibility=show?'visible':'hidden';
+    viewer.update({heat:show?heat:null});
+  });
 
   let pos = 0;
   let raf = 0;
@@ -148,6 +164,7 @@ export function mountAnatomy360(root = document) {
 
   const paint = () => {
     const p = normalize(pos);
+    viewer?.update({angle:p*DEG_PER_FRAME});
     const i0 = Math.floor(p);
     const i1 = (i0 + 1) % N;
     const f = p - i0;
@@ -221,7 +238,7 @@ export function mountAnatomy360(root = document) {
     lastX = e.clientX;
     lastT = now;
     const width = stage.clientWidth || 320;
-    const dPos = (-dx / width) * 2.4;
+    const dPos = (-dx / width) * (viewer?4.5:2.4);
     pos = normalize(pos + dPos);
     vel = dPos / (dt / 1000);
     stage.classList.add('is-moving');
@@ -233,7 +250,7 @@ export function mountAnatomy360(root = document) {
     dragging = false;
     stage.style.cursor = '';
     stage.classList.remove('is-moving');
-    animateTo(Math.round(normalize(pos + vel * 0.08)), 220);
+    if(!viewer) animateTo(Math.round(normalize(pos + vel * 0.08)), 220);
   };
 
   stage.addEventListener('pointerup', finish);

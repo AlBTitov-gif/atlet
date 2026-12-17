@@ -1,0 +1,138 @@
+// Fit landmarks in the same camera as the neutral head. The image coordinates
+// stay attached to the vertices as they turn. Geometry outside the visible
+// face (ears, hair and back of the head) is inherited from the base mesh.
+import { characterBinary, characterTexture } from './assets.js';
+import { faceStyle } from '../character.js';
+
+export const faceOutline = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const contourAnchors = [
+  ...faceOutline,
+  33,133,159,145,160,144,157,153,263,362,386,374,385,380,387,373,468,473,
+  70,63,105,66,107,300,293,334,296,336,9,151,
+  168,6,197,195,5,4,1,2,98,327,129,358,64,294,94,164,0,
+  61,291,13,14,17,37,267,39,269,84,314,78,308,199,175,18,
+  50,280,123,352,205,425,117,346,187,411,116,345,101,330,
+];
+
+const faceSaturate = x=>Math.max(0,Math.min(1,x));
+function soft(a,b,x) {
+  const t=faceSaturate((x-a)/(b-a));
+  return t*t*(3-2*t);
+}
+const signedLimit = (x,k)=>Math.max(-k, Math.min(k,x));
+const pointX = (v,k)=>v[k*3];
+const pointY = (v,k)=>v[k*3+1];
+const pointZ = (v,k)=>v[k*3+2];
+const pointDist = (v,a,b)=>Math.hypot(pointX(v,a)-pointX(v,b),pointY(v,a)-pointY(v,b));
+
+export async function presetFace(c) {
+  const {id:index,tone}=faceStyle(c.model,c.faceType);
+  const [coords,image]=await Promise.all([characterBinary('look-'+index),characterTexture('look-'+index)]);
+  return {points:new Float32Array(coords),image,tone,preset:true};
+}
+
+// Compare dimensions in a head-centred, roll-corrected coordinate frame.
+function alignFace(source,ref) {
+  const tilt=Math.atan2(pointY(source,473)-pointY(source,468),pointX(source,473)-pointX(source,468));
+  const cos=Math.cos(tilt),sin=Math.sin(tilt);
+  const ox=(pointX(source,468)+pointX(source,473))*.5;
+  const oy=(pointY(source,468)+pointY(source,473))*.5;
+  const oz=(pointZ(source,468)+pointZ(source,473))*.5;
+  const span=pointDist(source,234,454);
+  const unit=(pointDist(ref,234,454)/span*.56 + pointDist(ref,10,152)/pointDist(source,10,152)*.44);
+  const yaw=signedLimit((pointZ(source,454)-pointZ(source,234))/span,.36);
+  const pitch=signedLimit(((pointZ(source,152)-pointZ(source,10))*unit+
+    (pointZ(ref,152)-pointZ(ref,10)))/pointDist(ref,10,152),.32);
+  const landmarks=contourAnchors.map(id=>{
+    const a=pointX(source,id)-ox,b=pointY(source,id)-oy;
+    const x=(a*cos+b*sin)*unit, y=(a*sin-b*cos)*unit, z=-(pointZ(source,id)-oz)*unit;
+    const rx=pointX(ref,id),ry=pointY(ref,id),rz=pointZ(ref,id);
+    return {
+      x:rx, y:ry, u:x-rx, v:y-ry,
+      dx:signedLimit(x-z*yaw-rx,1.55),
+      dy:signedLimit(y+z*pitch-ry,1.65),
+      dz:signedLimit(z+x*yaw-y*pitch-rz,1.45),
+    };
+  });
+  return {landmarks,unit,cos,sin,ox,oy};
+}
+
+function faceMask(x,y,z,outline) {
+  // A soft anatomical boundary prevents the source background, hairline
+  // and collar from appearing on the cheeks or the back of the neck.
+  if (z < -6 || y>8 || y< -14 || Math.abs(x)>8.4) return 0;
+  let d=50;
+  for (let i=0; i<faceOutline.length; i++) {
+    const a=outline[i], b=outline[(i+1)%faceOutline.length];
+    const dx=b.x-a.x,dy=b.y-a.y;
+    d=Math.min(d,((x-a.x)*dy-(y-a.y)*dx)/Math.max(.001,Math.sqrt(dx*dx+dy*dy)));
+  }
+  return soft(-.24,1.41,d)*soft(-5,-1.7,z);
+}
+
+export async function prepareHead(c,face,transform) {
+  const ref = new Float32Array(await characterBinary('head-'+c.model));
+  const projection = face && alignFace(face.points,ref);
+  const amount=face?.preset ? .89 : c.likeness/100;
+  const strength=face?.preset ? .82 : amount;
+  const f=c.features;
+  const {headScale,joints,height,base}=transform;
+  const centerY=height+(joints.eye[1]-base)*headScale;
+  const centerZ=joints.eye[2]*height/base;
+
+  function applyHead(positions,part) {
+    const photo=new Float32Array(positions.length);
+    for(let i=0;i<positions.length;i+=3) {
+      const y=(positions[i+1]-centerY)/headScale;
+      if(y < -15 || y>10.9) continue;
+      const x=positions[i]/headScale, z=(positions[i+2]-centerZ)/headScale;
+      if(z < -8.5) continue;
+      const ax=Math.abs(x);
+      const front=soft(-8,-2.5,z)*soft(-15,-10,y)*soft(10.5,5.6,y);
+      const sign=x<0?-1:1;
+      const eye=soft(2.62,1.24,Math.hypot(ax-3.1,y*1.52))*soft(-2.,0.,z);
+      const jaw=soft(-3.2,-8.5,y)*soft(-14.,-10.,y);
+      const nose=soft(2.9,1.23,ax)*soft(1.,-2.,y)*soft(-6.3,-4.4,y)*soft(-1.,1.,z);
+      const lips=soft(4.5,2.4,ax)*soft(2.1,1.1,Math.abs(y+7))*soft(-2.,.5,z);
+      let dx=x*f.faceWidth*.00105 + x*jaw*f.jaw*.0018;
+      dx+=eye*(sign*f.spacing*.0062+(x-sign*3.1)*f.eyeSize*.00175);
+      dx+=x*(nose*f.noseWidth*.0026+lips*f.mouth*.00184);
+      let dy=y*eye*f.eyeSize*.0023-f.chin*.008*soft(-7.3,-11.6,y);
+      let dz=nose*f.noseDepth*.0089+soft(-7.6,-10.75,y)*f.chin*.004;
+      if (projection && front>.001 && ax<8.5) {
+        const {landmarks,unit,cos,sin,ox,oy}=projection;
+        let du=0,dv=0,uWeight=0,gx=0,gy=0,gz=0,gWeight=0;
+        // Two smooth deformation fields. Fine alignment for the texture and
+        // a wider radius for geometry to avoid folds around the eyes and lips.
+        for(let l=0;l<landmarks.length;l++) {
+          const pt=landmarks[l];
+          const a=x-pt.x,b=y-pt.y,r=a*a+b*b;
+          if(r>30) continue;
+          const weight=1/((r+.19)*(r+.19)), geometry=1/((r+1.05)*(r+1.05));
+          du+=pt.u*weight; dv+=pt.v*weight; uWeight+=weight;
+          gx+=pt.dx*geometry; gy+=pt.dy*geometry; gz+=pt.dz*geometry; gWeight+=geometry;
+        }
+        if(uWeight>0) {
+          const u=(x+du/uWeight)/unit, v=(y+dv/uWeight)/unit;
+          photo[i]=ox+u*cos+v*sin;
+          photo[i+1]=oy+u*sin-v*cos;
+          photo[i+2]=faceMask(x,y,z,landmarks);
+          const effect=strength*soft(-7.5,-2,z);
+          dx+=effect*gx/gWeight;
+          dy+=effect*gy/gWeight;
+          dz+=effect*.57*gz/gWeight;
+        }
+      }
+      const k=headScale*front*(part===4?.58:1);
+      if(part===4 && y>1.5 && z>-5.5) {
+        dz+=.37*soft(1.5,4.7,y);
+        dx+=sign*.19*soft(3.,6.,ax);
+      }
+      positions[i]+=dx*k;
+      positions[i+1]+=dy*k;
+      positions[i+2]+=dz*k;
+    }
+    return photo;
+  }
+  return {applyHead,amount};
+}

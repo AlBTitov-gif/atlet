@@ -953,7 +953,7 @@ loadPhotos().then(async () => {
   }
   if (ui.view === 'progress' || ui.view === 'profile') refresh();
 }).catch(() => {
-  if (state.photos.length || state.portrait) toast('Не удалось открыть отдельное хранилище фото. Встроенные фото сохранены; сделайте экспорт.', 'danger', 6500);
+  if (state.photos.length || state.portrait || state.freePortrait) toast('Не удалось открыть отдельное хранилище фото. Встроенные фото сохранены; сделайте экспорт.', 'danger', 6500);
 });
 
 restTimer.restore();
@@ -968,6 +968,9 @@ let reloadingForUpdate = false;
 window.addEventListener('atlet-before-update', e => {
   if (!save({ immediate: true })) { e.preventDefault(); return; }
   restTimer.save();
+  // The studio may contain a private photo that has not been accepted yet.
+  // Never save it implicitly or discard the draft on an automatic reload.
+  if(document.getElementById('character-studio')) { e.preventDefault(); return; }
   reloadingForUpdate = true;
 });
 
