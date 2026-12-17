@@ -5,7 +5,7 @@
    ============================================================ */
 
 import { muscleLayers, muscleClipPath, muscleMaskStyle, anatomyImage } from './anatomy-regions.js';
-import { mountSavedFigure } from './character/viewer.js';
+import { mountSavedFigure, positionFigureFloor } from './character/viewer.js';
 import { MUSCLES } from './muscles.js';
 
 const FRAME_COUNT = 8;
@@ -113,7 +113,7 @@ export function anatomy360Html(pct = {}, mode = 'goal', character = null) {
       <span class="f360-status" role="status">Загружаем модель…</span>` :
     Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, heat, prefix)).join('');
   const dots = Array.from({ length: 8 }, (_, k) =>
-    `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-label="${VIEW_NAME[k * 45]}"></button>`
+    `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-pressed="${k===0}" aria-label="${VIEW_NAME[k * 45]}"></button>`
   ).join('');
   return `<div class="f360 ${character?'f360--model':''}" data-angle="0">${definitions}
     <div class="f360__stage" data-stage>
@@ -146,7 +146,10 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
   const status=fig.querySelector('.f360-status');
   const viewer=canvas && mountSavedFigure(canvas,{
     heat,
-    onFrame() { status.hidden=true; },
+    onFrame(scene,view,camera) {
+      status.hidden=true;
+      positionFigureFloor(stage,canvas,scene,camera);
+    },
     onError() { status.textContent='Не удалось загрузить модель. Доступна карта «Анатомия».'; },
   });
   const toggle=fig.querySelector('[data-heat]');
@@ -176,7 +179,12 @@ export function mountAnatomy360(root = document,pct={},mode='goal') {
       fr.style.zIndex = o > 0.5 ? '2' : '1';
     });
     const near = Math.round(p) % N;
-    dots.forEach((d, k) => d.classList.toggle('is-on', Number(d.dataset.goto) === near));
+    dots.forEach(d => {
+      const selected=Number(d.dataset.goto)===near;
+      if(d.classList.contains('is-on')===selected) return;
+      d.classList.toggle('is-on',selected);
+      d.setAttribute('aria-pressed',String(selected));
+    });
     if (badge) badge.textContent = nameForFrame(near);
     fig.dataset.angle = String(Math.round(near * DEG_PER_FRAME));
   };

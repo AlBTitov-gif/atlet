@@ -1181,6 +1181,7 @@ html.has-sheet .toasts {
 }
 [data-theme="light"] .toast {
   background: rgba(20, 24, 30, 0.94);
+  color: var(--text-inv);
 }
 .toast svg {
   width: 17px;
@@ -3134,9 +3135,9 @@ html.timer-alert .rest-pill {
   border-radius: 8px;
   background: rgba(10, 12, 18, 0.7);
   border: 1px solid var(--line);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--text-2);
+  color: #f1f4fa;
   backdrop-filter: blur(6px);
 }
 .f360-label {
@@ -3174,11 +3175,13 @@ html.timer-alert .rest-pill {
 .f360__nav {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 5px;
+  width: min(100%, 290px);
 }
 .f360__arrow {
-  width: 34px;
-  height: 34px;
+  flex: none;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -3193,22 +3196,32 @@ html.timer-alert .rest-pill {
 }
 .f360__dots {
   display: flex;
-  gap: 5px;
+  flex: 1;
+  min-width: 0;
 }
 .f360__dot {
-  width: 6px;
-  height: 6px;
+  display: grid;
+  place-items: center;
+  height: 38px;
+  min-width: 0;
+  flex: 1;
+  border-radius: 10px;
+}
+.f360__dot::before {
+  content: "";
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--surface-3);
+  background: var(--text-3);
   transition: background 0.2s, transform 0.2s;
 }
-.f360__dot.is-on {
+.f360__dot.is-on::before {
   background: var(--accent);
-  transform: scale(1.3);
+  transform: scale(1.5);
 }
 .f360__hint {
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--text-2);
 }
 
 /* послойная подсветка мышц */
@@ -3233,8 +3246,8 @@ html.timer-alert .rest-pill {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10px;
-  color: var(--text-3);
+  font-size: 11px;
+  color: var(--text-2);
   margin-top: 2px;
 }
 .f360__grad {
@@ -3465,7 +3478,11 @@ html.timer-alert .rest-pill {
 :is(#character-studio,#character-crop) { --look-green:var(--accent); --look-gap:14px; }
 :is(#character-studio,#character-crop) [hidden],.f360-status[hidden] { display:none !important; }
 [data-theme="light"] :is(#character-studio,#character-crop) { --look-green:#446c07; }
-[data-theme="light"] :is(#character-studio,#character-crop) .btn--primary { color:#14200a; }
+[data-theme="light"] :is(#character-studio,#character-crop,#character-studio ~ .sheet) .btn--primary,
+[data-theme="light"] .sheet__panel:has(.measure-form,[data-gender]) .btn--primary { color:#14200a; }
+[data-theme="light"] .section-title [data-action="character"],
+[data-theme="light"] .character-link .ic:first-child { color:#446c07; }
+[data-theme="light"] .look-limit { color:#855000; }
 #character-studio .sheet__panel { height:min(960px,98dvh); padding-bottom:0; }
 #character-studio .sheet__handle { display:none; }
 #character-studio .sheet__head { gap:8px; padding:10px var(--look-gap); }
@@ -3740,12 +3757,21 @@ html.timer-alert .rest-pill {
   .portrait-tools [data-rotate] { font-size:21px; }
 }
 .f360,.f360--model { width:100%; }
+.f360--model .f360__stage::before {
+  content:""; position:absolute; top:var(--floor,97%); left:50%; transform:translate(-50%,-50%);
+  width:var(--floor-width,68%); height:5%; border-radius:50%; pointer-events:none;
+  background:radial-gradient(ellipse,#060a10a1 9%,#62728d20 45%,transparent 72%);
+}
+[data-theme="light"] .f360--model .f360__stage::before {
+  background:radial-gradient(ellipse,#202f4059 9%,#62728d24 44%,transparent 72%);
+}
 .f360-athlete { position:absolute; inset:0; display:block; width:100%; height:100%; }
 .f360-toggle {
   border-radius:12px; padding:9px 14px; color:var(--text); background:var(--surface-3);
   font-size:13px; font-weight:600;
 }
 .bodymap-card [data-figure-mode] { margin:2px 0 10px; }
+.bodymap-card [data-figure-mode] button:not(.is-on) { color:var(--text-2); }
 
 @media(max-width:365px) {
   #character-studio { --look-gap:10px; }
@@ -13685,6 +13711,12 @@ function portraitSlot(source) {
   return source==='free'?'freePortrait':'portrait';
 }
 
+function positionFigureFloor(stage,canvas,scene,camera) {
+  const sole=scene.c.shoes==='bare'?0:scene.c.model==='m'?1.5:1;
+  stage.style.setProperty('--floor',(50+100*(camera.center+sole)/camera.span)+'%');
+  stage.style.setProperty('--floor-width',Math.min(74,54*scene.sizes.height/camera.span*canvas.height/canvas.width)+'%');
+}
+
 function sceneRequest(raw,profile,record) {
   const c=resolvedCharacter(raw,profile);
   const key=JSON.stringify([c.model,c.build,c.hair,c.glasses,c.features,c.faceType,c.shoes,
@@ -13950,7 +13982,7 @@ function anatomy360Html(pct = {}, mode = 'goal', character = null) {
       <span class="f360-status" role="status">Загружаем модель…</span>` :
     Array.from({ length: FRAME_COUNT }, (_, i) => frameHtml(i, heat, prefix)).join('');
   const dots = Array.from({ length: 8 }, (_, k) =>
-    `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-label="${VIEW_NAME[k * 45]}"></button>`
+    `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-pressed="${k===0}" aria-label="${VIEW_NAME[k * 45]}"></button>`
   ).join('');
   return `<div class="f360 ${character?'f360--model':''}" data-angle="0">${definitions}
     <div class="f360__stage" data-stage>
@@ -13983,7 +14015,10 @@ function mountAnatomy360(root = document,pct={},mode='goal') {
   const status=fig.querySelector('.f360-status');
   const viewer=canvas && mountSavedFigure(canvas,{
     heat,
-    onFrame() { status.hidden=true; },
+    onFrame(scene,view,camera) {
+      status.hidden=true;
+      positionFigureFloor(stage,canvas,scene,camera);
+    },
     onError() { status.textContent='Не удалось загрузить модель. Доступна карта «Анатомия».'; },
   });
   const toggle=fig.querySelector('[data-heat]');
@@ -14013,7 +14048,12 @@ function mountAnatomy360(root = document,pct={},mode='goal') {
       fr.style.zIndex = o > 0.5 ? '2' : '1';
     });
     const near = Math.round(p) % N;
-    dots.forEach((d, k) => d.classList.toggle('is-on', Number(d.dataset.goto) === near));
+    dots.forEach(d => {
+      const selected=Number(d.dataset.goto)===near;
+      if(d.classList.contains('is-on')===selected) return;
+      d.classList.toggle('is-on',selected);
+      d.setAttribute('aria-pressed',String(selected));
+    });
     if (badge) badge.textContent = nameForFrame(near);
     fig.dataset.angle = String(Math.round(near * DEG_PER_FRAME));
   };
@@ -14697,8 +14737,8 @@ function renderProgress() {
     <div class="pad">
       <div class="card card--pad bodymap-card">
         ${state.settings.character ? `<div class="segmented" data-figure-mode>
-          <button data-figure="character" class="${state.settings.classicMap?'':'is-on'}">Мой персонаж</button>
-          <button data-figure="classic" class="${state.settings.classicMap?'is-on':''}">Анатомия</button>
+          <button data-figure="character" aria-pressed="${!state.settings.classicMap}" class="${state.settings.classicMap?'':'is-on'}">Мой персонаж</button>
+          <button data-figure="classic" aria-pressed="${!!state.settings.classicMap}" class="${state.settings.classicMap?'is-on':''}">Анатомия</button>
         </div>` : ''}
         <div class="anatomy-wrap">
           ${anatomy360Html(mMap, 'goal', state.settings.classicMap ? null : state.settings.character)}
@@ -14870,7 +14910,10 @@ function renderProgress() {
           state.settings.classicMap = classic;
           save();
           const card = button.closest('.bodymap-card');
-          card.querySelectorAll('[data-figure]').forEach(b => b.classList.toggle('is-on', b === button));
+          card.querySelectorAll('[data-figure]').forEach(b => {
+            b.classList.toggle('is-on', b === button);
+            b.setAttribute('aria-pressed',String(b===button));
+          });
           card.querySelector('.anatomy-wrap').innerHTML = anatomy360Html(mMap, 'goal', classic ? null : state.settings.character);
           mountAnatomy360(card,mMap);
         });
@@ -16928,11 +16971,7 @@ async function openCharacter() {
         grip.setAttribute('aria-valuetext',fmt(scene.sizes[mark])+' '+unit);
         grip.setAttribute('aria-orientation',position.vertical?'vertical':'horizontal');
       }
-      if(current.zoom==='body') {
-        const sole=scene.c.shoes==='bare'?0:scene.c.model==='m'?1.5:1;
-        stage.style.setProperty('--floor',(50+100*(camera.center+sole)/camera.span)+'%');
-        stage.style.setProperty('--floor-width',Math.min(74,54*scene.sizes.height/camera.span*canvas.height/canvas.width)+'%');
-      }
+      if(current.zoom==='body' && !comparison) positionFigureFloor(stage,canvas,scene,camera);
       const limits=[...new Set([...scene.transform.limits,...(comparison?.transform.limits||[])])];
       limit.hidden=limits.length===0 || !['body','sizes'].includes(tab);
       if(!limit.hidden) limit.textContent=`Для этой фигуры ограничены размеры «${limits.map(k=>figureFields[k][0]).join('», «')}». Записи не меняются.`;

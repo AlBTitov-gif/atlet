@@ -1,6 +1,6 @@
 import { applyFigurePreset,bodyComposition,characterSettings,editFigureSize,faceStyle,figureFields,figureHistoryDates,figureMeasurements,reshapeHeight,reshapeWeight,resolvedCharacter } from '../character.js';
 import { characterImageUrl } from '../character/assets.js';
-import { createFigureView,ownerMeasurements,portraitSlot } from '../character/viewer.js';
+import { createFigureView,ownerMeasurements,portraitSlot,positionFigureFloor } from '../character/viewer.js';
 import { characterSession,randomLook } from '../character/session.js';
 import { attachCamera,defaultLens } from '../character/camera-controls.js';
 import { state } from '../store.js';
@@ -90,11 +90,7 @@ export async function openCharacter() {
         grip.setAttribute('aria-valuetext',fmt(scene.sizes[mark])+' '+unit);
         grip.setAttribute('aria-orientation',position.vertical?'vertical':'horizontal');
       }
-      if(current.zoom==='body') {
-        const sole=scene.c.shoes==='bare'?0:scene.c.model==='m'?1.5:1;
-        stage.style.setProperty('--floor',(50+100*(camera.center+sole)/camera.span)+'%');
-        stage.style.setProperty('--floor-width',Math.min(74,54*scene.sizes.height/camera.span*canvas.height/canvas.width)+'%');
-      }
+      if(current.zoom==='body' && !comparison) positionFigureFloor(stage,canvas,scene,camera);
       const limits=[...new Set([...scene.transform.limits,...(comparison?.transform.limits||[])])];
       limit.hidden=limits.length===0 || !['body','sizes'].includes(tab);
       if(!limit.hidden) limit.textContent=`Для этой фигуры ограничены размеры «${limits.map(k=>figureFields[k][0]).join('», «')}». Записи не меняются.`;

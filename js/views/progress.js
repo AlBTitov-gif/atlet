@@ -149,8 +149,8 @@ export default function renderProgress() {
     <div class="pad">
       <div class="card card--pad bodymap-card">
         ${state.settings.character ? `<div class="segmented" data-figure-mode>
-          <button data-figure="character" class="${state.settings.classicMap?'':'is-on'}">Мой персонаж</button>
-          <button data-figure="classic" class="${state.settings.classicMap?'is-on':''}">Анатомия</button>
+          <button data-figure="character" aria-pressed="${!state.settings.classicMap}" class="${state.settings.classicMap?'':'is-on'}">Мой персонаж</button>
+          <button data-figure="classic" aria-pressed="${!!state.settings.classicMap}" class="${state.settings.classicMap?'is-on':''}">Анатомия</button>
         </div>` : ''}
         <div class="anatomy-wrap">
           ${anatomy360Html(mMap, 'goal', state.settings.classicMap ? null : state.settings.character)}
@@ -322,7 +322,10 @@ export default function renderProgress() {
           state.settings.classicMap = classic;
           save();
           const card = button.closest('.bodymap-card');
-          card.querySelectorAll('[data-figure]').forEach(b => b.classList.toggle('is-on', b === button));
+          card.querySelectorAll('[data-figure]').forEach(b => {
+            b.classList.toggle('is-on', b === button);
+            b.setAttribute('aria-pressed',String(b===button));
+          });
           card.querySelector('.anatomy-wrap').innerHTML = anatomy360Html(mMap, 'goal', classic ? null : state.settings.character);
           mountAnatomy360(card,mMap);
         });

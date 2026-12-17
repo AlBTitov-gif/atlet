@@ -16,6 +16,12 @@ export function portraitSlot(source) {
   return source==='free'?'freePortrait':'portrait';
 }
 
+export function positionFigureFloor(stage,canvas,scene,camera) {
+  const sole=scene.c.shoes==='bare'?0:scene.c.model==='m'?1.5:1;
+  stage.style.setProperty('--floor',(50+100*(camera.center+sole)/camera.span)+'%');
+  stage.style.setProperty('--floor-width',Math.min(74,54*scene.sizes.height/camera.span*canvas.height/canvas.width)+'%');
+}
+
 function sceneRequest(raw,profile,record) {
   const c=resolvedCharacter(raw,profile);
   const key=JSON.stringify([c.model,c.build,c.hair,c.glasses,c.features,c.faceType,c.shoes,
