@@ -79,7 +79,12 @@ export function bodyTransform(c,sizes,body,referencePose=false) {
   const height = sizes.height;
   const scale = height/base;
   const ratio = (key,lo,hi)=>limit(key,sizes[key]/ref[key][0],lo*scale,hi*scale);
-  const neck=ratio('neck',.72,1.35), chest=ratio('chest',.74,1.42);
+  // The two meshes have different starting sections. In particular the
+  // fuller female reference has a narrower neck and rib cage. Allow those
+  // sections to grow with the surrounding tissue at higher body mass.
+  const broadTorso=ramp(male?100:80,male?155:127,composition.mass);
+  const neck=ratio('neck',.72,1.35+broadTorso*(male?.1:.22));
+  const chest=ratio('chest',.74,1.42+broadTorso*(male?.1:.22));
   const waist=ratio('waist',.66,1.92), hips=ratio('hips',.74,1.5);
   const abdomen=ratio('belly',.65,1.9);
   const thigh=ratio('thigh',.68,1.54), calf=ratio('calf',.68,1.47);
@@ -102,17 +107,16 @@ export function bodyTransform(c,sizes,body,referencePose=false) {
   const span=(shoulderSpan*ref.shoulders*.5-shoulderRadius)/shoulder[0];
   const width = Math.max(span, chest*.75);
   if (width>span+.01 && !limits.includes('shoulders')) limits.push('shoulders');
-  // The male chest section meets the soft arm blend at the armpit. Correct
-  // for the portion drawn toward the shoulder instead of the rib cage.
-  const ribSize=chest+(male?bounded(.061*(chest-width),-.02,.022):0);
+  const ribDepth=ramp(1.075,1.44,chest/scale)*(male?.04:.09);
+  const neckOffset=Math.max(0,neck-scale)*(male?2.36:2.88);
   const fullness=(composition.bellyCurve-15)/85;
   const softness=Math.max(0,fullness)**1.45;
   const narrowRibs=ramp(male?69:55,male?52:41,composition.mass);
   const upperShift = (width-scale)*shoulder[0];
-  const clearance = Math.max((chest*ref.chest[0]*.17 + biceps*ref.biceps[0]*.155 + .1)
+  const clearance = Math.max((chest*ref.chest[0]*.17*(1-ribDepth) + biceps*ref.biceps[0]*.155 + .1)
     - (shoulder[0]*width+.50*length*upper.x), (waist*ref.waist[0]*.17 + forearm*ref.forearm[0]*.17 + .6)
     - (shoulder[0]*width+length*upper.x));
-  const turn=referencePose?0:bounded(clearance/(-upper.y*length),-.125,.32);
+  const turn=referencePose?0:bounded(clearance/(-upper.y*length),-.125,.208);
   const foreTurn=referencePose?0:-.214+.42*turn;
   const ca=Math.cos(turn), sa=Math.sin(turn);
   const cb=Math.cos(foreTurn), sb=Math.sin(foreTurn);
@@ -169,11 +173,11 @@ export function bodyTransform(c,sizes,body,referencePose=false) {
           center=mixSize(ref.belly[3],ref.waist[3],t);
         } else if (h<chestH) {
           const t=ramp(.625,chestH,h);
-          size=mixSize(waist,ribSize,t);
+          size=mixSize(waist,chest,t);
           center=mixSize(ref.waist[3],ref.chest[3],t);
         } else {
           const t=ramp(chestH,.815,h);
-          size=mixSize(ribSize,width,t);
+          size=mixSize(chest,width,t);
           center=mixSize(ref.chest[3],shoulder[2],t);
           const collar=ramp(.818,.864,h);
           size=mixSize(size,neck,collar);
@@ -181,18 +185,28 @@ export function bodyTransform(c,sizes,body,referencePose=false) {
         }
         X=u*size;
         Z=z*scale+(z-center)*(size-scale);
+        if(ribDepth && h>.625 && h<.815) {
+          // A larger rib cage expands in depth rather than forcing the
+          // upper arms apart. Compensate for the circumference of this cut.
+          const d=ribDepth*ramp(.625,chestH,h)*ramp(.815,chestH,h);
+          const fix=1/(1+d*(ref.chest[4]+d*ref.chest[5]));
+          X*=(1-d)*fix;
+          Z+=(z-center)*size*((1+d)*fix-1);
+        }
         if (h<chestH && h>.49) {
           // Change depth and width together. The tangent distribution of
           // each tape section compensates for the change in perimeter.
           const belly=fullness*ramp(.503,.596,h)*ramp(chestH,.634,h);
-          const depth=belly*.107;
+          // A large circumference gains volume on both flanks as well as
+          // the front. Keep the requested perimeter when redistributing it.
+          const depth=belly*(.107-broadTorso*(male?.046:.074));
           const t=ramp(.59,.625,h);
           const slope=mixSize(ref.belly[4],ref.waist[4],t);
           const bend=mixSize(ref.belly[5],ref.waist[5],t);
           const correction=1/(1+depth*(slope+depth*bend));
           const trim=narrowRibs*ramp(.625,.66,h)*ramp(chestH,.67,h)*.043;
           X*=(1-depth)*correction-trim;
-          Z+=belly*2.62*scale+(z-center)*size*((1+depth)*correction-1-trim);
+          Z+=belly*(2.62-.62*broadTorso)*scale+(z-center)*size*((1+depth)*correction-1-trim);
           // Soften the transition into the waistband. Most of the extra
           // projection is below the navel. Keep this adjustment on the
           // anterior surface, clear of the hip and waist planes.
@@ -204,7 +218,8 @@ export function bodyTransform(c,sizes,body,referencePose=false) {
         }
         // The chin and throat share several height rows. Use depth as well
         // so a large neck cannot pull the front of the jaw out into a point.
-        const chin=ramp(-4.15,-.55,z-joints.eye[2]+.17*u)*ramp(.865,.873,h);
+        Z-=neckOffset*ramp(.814,.866,h);
+        const chin=ramp(-4.1,-.38,z-joints.eye[2]+.17*u)*ramp(.858,.871,h);
         const faceJoin=Math.max(ramp(.866,.895,h),chin);
         X=mixSize(X,u*headScale,faceJoin);
         Y=mixSize(Y,height+(y-base)*headScale,faceJoin);
@@ -247,7 +262,35 @@ export function bodyTransform(c,sizes,body,referencePose=false) {
     attributes[a+2]=z;
     attributes[a+3]=distance;
   }
-  return {apply,head,base,height,joints,headScale,limits,composition,blend};
+  const shoulderEdge=shoulder[0]*width+shoulderRadius;
+  return {apply,head,base,height,joints,shoulderY,shoulderEdge,headScale,limits,composition,blend};
+}
+
+// An angled arm intersects the horizontal shoulder plane obliquely. The
+// extra width varies with both its angle and thickness. Fit the outer cap
+// after posing without moving any joints or the biceps tape (distance .5).
+function fitDeltoids(positions,local,transform) {
+  const {limits,shoulderY,height}=transform;
+  const unit=height/172;
+  let radius=0;
+  for(let i=0;i<positions.length;i+=3) {
+    const dy=Math.abs(positions[i+1]-shoulderY);
+    if(dy>3*unit) continue;
+    const distance=Math.max(0,dy-.65*unit);
+    radius=Math.max(radius,Math.abs(positions[i])-2*distance*distance/unit);
+  }
+  const requested=transform.shoulderEdge-radius;
+  const difference=bounded(requested,-2.6*unit,2.6*unit);
+  if(requested!==difference) {
+    if(!limits.includes('shoulders')) limits.push('shoulders');
+    transform.shoulderEdge=radius+difference;
+  }
+  for(let i=0,j=0;i<positions.length;i+=3,j+=4) {
+    const x=positions[i],dy=Math.abs(positions[i+1]-shoulderY);
+    if(dy>10*unit || Math.abs(x)<.59*radius) continue;
+    const cap=ramp(.59,.98,Math.abs(x)/radius)*ramp(10,1,dy/unit)*ramp(.49,.29,local[j+3]);
+    positions[i]+=Math.sign(x)*difference*cap;
+  }
 }
 
 export function buildBody(c,sizes,body,surface,referencePose=false) {
@@ -264,5 +307,6 @@ export function buildBody(c,sizes,body,surface,referencePose=false) {
   for (let i=0,j=0;i<positions.length;i+=3,j+=4) {
     transform.apply(source(i),source(i+1),source(i+2),surface.parts[j]/255,surface.parts[j+3]/255,positions,i,local);
   }
+  if(!referencePose) fitDeltoids(positions,local,transform);
   return {positions,local,transform};
 }

@@ -119,6 +119,19 @@ function checkMesh(scene) {
   }
 }
 
+// Compare the actual volume enclosed by the triangulated body. This is a
+// geometry regression check, not a way to infer body mass or composition.
+function meshVolume(scene) {
+  const {indices,attributes:v}=scene.parts[0].mesh;
+  let total=0;
+  for(let k=0;k<indices.length;k+=3) {
+    const a=indices[k]*vertexFloats,b=indices[k+1]*vertexFloats,c=indices[k+2]*vertexFloats;
+    total+=v[a]*(v[b+1]*v[c+2]-v[b+2]*v[c+1])+
+      v[a+1]*(v[b+2]*v[c]-v[b]*v[c+2])+v[a+2]*(v[b]*v[c+1]-v[b+1]*v[c]);
+  }
+  return Math.abs(total)/6;
+}
+
 function checkTape(scene) {
   const {sizes}=scene;
   assert.deepEqual(scene.transform.limits,[]);
@@ -198,6 +211,19 @@ for(const model of ['m','f']) {
   assert.deepEqual(near.sizes,far.sizes);
   assert.ok(front(far)-front(near)>3);
   const shapes=await Promise.all([.68,1,1.48].map(r=>makeAthlete(fixed,{values:{height,weight:r*weight}})));
+  const larger=await makeAthlete(fixed,{values:{height,weight:model==='m'?180:165}});
+  const shorter=await makeAthlete(fixed,{values:{height:height-15,weight:135}});
+  for(const scene of [larger,shorter]) {
+    checkTape(scene);
+    checkMesh(scene);
+    assert.ok(Math.abs(2*scene.transform.shoulderEdge-scene.sizes.shoulders)<.01);
+  }
+  const volumes=[...shapes,larger].map(meshVolume);
+  assert.ok(volumes.every((v,i)=>v>0 && (!i || v>volumes[i-1]*1.18)));
+  const extreme=await makeAthlete(fixed,{values:{height:150,weight:200}});
+  assert.equal(extreme.sizes.weight,200);
+  assert.ok(extreme.transform.limits.length>0);
+  checkMesh(extreme);
   for(const canvas of [{width:155,height:262},{width:230,height:611}]) {
     const cam=comparisonCamera(canvas,shapes[0],shapes[2],{angle:56,measure:'waist'});
     assert.deepEqual(cam,comparisonCamera(canvas,shapes[2],shapes[0],{angle:56,measure:'waist'}));

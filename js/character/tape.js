@@ -14,7 +14,7 @@ function figureJoint(transform,point) {
 
 export function tapeSection(scene,key) {
   if(tapeCache.get(scene)?.key===key) return tapeCache.get(scene);
-  const {transform}=scene,{joints,base,height}=transform;
+  const {transform}=scene,{joints,base}=transform;
   const arm=['biceps','forearm','wrist'].includes(key);
   const single=arm || ['thigh','calf','ankle','armLength'].includes(key);
   const points=[];
@@ -22,9 +22,8 @@ export function tapeSection(scene,key) {
   if(key==='armLength') {
     for(const k of ['shoulder','elbow','wrist']) points.push(figureJoint(transform,joints[k]));
   } else if(key==='shoulders') {
-    const [x,y,z]=figureJoint(transform,joints.shoulder);
-    const radius=(joints.size.shoulders*.5-joints.shoulder[0])*height/base;
-    const edge=transform.limits.includes(key)?x+radius:scene.sizes.shoulders/2;
+    const [,y,z]=figureJoint(transform,joints.shoulder);
+    const edge=transform.shoulderEdge;
     points.push([-edge,y,z],[edge,y,z]);
   } else if(key==='inseam') {
     const top=[];

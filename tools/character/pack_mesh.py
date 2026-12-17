@@ -353,7 +353,7 @@ def sections(v, joints, edges, arm, male, midline):
         mid = center[0]*i+center[1]*j+float(np.dot(point,normal))*normal
         hull = ConvexHull(local)
         metrics = [hull.area,*mid]
-        if name in ('waist','belly'):
+        if name in ('waist','belly','chest'):
             # First two terms of the tape length under horizontal and
             # sagittal stretch (1-r, 1+r), used for volume redistribution.
             polygon = local[hull.vertices]
@@ -363,7 +363,7 @@ def sections(v, joints, edges, arm, male, midline):
             metrics += [(length @ anisotropy)/hull.area,
                         .5*(length @ (1-anisotropy**2))/hull.area]
         data[name] = np.round(metrics,5).tolist()
-    for label, h in [('neck',.866),('chest',.755 if male else .735),('waist',.625),
+    for label, h in [('neck',.866),('chest',.732 if male else .735),('waist',.625),
                      ('belly',.59),('hips',.49),('thigh',.415),('calf',.21),('ankle',.087)]:
         mask = arm<.5
         if h<.46:

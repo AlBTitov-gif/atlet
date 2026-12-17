@@ -31,7 +31,7 @@ for(const model of ['m','f']) {
   const girths=['neck','shoulders','chest','waist','belly','hips','biceps','forearm','wrist','thigh','calf','ankle'];
   for(const stature of [150,height,195]) {
     let prev;
-    for(let weight=37;weight<=173;weight+=.5) {
+    for(let weight=35;weight<=200;weight+=.5) {
       const values={height:stature,weight};
       const now=body(values);
       assert.notEqual(resolvedCharacter(c,{values}).build,'fit');
