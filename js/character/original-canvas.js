@@ -94,7 +94,7 @@ export function calibrateOriginalMap(source,map,angle) {
 function refineProfile(source,zone,opacity,keys,mirrored) {
   const index=name=>keys.indexOf(name);
   const front=index('biceps'),back=index('triceps'),forearm=index('forearms');
-  const core=index('core'),chest=index('chest'),shoulder=index('shoulders');
+  const core=index('core'),chest=index('chest'),shoulder=index('shoulders'),spine=index('back');
   for(let y=162;y<=439;y++) {
     const row=y*originalW;
     for(let x=188;x<=303;x++) {
@@ -102,13 +102,25 @@ function refineProfile(source,zone,opacity,keys,mirrored) {
       const k=zone[i],a=profileArmCoverage(x,y);
       const skin=source[i*4]>48 && source[i*4]-source[i*4+2]>=15;
       if(!k && !skin) continue;
-      if(y>=353) {
+      // A sloping fold at the elbow separates the triceps from the
+      // forearm. The shoulder cap follows the curved edge of the deltoid.
+      const cap=195-21*((x-251)/31)**2;
+      if(y<199 && x>=216 && x<=290 && skin && (y<cap || k===shoulder)) {
+        const name=y<=cap?shoulder:x<235?chest:x<262?front:back;
+        zone[i]=name;opacity[i]=255;
+      } else if(skin && y<=208 && x>=277 && k!==shoulder) {
+        const boundary=171+.67*(x-277)+.016*(x-277)**2;
+        zone[i]=y<boundary?spine:back;
+        opacity[i]=255;
+      } else if(y>=353) {
         if(a>.01 || k===forearm || keys[k]==='glutes') {
           zone[i]=0;opacity[i]=0;
         }
       } else if(a>.12 && k!==shoulder) {
-        const split=263-10*Math.max(0,Math.min(1,(y-227)/37));
-        zone[i]=y>=266?forearm:x<split?front:back;
+        const t=Math.max(0,Math.min(1,(x-249)/35));
+        const elbow=258+11*t*t*(3-2*t)-3*Math.sin(Math.PI*t);
+        const split=264-9*Math.max(0,Math.min(1,(y-222)/36));
+        zone[i]=y>=elbow?forearm:x<split?front:back;
         opacity[i]=Math.round(a*255);
       } else if(k!==shoulder && x<254) {
         const belt=321-(x-235)*.213;
@@ -202,9 +214,10 @@ function originalTint(source,map,heat) {
   const ink=ctx.createImageData(originalW,originalH);
   for(let i=0,k=0;i<zone.length;i++,k+=4) {
     const color=palette[zone[i]];
-    if(!color || source[k]<32) continue;
+    const warmth=source[k]-source[k+2];
+    if(!color || source[k]<43 || warmth<9) continue;
     ink.data[k]=color[0];ink.data[k+1]=color[1];ink.data[k+2]=color[2];
-    ink.data[k+3]=opacity[i]*color[3];
+    ink.data[k+3]=opacity[i]*color[3]*Math.min(1,(source[k]-42)/34,(warmth-8)/15);
   }
   const coat=originalCanvas();
   coat.getContext('2d').putImageData(ink,0,0);
@@ -221,9 +234,9 @@ export async function drawOriginal(canvas,sizes,settings,frame,heat=null) {
   const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),heat?originalMap(angle,number):null]);
   if(plateJobs.get(canvas)!==id) return false;
   const source=originalSource(image);
-  let pixels=originalSurface(source,sizes,frame,settings);
-  if(map) pixels=originalTint(pixels,map,heat);
-  pixels=originalPixels(pixels,sizes,frame);
+  const surface=originalSurface(source,sizes,frame,settings);
+  const shaded=map?originalTint(surface,map,heat):surface;
+  const pixels=originalPixels(shaded,sizes,frame,surface);
   if(canvas.width!==originalW) canvas.width=originalW;
   if(canvas.height!==originalH) canvas.height=originalH;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});

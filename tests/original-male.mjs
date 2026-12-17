@@ -39,6 +39,28 @@ for(const key of ['waist','biceps','thigh','belly','calf']) {
   assert.ok(automatic({height:180,weight:57})[key]<automatic({height:180,weight:117})[key],key);
   assert.ok(automatic({height:165,weight:79})[key]>automatic({height:191,weight:79})[key],key);
 }
+// Unrealistic combinations should still have continuous contours. Visual
+// limits may ease a sharp jump but must never edit the recorded numbers.
+const contrasts={...base,shoulders:65,chest:81,neck:27,biceps:21,forearm:38,waist:78,belly:125};
+const copyOfContrasts={...contrasts};
+const balanced=originalProportions(contrasts);
+assert.ok(balanced.shoulders/balanced.chest<1.17);
+assert.ok(balanced.waist/balanced.belly>.83);
+assert.ok(balanced.forearm/balanced.biceps<1.42);
+assert.deepEqual(contrasts,copyOfContrasts);
+assert.ok(originalDefinition(old,{...base,waist:78,belly:125})<originalDefinition(old,base)/2);
+assert.equal(originalDefinition({...old,definition:73},contrasts),73);
+for(const [key,low,high] of [['waist',49,165],['shoulders',31,72],['thigh',31,95],['forearm',14,46]]) {
+  let prev=null;
+  for(let n=low;n<=high;n+=.2) {
+    const current=originalProportions({...base,[key]:n});
+    if(prev) {
+      assert.ok(current[key]>=prev[key]-1e-8,key+' responds in the right direction');
+      for(const field of Object.keys(current)) assert.ok(Math.abs(current[field]-prev[field])<.009,field+' smooth on '+key);
+    }
+    prev=current;
+  }
+}
 const measured=editFigureSize(old,'biceps',34);
 const heavier=editFigureSize({...measured,followWeight:true},'weight',115);
 assert.equal(figureMeasurements(heavier).biceps,34);
@@ -120,6 +142,7 @@ for(let angle=0;angle<360;angle+=45) {
   if(!side) seed(241,281);
   if(side) {
     seed(249,323,'core');seed(220,185,'core');seed(256,239,'core');
+    seed(255,259,'core');seed(280,259,'core');seed(250,190,'core');
     seed(278,239,'core');seed(228,431,'quads');
   }
   if(!angle) for(let x=182;x<=205;x++) seed(x,529,'quads');
@@ -134,6 +157,9 @@ for(let angle=0;angle<360;angle+=45) {
   if(!side) assert.equal(group(241,281),'');
   if(side) {
     assert.equal(group(249,323),'forearms');
+    assert.equal(group(255,259),'forearms');
+    assert.equal(group(280,259),'triceps');
+    assert.equal(group(250,190),'shoulders');
     assert.equal(group(220,185),'chest');
     assert.equal(group(256,239),'biceps');
     assert.equal(group(278,239),'triceps');
