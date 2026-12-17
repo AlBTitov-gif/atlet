@@ -5,6 +5,7 @@ import { debounce, uid } from './utils.js';
 import { photosForExport, storePhotos, saveImportBackup, clearPhotoStorage, discardPortrait, storedPortrait, validPortraitFit } from './photos.js';
 import { alignSportDuration } from './activity.js';
 import { characterSettings } from './character.js';
+import { checkedLabs } from './health.js';
 
 const KEY = 'atlet.state.v1';
 const BACKUP_KEY = 'atlet.backup.v1';
@@ -51,6 +52,7 @@ export function defaultState() {
     programs: [],
     workouts: [],
     measurements: [],
+    labs: [],
     photos: [],
     portrait: null,
     freePortrait: null,
@@ -130,6 +132,7 @@ export function migrate(data) {
   next.programs = Array.isArray(data.programs) ? data.programs : [];
   next.workouts = Array.isArray(data.workouts) ? data.workouts : [];
   next.measurements = Array.isArray(data.measurements) ? data.measurements : [];
+  next.labs = Array.isArray(data.labs) ? data.labs : [];
   next.photos = Array.isArray(data.photos) ? data.photos : [];
   next.session = data.session && data.session.workout && Array.isArray(data.session.workout.items)
     ? data.session
@@ -270,6 +273,7 @@ export function inspectBackup(text) {
         !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.data))) throw new Error('В копии повреждён портрет персонажа');
   }
   if (data.measurements.some(m => !m || !validId(m.id) || !validDate(m.date))) throw new Error('Повреждена структура замеров');
+  data.labs = checkedLabs(data.labs === undefined ? [] : data.labs);
   if (data.photos.some(p => !p || !validId(p.id) || !validDate(p.date) || typeof p.data !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(p.data))) throw new Error('В резервной копии недоступны или повреждены фото');
   return data;
 }

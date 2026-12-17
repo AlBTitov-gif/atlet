@@ -155,7 +155,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="export-data">
           <span class="list__icon">${icon('download', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">Экспорт резервной копии</span>
-            <span class="list__sub">История, настройки, фото${state.portrait || state.freePortrait ? ' и сохранённые лица' : ''}</span></span>
+            <span class="list__sub">История, анализы, настройки, фото${state.portrait || state.freePortrait ? ' и сохранённые лица' : ''}</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
         <button class="list__row" data-action="import-data">
@@ -220,7 +220,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.12.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.13.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -271,7 +271,7 @@ export function editProfileSheet(onSaved) {
           <button data-g="f" class="${s.gender === 'f' ? 'is-on' : ''}">Женский</button>
         </div></div>
       <div class="field" style="margin-top:12px"><div class="field__label">Год рождения</div>
-        <input class="input" type="number" inputmode="numeric" data-field="birthYear" value="${s.birthYear || ''}" placeholder="1995" maxlength="4"></div>`,
+        <input class="input" type="number" inputmode="numeric" data-field="birthYear" value="${num(s.birthYear) || ''}" placeholder="1995" maxlength="4"></div>`,
     foot: `<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-save>Сохранить</button>`,
   });
   let gender = s.gender || 'm';
@@ -282,12 +282,15 @@ export function editProfileSheet(onSaved) {
     });
   }
   sh.el.querySelector('[data-save]').addEventListener('click', () => {
+    const birthYear = num(sh.el.querySelector('[data-field="birthYear"]').value);
+    const year = new Date().getFullYear();
+    if (birthYear && (!Number.isInteger(birthYear) || birthYear > year || birthYear < year - 125)) return toast('Проверьте год рождения','danger');
     if(!saveProfileFields({
       name: sh.el.querySelector('[data-field="name"]').value.trim().slice(0, 30),
       height: num(sh.el.querySelector('[data-field="height"]').value),
       weight: num(sh.el.querySelector('[data-field="weight"]').value),
       gender,
-      birthYear: num(sh.el.querySelector('[data-field="birthYear"]').value),
+      birthYear,
     })) return;
     sh.close('save');
     refresh();
@@ -381,9 +384,9 @@ export function installHelpSheet() {
 export function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.12.0',
+    sub: 'Дневник тренировок v2.13.0',
     body: `<div class="about">
-      <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
+      <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
       <div class="tiny" style="line-height:1.7">
         • Работает офлайн, данные в вашем телефоне<br>
@@ -484,7 +487,7 @@ export function doImport() {
     try {
       const text = await file.text();
       const data = inspectBackup(text);
-      const ok = await confirmDialog({ title: 'Восстановить эту копию?', text: `В файле: ${data.workouts.length} тренировок, ${data.programs.length} программ, ${data.measurements.length} замеров и ${data.photos.length} фото. Текущие данные будут заменены. Перед заменой сохраним отдельную копию — её можно вернуть в профиле.`, ok: 'Восстановить', danger: false });
+      const ok = await confirmDialog({ title: 'Восстановить эту копию?', text: `В файле: ${data.workouts.length} тренировок, ${data.programs.length} программ, ${data.measurements.length} замеров, ${data.labs.length} анализов и ${data.photos.length} фото. Текущие данные будут заменены. Перед заменой сохраним отдельную копию — её можно вернуть в профиле.`, ok: 'Восстановить', danger: false });
       if (!ok) return;
       await loadPhotos().catch(() => {});
       await importJSON(text);
@@ -504,7 +507,7 @@ export async function restoreBeforeImport() {
     const text = await readImportBackup();
     if (!text) { toast('Копия появится после первого импорта'); return; }
     const data = inspectBackup(text);
-    const ok = await confirmDialog({ title: 'Вернуть данные до импорта?', text: `Будет восстановлено тренировок: ${data.workouts.length}, замеров: ${data.measurements.length}, фото: ${data.photos.length}. Текущее состояние также сохраним.`, ok: 'Вернуть', danger: false });
+    const ok = await confirmDialog({ title: 'Вернуть данные до импорта?', text: `Будет восстановлено тренировок: ${data.workouts.length}, замеров: ${data.measurements.length}, анализов: ${data.labs.length}, фото: ${data.photos.length}. Текущее состояние также сохраним.`, ok: 'Вернуть', danger: false });
     if (!ok) return;
     await importJSON(text);
     applyTheme();
@@ -537,7 +540,7 @@ export function progressGoalsSheet() {
 export async function doReset() {
   const ok = await confirmDialog({
     title: 'Удалить все данные?',
-    text: 'История тренировок, программы, замеры и фото будут удалены безвозвратно. Сначала лучше сделать резервную копию.',
+    text: 'История тренировок, программы, замеры, анализы и фото будут удалены безвозвратно. Сначала лучше сделать резервную копию.',
     ok: 'Удалить всё',
   });
   if (!ok) return;

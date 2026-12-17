@@ -772,3 +772,41 @@
   width: 100%;
   justify-content: center;
 }
+
+/* Состав тела и лабораторные показатели */
+.health-panel { min-width: 0; }
+.health-panel > summary { grid-template-columns: minmax(0,1fr) auto 12px; }
+.health-content { display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.health-content label { min-width: 0; display: grid; gap: 5px; }
+.health-content .input { min-width: 0; width: 100%; }
+.health-content .btn { white-space: normal; height: auto; min-height: 40px; }
+.health-profile { display: flex; align-items: center; gap: 6px; justify-self: start; }
+.health-grid, .health-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.health-tile, .health-callout, .health-trend { border-radius: var(--r-md); padding: 12px; background: var(--surface-2); }
+.health-tile, .health-item { text-align: left; min-width: 0; font-size: 12px; color: var(--text-2); line-height: 1.4; }
+.health-tile { display: flex; flex-direction: column; align-items: flex-start; }
+.health-tile > span { font-size: 13px; font-weight: 550; }
+.health-content strong { display: block; color: var(--text); font-size: 19px; font-weight: 700; margin: 3px 0; font-family: var(--font-num); }
+.health-content small { font-size: 12px; font-weight: 500; }
+.health-note, .health-pair { font-size: 12px; color: var(--text-2); line-height: 1.5; }
+.health-callout { background: var(--accent-soft); }
+.health-callout.has-flags { background: var(--warn-soft); }
+.health-callout > div { margin-top: 5px; }
+.health-guide { border-block: 1px solid var(--line); padding-block: 10px; }
+.health-guide summary { cursor: pointer; font-weight: 600; }
+.health-guide[open] summary { margin-bottom: 10px; }
+.health-guide a { display: inline-block; color: var(--accent); text-decoration: underline; }
+.health-guide p { margin: 10px 0; }
+.health-item, .health-pair, .health-facts > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.health-facts > div { margin: 4px 0; font-size: 13px; }
+.health-facts b { text-align: right; }
+.health-item { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.health-item > span { flex: 1; min-width: 0; }
+.health-item > svg { flex-shrink: 0; }
+.health-plot { display: block; margin-top: 6px; color: var(--accent); }
+.health-flag { color: var(--warn); font-weight: 700; }
+@media (max-width: 360px) {
+  .health-tile { padding: 9px; }
+  .health-content .btn { padding-inline: 6px; }
+  .health-item .health-plot { width: 48px; }
+}

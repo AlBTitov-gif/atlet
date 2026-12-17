@@ -26,6 +26,7 @@ import { stepsSyncStatus, autoSyncSteps } from '../stepsync.js';
 import { stepsTarget, enduranceTarget, historyStart, comparePeriods } from '../analytics.js';
 import { photoSource } from '../photos.js';
 import { PROGRESS_PERIODS, progressRange, periodBins } from '../periods.js';
+import { renderHealth } from './health.js';
 
 let period = 'month';
 const progressPanels = new Set();
@@ -61,6 +62,7 @@ export default function renderProgress() {
   const stepBins = bins.map(bin => ({ ...bin, steps: stepsInRange(bin.from, bin.to).total }));
   const bestStepsBin = Math.max(stepGoal, ...stepBins.map(b => b.steps));
   const syncStatus = stepsSyncStatus();
+  const health = renderHealth({from, to, steps, endurance, total, progressPanels});
 
   const body = `
     <div class="pad" style="margin-top:6px">
@@ -71,6 +73,7 @@ export default function renderProgress() {
     </div>
 
     <div class="pad activity-panels">
+      ${health.html}
       <details class="card activity-panel" data-progress-panel="endurance" ${progressPanels.has('endurance') ? 'open' : ''}>
         <summary>
           <span class="activity-panel__label">Спорт и кардио</span>
@@ -315,6 +318,7 @@ export default function renderProgress() {
                   <button class="btn btn--icon btn--soft" data-action="open-photo" aria-label="Добавить фото">${icon('camera', 19)}</button>`,
       }) + `<div class="view">${body}</div>`,
     mount() {
+      health.mount();
       mountAnatomy360(document,mMap);
       for (const button of document.querySelectorAll('[data-figure]')) {
         button.addEventListener('click', () => {

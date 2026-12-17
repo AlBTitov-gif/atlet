@@ -9,11 +9,13 @@ import {
   escapeHtml, uid, num, fmt, fmtDate, isoDate, haptic,
 } from '../utils.js';
 import { measurementSeries } from '../analytics.js';
+import { BODY_INPUTS } from '../health.js';
 import { sheet, toast, refresh, confirmDialog, promptDialog } from '../ui.js';
 
 export const MEASURE_FIELDS = [
-  { id: 'height', label: 'Рост', unit: 'см', icon: 'ruler', step: 0.1 },
+  { id: 'height', label: 'Рост', unit: 'см', icon: 'ruler', step: 0.1, max: 300 },
   { id: 'weight', label: 'Вес', unit: 'кг', icon: 'scale', step: 0.1 },
+  ...BODY_INPUTS.slice(2, 7).map(([id,label,unit,max]) => ({id,label,unit,max,icon:'target',step:0.01})),
   { id: 'neck', label: 'Шея', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'shoulders', label: 'Ширина плеч', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'chest', label: 'Грудь', unit: 'см', icon: 'ruler', step: 0.5 },
@@ -28,7 +30,6 @@ export const MEASURE_FIELDS = [
   { id: 'calf', label: 'Голень', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'ankle', label: 'Щиколотка', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'inseam', label: 'Длина ноги', unit: 'см', icon: 'ruler', step: 0.5 },
-  { id: 'bodyfat', label: 'Жир', unit: '%', icon: 'target', step: 0.5 },
 ];
 
 export const PHOTO_TYPES = { front: 'Спереди', side: 'Сбоку', back: 'Сзади', other: 'Другое' };
@@ -56,7 +57,7 @@ export function openMeasureSheet(onSaved) {
       ${MEASURE_FIELDS.map(
         (f) => `<div class="field">
           <div class="field__label">${f.label}${f.unit ? `, ${f.unit}` : ''}</div>
-          <input class="input" type="number" inputmode="decimal" step="${f.step}" min="0" max="999"
+          <input class="input" type="number" inputmode="decimal" step="${f.step}" min="0" max="${f.max || 999}"
             data-field="${f.id}" value="" placeholder="${last[f.id] ? num(last[f.id]) : ''}">
         </div>`
       ).join('')}
@@ -78,6 +79,7 @@ export function openMeasureSheet(onSaved) {
     for (const f of MEASURE_FIELDS) {
       const el = sh.el.querySelector(`[data-field="${f.id}"]`);
       const v = num(el?.value);
+      if (el.validity.badInput || (el.value && (v <= 0 || v > (f.max || 999)))) return toast('Проверьте поле «' + f.label + '»', 'danger');
       if (v > 0) {
         vals[f.id] = v;
         any = true;
@@ -161,7 +163,9 @@ function openMeasureEdit(m,onChange) {
   sh.el.querySelector('[data-save]').addEventListener('click', () => {
     const updated={...m,updatedAt:Date.now()};
     for (const f of MEASURE_FIELDS) {
-      const v = num(sh.el.querySelector(`[data-field="${f.id}"]`)?.value);
+      const el = sh.el.querySelector(`[data-field="${f.id}"]`);
+      const v = num(el.value);
+      if (el.validity.badInput || (el.value && (v <= 0 || v > (f.max || 999)))) return toast('Проверьте поле «' + f.label + '»', 'danger');
       if (v>0) updated[f.id]=v;
       else delete updated[f.id];
     }
