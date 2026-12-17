@@ -13,11 +13,24 @@
 .oc-model {position:sticky;top:10px;background:#0a0d11;z-index:1;overflow:hidden}
 .oc-bar,.oc-heading,.oc-stepper,.oc-number {display:flex;align-items:center}
 .oc-heading,.oc-bar {justify-content:space-between}
-.oc-bar {padding:14px 16px 0;gap:8px}
+.oc-bar {padding:14px 16px 0;gap:8px;container-type:inline-size}
 .oc-bar,.oc-bar button,.oc-heading button,.oc-number {font-size:13px;font-variant-numeric:tabular-nums}
 .oc-bar button,.oc-heading button {padding:7px 12px;min-height:34px}
 .oc-angle {color:var(--quiet);font-weight:600;flex:1;min-width:0}
-.oc-bar button[data-expand] {display:grid;place-items:center;flex:none;width:34px;padding:0}
+.oc-bar button[data-expand],.oc-revisions button {display:grid;place-items:center;flex:none;width:34px;padding:0}
+.oc-revisions {display:flex;flex:none;gap:2px}
+.oc-revisions button {color:var(--ink);border:0;background:transparent}
+.oc-revisions button:disabled {color:#687485;cursor:default;background:transparent}
+.oc-revisions [data-redo-fit] svg {transform:scaleX(-1)}
+.oc-inspect .oc-revisions {display:none}
+@container(max-width:302px) {
+  .oc-layout>.oc-model .oc-angle [data-direction] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+@container(max-width:262px) {
+  .oc-layout>.oc-model .oc-bar button[data-pair] {padding-inline:6px}
+  .oc-revisions {gap:0}
+  .oc-revisions button {width:29px}
+}
 .oc-bar [data-expand] path+path,.oc-inspect [data-expand] path:first-child {display:none}
 .oc-inspect [data-expand] path+path {display:block}
 .oc-stage {position:relative;display:flex;align-items:center;justify-content:center;gap:2%;padding:0 2%;

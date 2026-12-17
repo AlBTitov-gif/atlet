@@ -89,13 +89,21 @@ export function mountOriginalEditor(root,options={}) {
   let queued=0,sequence=0;
   const samples={chest:92,back:76,shoulders:35,biceps:82,triceps:47,forearms:22,
     core:52,glutes:67,quads:100,hamstrings:58,calves:18};
+  const revisionIcon=`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M8 5 3 10l5 5 M4 10h10a6 6 0 0 1 6 6v2"/>
+  </svg>`;
   const items=(keys,prefix,names)=>keys.map(k=>`<button type="button" data-${prefix}="${k}">${names[k]}</button>`).join('');
   const samplesTitle=options.load?'Моя нагрузка':'Пример по группам';
   const levels=[0,25,50,75,100];
   root.innerHTML=`<div class="oc-layout">
     <div class="oc-model">
       <div class="oc-bar">
-        <span class="oc-angle"></span>
+        <span class="oc-angle"><span data-direction></span><span data-degrees></span></span>
+        <div class="oc-revisions">
+          <button type="button" data-undo-fit aria-label="Отменить изменение фигуры" title="Отменить изменение" disabled>${revisionIcon}</button>
+          <button type="button" data-redo-fit aria-label="Повторить изменение фигуры" title="Повторить изменение" disabled>${revisionIcon}</button>
+        </div>
         <button type="button" data-pair aria-pressed="false">Сравнить</button>
         <button type="button" data-expand aria-haspopup="dialog" aria-label="Увеличить фигуру" title="Увеличить фигуру">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -247,13 +255,52 @@ export function mountOriginalEditor(root,options={}) {
     previous=history.value && history.value!=='reference'?options.atDay(history.value):null;
     queue();
   });
+  // Size edits replace their draft instead of mutating it. Reuse those
+  // snapshots for local undo without retaining images, diary entries or
+  // controls such as the viewing angle and the active heat preview.
+  const snapshot=()=>({follow,user,lastAuto,look,keepSize});
+  const past=[],future=[];
+  const undo=one('[data-undo-fit]'),redo=one('[data-redo-fit]');
+  let dragging=null;
+  function refreshHistory() {
+    undo.disabled=!past.length;
+    redo.disabled=!future.length;
+  }
+  function record(before,slider=null) {
+    const after=JSON.stringify(snapshot());
+    if(JSON.stringify(before)===after) return;
+    if(!slider || slider!==dragging) {
+      past.push(before);
+      if(past.length>40) past.shift();
+    } else if(JSON.stringify(past.at(-1))===after) {
+      past.pop();
+      slider=null;
+    }
+    dragging=slider;
+    future.length=0;
+    refreshHistory();
+  }
+  function revise(forward) {
+    const from=forward?future:past;
+    if(!from.length) return;
+    dragging=null;
+    (forward?past:future).push(snapshot());
+    ({follow,user,lastAuto,look,keepSize}=from.pop());
+    refreshHistory();refreshColors();refreshFields();queue();
+  }
+  root.addEventListener('keydown',e=>{
+    if(dialog.open || e.altKey || !(e.ctrlKey || e.metaKey) || e.target.matches('[data-size]')) return;
+    if(e.code!=='KeyZ' && e.code!=='KeyY') return;
+    e.preventDefault();
+    revise(e.code==='KeyY' || e.shiftKey);
+  });
   function pin() {
     // All edits replace their draft. Hold the exact settings, sizes and
     // colours for this comparison only, including a manual alternative.
     if(!reference) history.add(new Option('Образец','reference'),1);
     reference={
       sizes:measurements(),settings:styled(follow?byProfile:user),
-      readings:plateReadings(follow?byProfile:user,readings),follow,user,lastAuto,look,keepSize
+      readings:plateReadings(follow?byProfile:user,readings),...snapshot()
     };
     history.hidden=false;
     history.value='reference';
@@ -395,14 +442,16 @@ export function mountOriginalEditor(root,options={}) {
         one('[data-plain]').hidden=!heat;
       } finally {
         if(id===sequence) {
-          one('.oc-angle').textContent=plateViews[frame]+' · '+frame*45+'°';
+          one('[data-direction]').textContent=plateViews[frame]+' · ';
+          one('[data-degrees]').textContent=frame*45+'°';
           for(const b of root.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed',String(Number(b.dataset.view)===frame));
           current.setAttribute('aria-busy','false');
         }
       }
     });
   }
-  function change(key,n) {
+  function change(key,n,slider) {
+    const before=snapshot();
     if(follow) {
       const sizes=measurements();
       if(user.followWeight) lastAuto=user;
@@ -411,10 +460,15 @@ export function mountOriginalEditor(root,options={}) {
     }
     if(user.followWeight) lastAuto=user;
     user=editOriginalSize(user,key,n);
+    record(before,slider);
     refreshFields();queue();
   }
   for(const {input,key,release} of fields) {
-    input.addEventListener('input',()=>change(key,Number(input.value)));
+    input.addEventListener('input',()=>change(key,Number(input.value),input));
+    // A continuous movement of the thumb is one change.
+    for(const event of ['change','blur','pointerdown','pointercancel']) {
+      input.addEventListener(event,()=>{dragging=null;});
+    }
     release.addEventListener('click',()=>{change(key,null);input.focus({preventScroll:true});});
   }
   for(const input of root.querySelectorAll('[data-size]')) {
@@ -460,6 +514,7 @@ export function mountOriginalEditor(root,options={}) {
     const button=e.target.closest('button');
     if(!button || !root.contains(button)) return;
     const d=button.dataset;
+    if('undoFit' in d || 'redoFit' in d) return revise('redoFit' in d);
     if('retry' in d) return queue();
     if('plain' in d) {light('off');queue();return;}
     if(d.toSize) return focusSize(d.toSize);
@@ -474,9 +529,10 @@ export function mountOriginalEditor(root,options={}) {
       one('.oc-color-title').scrollIntoView({block:'start',inline:'nearest'});
       return;
     }
+    const before=snapshot();
     if(d.tone || 'clearColors' in d) {
       look=d.tone?originalLook({...look,[d.tone]:d.shade}):undefined;
-      refreshColors();queue();return;
+      record(before);refreshColors();queue();return;
     }
     if(d.part) return region(d.part);
     if(d.rotate) return turn(Number(d.rotate));
@@ -511,6 +567,7 @@ export function mountOriginalEditor(root,options={}) {
         dimensions:lastAuto?.dimensions||measurements(),manual:user});
       follow=false;
     } else return;
+    record(before);
     refreshFields();queue();
   });
   options.apply?.addEventListener('click',()=>{

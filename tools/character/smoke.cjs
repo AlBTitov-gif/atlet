@@ -132,6 +132,16 @@ async function checkOriginal(p,button,saved) {
   await change('[data-pair]');
   await change('[data-pin]');
   assert.match(await editor.locator('[data-pin]').innerText(),/Обновить образец/);
+  const ownWaist=await size('waist');
+  await change('[data-bodyshape=full]');
+  const larger=await size('waist');
+  assert.notEqual(ownWaist,larger);
+  await change('[data-undo-fit]');
+  assert.equal(await size('waist'),ownWaist);
+  await change('[data-redo-fit]');
+  assert.equal(await size('waist'),larger);
+  await change('[data-undo-fit]');
+  assert.equal(await size('waist'),ownWaist);
   const allowUpdate=()=>p.evaluate(()=>window.dispatchEvent(new Event('atlet-before-update',{cancelable:true})));
   assert.equal(await allowUpdate(),false);
   await p.locator('#original-male-editor .sheet__mask').dispatchEvent('click');
