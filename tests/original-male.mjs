@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { state, migrate } from '../js/store.js';
 import { characterOptions, figureMeasurements, editFigureSize } from '../js/character.js';
 import { originalDefinition, originalProportions, originalPixels, originalSurface } from '../js/character/original.js';
+import { calibrateOriginalMap } from '../js/character/original-canvas.js';
+import { muscleLayers } from '../js/anatomy-regions.js';
 import { savedOriginal } from '../js/views/original-figure.js';
 import { anatomy360Html } from '../js/anatomy360.js';
 
@@ -16,7 +18,12 @@ const original=anatomy360Html({},'goal',null,saved);
 assert.equal(original.match(/class="f360-frame__body"/g).length,8);
 assert.match(original,/data-heat/);
 assert.doesNotMatch(original,/f360-athlete/);
-const html=anatomy360Html({},'goal',null,{...saved,native:false});
+state.settings.originalMale={...old};
+const fit=savedOriginal();
+assert.equal(fit.native,false,'keep the editor masks after saving the original preset');
+assert.deepEqual(fit.sizes,base);
+const html=anatomy360Html({},'goal',null,fit);
+delete state.settings.originalMale;
 assert.match(html,/f360-original/);
 assert.doesNotMatch(html,/f360-athlete/);
 assert.equal(html.match(/data-goto=/g).length,8);
@@ -53,10 +60,90 @@ for(let frame=0;frame<8;frame++) {
   assert.notEqual(out,pixels);
   assert.equal(out.length,pixels.length);
   assert.equal(out.includes(0),false,'invalid sample at '+45*frame);
-  assert.deepEqual(out.subarray(0,80*480*4),pixels.subarray(0,80*480*4));
+  assert.deepEqual(out.subarray(0,115*480*4),pixels.subarray(0,115*480*4));
 }
 assert.deepEqual(originalPixels(pixels,{...base,biceps:43},0).slice(470*480*4),pixels.slice(470*480*4));
 assert.deepEqual(pixels,before);
+
+// Synthetic hand markers on both sides of the source. A short arm and
+// shorter inseam used to expose a second set of fingers below each palm.
+const short={...base,armLength:47,inseam:67};
+const markers=new Uint8ClampedArray(pixels.length);
+for(let y=392;y<=432;y++) for(let x=20;x<=92;x++) {
+  for(const col of [x,479-x]) markers[(y*480+col)*4]=255;
+}
+for(const frame of [0,1,3,4,5,7]) {
+  const image=originalPixels(markers,short,frame);
+  const rows=[];
+  for(let y=330;y<500;y++) {
+    const row=image.subarray(y*480*4,(y+1)*480*4);
+    if(row.some((v,k)=>k%4===0 && v>128)) rows.push(y);
+  }
+  assert.ok(rows.length>=39 && rows.length<=43,'one set of fingertips in frame '+frame);
+  assert.ok(rows.at(-1)<=415 && rows.at(-1)-rows[0]===rows.length-1);
+}
+
+// Trace the near forearm with a separate colour. No background garment
+// may cut across this marker where a short arm passes over a low waist.
+for(const frame of [2,6]) {
+  const at=(x,y)=>(480*y+(frame===6?479-x:x))*4;
+  const side=new Uint8ClampedArray(pixels.length);
+  for(let y=214;y<420;y++) for(let x=180;x<306;x++) {
+    const k=at(x,y);
+    side[k]=y>311?55:165;
+    side[k+1]=x>241 && x<265 && y<=352 ? 232:35;
+  }
+  const out=originalPixels(side,short,frame);
+  for(let y=272;y<=325;y++) {
+    assert.ok(out[at(252,y)+1]>192,'forearm interrupted at row '+y+' in frame '+frame);
+  }
+}
+
+// Deliberately leave holes in a synthetic muscle surrounded by a dark
+// background. Colour can spread through skin, but not through the shorts,
+// fingertips, face or foot. Use both near-arm occlusion directions.
+for(let angle=0;angle<360;angle+=45) {
+  const n=480*800;
+  const skin=new Uint8ClampedArray(n*4);
+  const zone=new Uint8Array(n),opacity=new Uint8Array(n);
+  const keys=['',...muscleLayers(angle).map(l=>l.muscle)];
+  const at=(x,y)=>y*480+(angle>180?479-x:x);
+  const seed=(x,y,muscle)=>{
+    const j=at(x,y);
+    skin.set([186,150,120,255],j*4);
+    if(muscle) {zone[j]=keys.indexOf(muscle);opacity[j]=255;}
+  };
+  const side=angle===90 || angle===270;
+  seed(240,80,'core');seed(230,711,'calves');seed(side?238:70,398,'forearms');
+  for(let x=225;x<240;x++) seed(x,281,x===225?'core':null);
+  skin.set([105,105,105,255],4*at(240,281));
+  if(!side) seed(241,281);
+  if(side) {
+    seed(249,323,'core');seed(220,185,'core');seed(256,239,'core');
+    seed(278,239,'core');seed(228,431,'quads');
+  }
+  if(!angle) for(let x=182;x<=205;x++) seed(x,529,'quads');
+  const originalSkin=skin.slice();
+  calibrateOriginalMap(skin,{zone,opacity,keys},angle);
+  const group=(x,y)=>keys[zone[at(x,y)]];
+  const alpha=(x,y)=>opacity[at(x,y)];
+  assert.deepEqual(skin,originalSkin);
+  for(const [x,y] of [[240,80],[230,711],[side?238:70,398],[240,281]]) assert.equal(group(x,y),'');
+  assert.equal(group(239,281),'core');
+  assert.equal(alpha(239,281),255);
+  if(!side) assert.equal(group(241,281),'');
+  if(side) {
+    assert.equal(group(249,323),'forearms');
+    assert.equal(group(220,185),'chest');
+    assert.equal(group(256,239),'biceps');
+    assert.equal(group(278,239),'triceps');
+    assert.equal(group(228,431),'');
+  }
+  if(!angle) {
+    assert.ok(alpha(182,529)>0 && alpha(182,529)<alpha(192,529));
+    assert.equal(alpha(205,529),255);
+  }
+}
 
 state.settings.character={model:'m',source:'free',build:'slim'};
 state.settings.originalMale={model:'m',source:'profile',autoBuild:true};

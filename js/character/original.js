@@ -81,7 +81,11 @@ function plateOutline(r,guide,index) {
   const upper=1+(r.biceps-1)*(r.biceps<1?.66:.84);
   const wrist=1+(r.wrist-1)*.76;
   const palm=clampPlate(.46+.25*r.wrist+.29*r.shoulders,.86,1.08);
-  const girths=[[94,1],[116,r.neck],[133,(r.neck+shoulder)*.5],[158,shoulder],
+  // The jaw ends at y=109 in profile and y=113 in the rear oblique
+  // view. Only widen the neck below this line, never the face or hair.
+  const neck=1+(r.neck-1)*(side?.76:1);
+  const girths=[[114,1],[118,1+(neck-1)*.2],[127,neck],
+    [135,.72*neck+.28*shoulder],[158,shoulder],
     [180,shoulder],[213,r.chest],[236,r.chest*.84+.16*waist],
     [269,waist],[299,belly],[317,belly*.88+hips*.12],[344,belly*.52+hips*.48],
     [374,hips],[397,hips]];
@@ -101,11 +105,12 @@ function plateOutline(r,guide,index) {
   // Give wide torsos enough clearance up to the elbow, then let the hand
   // follow the limb as a unit. Retain the framing of all eight directions.
   const spread=(shoulder-1)*(diagonal?74:96);
-  const extra=Math.max(0,(Math.max(belly,waist)-1)*52+(r.forearm-1)*19-spread-15);
+  const clearance=(Math.max(belly,waist)-1)*39+(r.forearm-1)*14-11;
+  const extra=Math.max(0,clearance-spread);
   function armShift(y,sign) {
-    const drift=spread+extra*easePlate(183,276,y)+reach*(diagonal?.36:.52)*easePlate(185,353,y);
-    const safe=diagonal?22:3;
-    return sign*(drift-Math.max(0,drift-safe)*easePlate(266,361,y));
+    const drift=spread+extra*easePlate(158,248,y)+reach*(diagonal?.36:.52)*easePlate(172,360,y);
+    const safe=diagonal?19:3;
+    return sign*(drift-Math.max(0,drift-safe)*easePlate(198,371,y));
   }
   function slice(y) {
     const sy=rowValue(y,torsoY),ay=rowValue(y,armY);
@@ -120,7 +125,8 @@ function plateOutline(r,guide,index) {
       if(!pelvis) return body(x);
       const column=side || x<guide.hip?1:2;
       const axis=rowValue(sy,guide.leg,column);
-      const stance=side?0:((hips-1)*.54+(r.thigh-1)*.46)*(.4+.6*easePlate(708,495,sy));
+      const travel=(hips-1)*.59+(r.thigh-1)*.41;
+      const stance=side?0:travel*(travel>0?.53:.86)*(.29+.71*easePlate(724,432,sy));
       const delta=(axis-guide.hip)*stance;
       const anchor=center+move+(axis-center)*width;
       const dst=anchor+pelvis*(axis+delta-anchor);
@@ -145,7 +151,11 @@ function plateOutline(r,guide,index) {
       // its own length axis, then re-cover the occluded strip on the body.
       const shift=.16*delta+.21*behind;
       const armLeft=mid+shift-(mid-start)*armScale;
-      const lower=easePlate(281,313,sy);
+      // The arm and the waistband may be separated by over 50 source
+      // rows. Hand off to independent sampling before either one reaches
+      // the shorts. Interpolating their y-coordinates through the hem
+      // would otherwise put a band of fabric across a foreshortened arm.
+      const lower=easePlate(201,250,Math.min(ay,sy));
       const mask=easePlate(145,207,sy)*easePlate(465,365,sy);
       const origin=front+delta;
       const rear=back+behind;
@@ -165,11 +175,14 @@ function plateOutline(r,guide,index) {
         p[0]=base+mask*(joined-base);
         p[1]=sy+(ay-sy)*weight*inner*(1-lower);
         p[2]=u;p[3]=ay;
-        p[4]=easePlate(282,315,sy);
+        p[4]=easePlate(190,219,ay)*easePlate(172,205,sy);
       };
     }
     const joint=easePlate(168,233,sy);
-    const span=joint*easePlate(457,439,ay);
+    // A short arm can finish before the torso row passes the fingertips.
+    // Keep sampling the arm at its own height until BOTH layers are clear,
+    // otherwise switching back to the leg mapping draws a second hand.
+    const span=joint*easePlate(457,439,Math.min(ay,sy));
     const arms=[-1,1].map((sign,i)=>{
       const axis=rowValue(ay,guide.arm,i+1);
       const next=axis+armShift(ay,sign);
@@ -289,7 +302,9 @@ export function originalSurface(image,sizes,frame,settings={model:'m'}) {
 // either layer moves. The outline is in source coordinates, including the
 // gap under the thumb and the fingertips extending past the hem.
 const palmOutline=[
-  [208,237,301],[254,249,287],[276,245,285],[300,242,282],[318,242,276],[328,241,271],[336,240,268],
+  [190,238,300],[203,239,300],[222,239,296],[238,240,292],[245,241,289],
+  [250,244,287],[255,250,286],[260,253,285],[270,249,285],[280,245,284],
+  [290,243,283],[300,242,281],[310,242,279],[318,242,276],[328,241,271],[336,240,268],
   [346,238,263],[354,236,261],[358,232,261],[360,225,261],[366,220,257],
   [370,216,257],[374,216,256],[378,212,255],[382,209,255],[386,208,254],
   [388,209,254],[389,224,254],[400,221,252],[412,218,250],[422,216,247],
@@ -297,9 +312,10 @@ const palmOutline=[
 ];
 const palmTips=[[215,425],[219,427],[222,423],[225,435],[229,438],
   [231,432],[233,436],[236,436],[239,428],[242,431],[245,424],[248,421]];
-function palmAlpha(x,y) {
-  if(y<208 || y>439 || x<204 || x>302) return 0;
-  const left=rowValue(y,palmOutline),right=rowValue(y,palmOutline,2);
+export function profileArmCoverage(x,y) {
+  if(y<190 || y>439 || x<204 || x>302) return 0;
+  const inset=easePlate(300,320,y)*easePlate(372,355,y);
+  const left=rowValue(y,palmOutline)+inset,right=rowValue(y,palmOutline,2)-easePlate(324,300,y)-1.25*inset;
   let alpha=easePlate(left-1.6,left+.9,x)*easePlate(right+1.5,right-.9,x);
   if(y>379 && y<389) {
     const edge=rowValue(y,[[379,224],[382,219],[386,216],[389,212]]);
@@ -337,6 +353,29 @@ function profileFabric(image,read) {
       }
     }
   }
+  // Rebuild the surface behind the forearm up to the elbow. The side
+  // illustration has no visible lower back in this region. Use nearby
+  // torso and waistband samples, never the arm that covers them.
+  for(let y=218;y<=345;y++) {
+    const left=Math.floor(rowValue(y,palmOutline))-6;
+    const right=Math.floor(rowValue(y,plateGuides[2].profile,4));
+    const start=easePlate(218,249,y)*easePlate(345,331,y);
+    const skin=read(Math.min(230,left-1),Math.min(318,y));
+    for(let x=left;x<right;x++) {
+      const amount=start*easePlate(left,left+6,x)*easePlate(right,right-3,x);
+      const t=clampPlate((x-left)/(right-left),0,1);
+      const depth=.99+.08*Math.sin(t*Math.PI)-.14*t;
+      const hem=y-(321-(x-235)*.213);
+      const band=read(222,Math.round(325+clampPlate(hem,1,28)));
+      const fabricWeight=easePlate(-1.4,1.7,hem);
+      const k=read(x,y);
+      for(let j=0;j<3;j++) {
+        const torso=image[skin+j]*depth;
+        const layer=torso+(image[band+j]*(.96+.1*t)-torso)*fabricWeight;
+        fabric[k+j]+=(layer-fabric[k+j])*amount;
+      }
+    }
+  }
   return fabric;
 }
 
@@ -368,10 +407,11 @@ export function originalPixels(image,sizes,frame) {
   const guide=plateGuides[index];
   const slice=plateOutline(r,guide,index);
   const out=new Uint8ClampedArray(image.length),p=[0,0,0,0,0];
+  out.set(image.subarray(0,115*plateW*4));
   const read=(x,y)=>(y*plateW+(mirrored?plateW-1-x:x))*4;
   const layer=index===2?profileFabric(image,read):image;
   const edge=index===2?abdomenEdge(image,read,easePlate(1,1.4,r.belly)):null;
-  for(let y=0;y<plateH;y++) {
+  for(let y=115;y<plateH;y++) {
     const map=slice(y);
     for(let x=0;x<plateW;x++) {
       map(x,p);
@@ -389,7 +429,7 @@ export function originalPixels(image,sizes,frame) {
         out[dest+k]=a+(b-a)*fy;
       }
       if(index===2 && (p[4] || dy>281) && dy<525 && x>148 && x<342) {
-        const a=p[4]*palmAlpha(p[2],p[3]);
+        const a=p[4]*profileArmCoverage(p[2],p[3]);
         const xx=Math.floor(p[2]),yy=Math.floor(p[3]);
         const ix=read(xx,yy),jx=ix+(mirrored?-4:4);
         const u=p[2]-xx,v=p[3]-yy;

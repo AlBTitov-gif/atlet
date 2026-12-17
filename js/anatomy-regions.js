@@ -19,7 +19,7 @@ const splitContours = {
   },
 };
 
-const MASK_PRIORITY = ['shoulders', 'arms_lo', 'arms_up', 'chest', 'back', 'core', 'glutes', 'legs_up', 'legs_lo'];
+export const MASK_PRIORITY = ['shoulders', 'arms_lo', 'arms_up', 'chest', 'back', 'core', 'glutes', 'legs_up', 'legs_lo'];
 
 // Standalone files have an opaque origin in some browsers. Embed the classic
 // view as well, so switching from the 3D figure never needs a local web server.

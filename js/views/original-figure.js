@@ -13,9 +13,9 @@ export function savedOriginal() {
   if(!malePlateAvailable()) return null;
   const saved=state.settings.originalMale || {source:'free',build:'fit'};
   const c=characterSettings({...saved,model:'m'});
-  // No overrides: use the very same eight plates and CSS masks as before
-  // customisation, without waiting for any geometry or canvas work.
-  const native=c.source==='free' && c.build==='fit' && c.definition==null && !Object.keys(c.dimensions).length;
+  // Untouched profiles start with the pre-editor CSS map. After saving
+  // any build, use the same calibrated colour boundaries as the editor.
+  const native=!state.settings.originalMale;
   return {c,native,sizes:figureMeasurements(c,c.source==='profile'?ownerMeasurements():{})};
 }
 

@@ -1,5 +1,5 @@
-import { anatomyImage,muscleLayers } from '../anatomy-regions.js';
-import { originalPixels,originalSurface } from './original.js';
+import { anatomyImage,muscleLayers,MASK_PRIORITY } from '../anatomy-regions.js';
+import { originalPixels,originalSurface,profileArmCoverage } from './original.js';
 
 // Keep the old 480 × 800 artwork at native resolution. Reuse decoded plates
 // but never read back the canvas that was already changed by another edit.
@@ -41,9 +41,17 @@ function originalSource(image) {
 const plateMaps=new Map();
 async function originalMap(angle,number) {
   if(plateMaps.has(angle)) return plateMaps.get(angle);
+  const pending=buildOriginalMap(angle,number);
+  plateMaps.set(angle,pending);
+  try {return await pending;} catch(error) {plateMaps.delete(angle);throw error;}
+}
+async function buildOriginalMap(angle,number) {
   const layers=muscleLayers(angle);
-  const order=['shoulders','arms_lo','arms_up','chest','back','core','glutes','legs_up','legs_lo'];
-  const images=await Promise.all(order.map(key=>loadPlateAsset(number+'-'+key+'.png')));
+  const order=MASK_PRIORITY;
+  const names=order.map(key=>number+'-'+key+'.png');
+  const [body,images]=await Promise.all([loadPlateAsset(number+'-body.webp'),Promise.all(names.map(loadPlateAsset))]);
+  // Keep a compact two-byte-per-pixel index, not 72 decoded mask bitmaps.
+  for(const name of names) plateAssets.delete(name);
   const ctx=originalCanvas().getContext('2d',{willReadFrequently:true});
   const count=originalW*originalH;
   const zone=new Uint8Array(count),opacity=new Uint8Array(count);
@@ -68,9 +76,120 @@ async function originalMap(angle,number) {
       }
     }
   }
-  const map={zone,opacity,keys};
-  plateMaps.set(angle,map);
+  return calibrateOriginalMap(originalSource(body),{zone,opacity,keys},angle);
+}
+
+// Only the newly decoded map is writable. Keep the source pixels and
+// the shared layer list intact so a repeat render is identical.
+export function calibrateOriginalMap(source,map,angle) {
+  const {zone,opacity,keys}=map;
+  finishSkinMask(source,zone,opacity,angle);
+  if(angle===90 || angle===270) refineProfile(source,zone,opacity,keys,angle===270);
   return map;
+}
+
+// In both profiles the near arm covers the trunk and part of the thigh.
+// A few coarse legacy masks cross the arm outline. Use the same occlusion
+// as the geometry so those fragments cannot travel with the wrong layer.
+function refineProfile(source,zone,opacity,keys,mirrored) {
+  const index=name=>keys.indexOf(name);
+  const front=index('biceps'),back=index('triceps'),forearm=index('forearms');
+  const core=index('core'),chest=index('chest'),shoulder=index('shoulders');
+  for(let y=162;y<=439;y++) {
+    const row=y*originalW;
+    for(let x=188;x<=303;x++) {
+      const i=row+(mirrored?originalW-1-x:x);
+      const k=zone[i],a=profileArmCoverage(x,y);
+      const skin=source[i*4]>48 && source[i*4]-source[i*4+2]>=15;
+      if(!k && !skin) continue;
+      if(y>=353) {
+        if(a>.01 || k===forearm || keys[k]==='glutes') {
+          zone[i]=0;opacity[i]=0;
+        }
+      } else if(a>.12 && k!==shoulder) {
+        const split=263-10*Math.max(0,Math.min(1,(y-227)/37));
+        zone[i]=y>=266?forearm:x<split?front:back;
+        opacity[i]=Math.round(a*255);
+      } else if(k!==shoulder && x<254) {
+        const belt=321-(x-235)*.213;
+        if(x<240 && y<218-.014*(x-208)**2) {
+          zone[i]=chest;opacity[i]=255;
+        } else if(y>=196 && y<belt) {
+          zone[i]=core;opacity[i]=255;
+        } else if(y>=belt) {
+          zone[i]=0;opacity[i]=0;
+        }
+      } else if(y>=220 && (k===forearm || k===back || k===front || y>=311 && keys[k]==='glutes')) {
+        const flank=y<321-(x-235)*.213 || y<318 && skin;
+        zone[i]=flank?core:0;opacity[i]=flank?255:0;
+      }
+    }
+  }
+}
+
+// Stop the paint at a slanted wrist line and above each bare foot.
+// Coordinates are on the original illustrations, before changing shape.
+const wristLines=[[68,405,354,.52],[110,384,353,.54],null,[96,400,351,.5],[68,412,358,.5]];
+function paintLimit(angle,x,y) {
+  const view=Math.min(angle,360-angle)/45;
+  if(angle>180) x=originalW-1-x;
+  if(y<114 || y>694) return 0;
+  if(y>=680) return Math.max(0,Math.min(1,(view===3?694:690)-y));
+  if(y<325 || y>=441) return 1;
+  if(view===2) {
+    return y>=353 && (y<=425 || profileArmCoverage(x,y)>.01)?0:1;
+  }
+  if(x>149 && x<330) return y>=336 && y<=417?0:1;
+  const [left,right,h,tilt]=wristLines[view];
+  const cut=h+Math.min(10,tilt*(x<240?x-left:right-x));
+  return Math.min(1,Math.max(0,cut+1-y));
+}
+
+// Preserve a quiet area over each kneecap. The old holes were jagged
+// and touched the silhouette. Both knees now have a continuous rim.
+function kneeTint(x,y,view) {
+  if(view>1 || y<502 || y>558) return 1;
+  const a=x<237;
+  const t=(y-529)/23;
+  const center=view===0?(a?182-3*t:291+3*t):(a?195+2*t:288+4*t);
+  const radius=(view===0?14:12)*(1-.18*t);
+  const d=((x-center)/radius)**2+t*t;
+  const f=Math.max(0,Math.min(1,(d-.06)/1.16));
+  return .37+.63*f*f*(3-2*f);
+}
+
+// The legacy masks sometimes stop a few pixels before a neighbouring
+// muscle. Grow labels only through visible skin, never across clothing,
+// air, a hand or a foot. This is done once per direction.
+function finishSkinMask(source,zone,opacity,angle) {
+  const w=originalW;
+  const holes=new Uint8Array(zone.length),queue=[];
+  const view=Math.min(angle,360-angle)/45;
+  for(let y=0;y<originalH;y++) for(let x=0;x<w;x++) {
+    const i=y*w+x, k=i*4;
+    const limit=paintLimit(angle,x,y);
+    if(!limit) {zone[i]=0;opacity[i]=0;continue;}
+    if(y<142 || source[k]<49 || source[k]-source[k+2]<15) continue;
+    if(!zone[i]) {
+      if(view===2 && y>=327 && y<427) continue;
+      holes[i]=1;
+    }
+    const xx=angle>180?w-1-x:x;
+    opacity[i]=Math.round(255*limit*kneeTint(xx,y,view));
+  }
+  const offsets=[-w,w,-1,1];
+  for(let i=w;i<zone.length-w;i++) if(holes[i]) {
+    for(const d of offsets) if(zone[i+d] && !holes[i+d]) {
+      zone[i]=zone[i+d];queue.push(i);break;
+    }
+  }
+  for(let j=0;j<queue.length;j++) {
+    const i=queue[j];
+    for(const d of offsets) if(holes[i+d] && !zone[i+d]) {
+      zone[i+d]=zone[i];
+      queue.push(i+d);
+    }
+  }
 }
 
 function originalTint(source,map,heat) {
