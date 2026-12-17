@@ -91,6 +91,30 @@ for(let frame=0;frame<8;frame++) {
 assert.deepEqual(originalPixels(pixels,{...base,biceps:43},0).slice(470*480*4),pixels.slice(470*480*4));
 assert.deepEqual(pixels,before);
 
+// The lean rear shoulders used to skip four source rows where the
+// deltoid first separated from the torso. Test both sides of the back.
+const leanBack=originalLocator(pixels,figureMeasurements({...old,build:'thin'}),4);
+for(let y=141;y<=179;y++) for(let x=149;x<177;x++) {
+  for(const col of [x,479-x]) {
+    const dy=Math.floor(leanBack(col,y)/480)-Math.floor(leanBack(col,y-1)/480);
+    assert.ok(dy>=0 && dy<=2,'continuous shoulder at '+col+', '+y);
+  }
+}
+
+// A long reach and high inseam pull the armpit in opposite directions.
+// Adjacent samples must not fold back over one another on the torso or arm.
+for(const frame of [0,1,3,4,5,7]) {
+  const at=originalLocator(pixels,{...base,armLength:73,inseam:104},frame);
+  for(let y=176;y<=236;y++) {
+    let last=at(132,y)%480;
+    for(let x=133;x<=350;x++) {
+      const col=at(x,y)%480;
+      assert.ok(col>=last,'arm seam folds at '+frame*45+'°, '+x+', '+y);
+      last=col;
+    }
+  }
+}
+
 // A change in the upper part of the weight curve must be visible from
 // both the front and the side. Use a simple torso, with no external assets.
 for(const frame of [0,2]) {
