@@ -1,3 +1,4 @@
+import { validSideFit } from '../character/profile-fit.js';
 import { characterOptions, characterAtlas, characterColors, faceFeatures, figureFields, figureMeasurements, bodyComposition, resolvedCharacter, strandControls } from '../character.js';
 import { icon } from '../icons.js';
 import { fmt,fmtDate,fmtDateShort } from '../utils.js';
@@ -132,8 +133,15 @@ function freeSizes(c,paired) {
     }).join('')}`;
 }
 
+function faceAngles() {
+  return `<div class="portrait-tools" role="group" aria-label="Ракурс лица">
+    <button data-face-angle="0">Анфас</button><button data-face-angle="45">Три четверти</button>
+    <button data-face-angle="90">Профиль</button>
+  </div>`;
+}
+
 function studioPhoto({c,record,hasMetadata,hasPhotos}) {
-  const ready=!!record?.data;
+  const ready=!!record?.data, calibrated=validSideFit(record?.fit?.side);
   return `<div class="look-photo">
     ${ready?`<div class="look-portrait">
       <img src="${record.data}" alt="Фрагмент портрета">
@@ -141,12 +149,21 @@ function studioPhoto({c,record,hasMetadata,hasPhotos}) {
       <button class="look-link" data-switch-face>${c.usePortrait?'Показать базовое лицо':'Применить лицо'}</button></div>
       <button class="btn btn--icon btn--soft" data-clear-face aria-label="Удалить портрет">${icon('trash',18)}</button>
     </div>`:hasMetadata?'Сохранённый портрет недоступен. <button class="look-link" data-clear-face>Убрать портрет</button>':''}
-    ${ready && c.usePortrait?studioRange('likeness','Сходство с фото',c.likeness):''}
+    ${ready && c.usePortrait?`
+      ${faceAngles()}
+      <button class="look-shape" data-shape-only aria-pressed="${c.shapeOnly}"><i>${icon('check',15)}</i> Только 3D-форма без фото</button>
+      <div class="look-side-fit">
+        <button class="btn btn--soft btn--block" data-side-file>${icon('camera',18)} ${calibrated?'Заменить фото в профиль':'Добавить фото в профиль'}</button>
+        ${calibrated?`<p>Профиль уточнён по второму снимку.</p>
+          <button class="look-link" data-clear-side>Вернуть расчёт по одному фото</button>`:
+          '<p>По фото анфас глубина лица приблизительная. Уточните форму носа, губ и подбородка по снимку строго сбоку. Держите голову ровно.</p>'}
+      </div>
+      ${studioRange('likeness','Сходство с фото',c.likeness)}`:''}
     <button class="btn btn--primary btn--block" data-file>${icon('camera',18)} ${ready?'Заменить фото':'Создать лицо по фото'}</button>
     <button class="btn btn--soft btn--block" data-camera>${icon('camera',18)} Сделать селфи</button>
     ${hasPhotos?`<button class="btn btn--soft btn--block" data-gallery>${icon('image',18)} Из фото прогресса</button>`:''}
-    <p>Выберите портрет анфас при ровном свете, без очков и фильтров. Снимок поможет передать черты и оттенки. Профиль головы достраивается приблизительно.</p>
-    <p>${icon('lock',14)} Фото обрабатывается на устройстве. После сохранения фрагмент лица и его точки остаются здесь и попадают в экспорт дневника. Исходный снимок из галереи не копируется.</p>
+    <p>Выберите портрет анфас при ровном свете, без очков и фильтров. По лицу на фото меняются форма головы, глаза, нос, губы и подбородок.</p>
+    <p>${icon('lock',14)} Фото обрабатывается на устройстве. После сохранения фрагмент лица и его точки остаются здесь и попадают в экспорт дневника. От снимка сбоку сохраняются только пропорции.</p>
   </div>`;
 }
 
@@ -163,7 +180,7 @@ export function studioControls(options) {
     +choices('bottoms',c)+swatches('shorts',c)+choices('shoes',c);
   if(tab==='face') return `<button class="look-row" data-character-tab="photo">${icon('camera',17)}
       <span>${face?'Настроить лицо с фото':'Создать лицо по фото'}</span>${icon('chevronRight',15)}</button>
-    ${choices('faceType',c,face)}${swatches('eyes',c)}${choices('glasses',c)}
+    ${faceAngles()}${choices('faceType',c,face)}${swatches('eyes',c)}${choices('glasses',c)}
     <div class="look-subheading"><b>Черты лица</b><button class="look-link" data-reset-features>Сбросить</button></div>
     ${Object.entries(faceFeatures).map(([key,title])=>studioRange(key,title,c.features[key],-100)).join('')}`;
   const hasMeasurements=free || Object.keys(profile.values).length>0;

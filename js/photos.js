@@ -1,8 +1,10 @@
+import { validSideFit } from './character/profile-fit.js';
 // Фото отделены от JSON истории. Старые встроенные фото остаются до успешной записи.
 const photoCache = new Map();
 const faceFits = new Map();
 export function validPortraitFit(fit) {
   if (!fit || typeof fit.tone !== 'string' || !/^#[a-f0-9]{6}$/i.test(fit.tone)) return false;
+  if(fit.side!==undefined && !validSideFit(fit.side)) return false;
   const p = fit.points;
   if (!Array.isArray(p) || p.length !== 478*3) return false;
   for(let i=0;i<p.length;i++) {

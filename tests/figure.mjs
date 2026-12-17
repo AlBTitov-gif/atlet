@@ -308,11 +308,34 @@ for(const model of ['m','f']) {
   }
   const noTransfer=await makeAthlete({...pose,likeness:0},{},portrait);
   assert.equal(noTransfer.amount,0);
+  // Sample the real skin mesh along the profile. A side reference must
+  // displace nose, lips and chin even with the photographic layer hidden.
+  const side=[.12,.235,.41,.26,.23,.176,.39,.715];
+  const calibrated=await makeAthlete({...pose,shapeOnly:true},{},{...portrait,side});
+  const hidden=await makeAthlete({...pose,likeness:0},{},{...portrait,side});
+  const verts=s=>s.parts[0].mesh.attributes;
+  const {height:stature,base:bh,headScale:h,joints}=neutral.transform;
+  const cy=stature+(joints.eye[1]-bh)*h;
+  const zones=model==='m'?[4,6.49,7.81,9.92]:[2.83,5.46,6.83,8.75];
+  const change=[0,0,0,0];
+  const highlights=verts(calibrated),unfit=verts(replica);
+  for(let i=0;i<base.length;i+=vertexFloats) {
+    const y=(cy-base[i+1])/h,x=base[i]/h;
+    for(let k=0;k<3;k++) {
+      assert.equal(verts(hidden)[i+k],verts(noTransfer)[i+k]);
+      if(y>15 || Math.abs(x)>5) assert.equal(highlights[i+k],unfit[i+k]);
+    }
+    const j=zones.findIndex(v=>Math.abs(y-v)<.22);
+    if(Math.abs(x)<.7 && j!==-1) change[j]=Math.max(change[j],(highlights[i+2]-unfit[i+2])/h);
+  }
+  for(const d of change) assert.ok(d>.21,model+' depth differences '+change);
   // The editor may reuse a face projection. Compare actual vertex and UV
   // buffers after edits against an independent reconstruction of each look.
   const memo={};
   const other={...portrait,points:Array.from(new Float32Array(await characterBinary('look-'+(model==='m'?6:7))))};
   for(const [options,values,photo] of [
+    [fixed,{height,weight},portrait],
+    [fixed,{height,weight},{...portrait,side:[.1,.23,.38,.2,.19,.09,.38,.69]}],
     [fixed,{height,weight},portrait],
     [{...fixed,features:{cheeks:26,chin:45,faceWidth:21}},{height,weight:weight+23},portrait],
     [{...fixed,likeness:32},{height,weight},portrait],

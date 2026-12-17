@@ -3472,12 +3472,12 @@ html.timer-alert .rest-pill {
 .character-link small { color:var(--text-2); font-weight:500; }
 .measure-help { margin:10px 0 16px; }
 .measure-help summary { color:var(--text); font-weight:600; font-size:14px; cursor:pointer; padding:6px 0; }
-.measure-help p,.character-controls p,#character-crop p {
+.measure-help p,.character-controls p,#character-crop p,#character-side p {
   color:var(--text-2); margin:7px 0 12px; font-size:13px; line-height:1.48;
 }
-:is(#character-studio,#character-crop) { --look-green:var(--accent); --look-gap:14px; }
-:is(#character-studio,#character-crop) [hidden],.f360-status[hidden] { display:none !important; }
-[data-theme="light"] :is(#character-studio,#character-crop) { --look-green:#446c07; }
+:is(#character-studio,#character-crop,#character-side) { --look-green:var(--accent); --look-gap:14px; }
+:is(#character-studio,#character-crop,#character-side) [hidden],.f360-status[hidden] { display:none !important; }
+[data-theme="light"] :is(#character-studio,#character-crop,#character-side) { --look-green:#446c07; }
 [data-theme="light"] :is(#character-studio,#character-crop,#character-studio ~ .sheet) .btn--primary,
 [data-theme="light"] .sheet__panel:has(.measure-form,[data-gender]) .btn--primary { color:#14200a; }
 [data-theme="light"] .section-title [data-action="character"],
@@ -3661,7 +3661,7 @@ html.timer-alert .rest-pill {
 .look-range input,.look-dimension input[type=range] { grid-column:1/-1; grid-row:2; }
 .look-range:has(button) input { grid-column:1; }
 .look-range output { text-align:right; min-width:49px; font-variant-numeric:tabular-nums; color:var(--text-2); }
-:is(#character-studio,#character-crop) input[type=range] {
+:is(#character-studio,#character-crop,#character-side) input[type=range] {
   display:block; margin:0; width:100%; height:32px; min-width:0; accent-color:var(--accent); cursor:pointer;
 }
 .look-range + .look-row { margin-top:14px; }
@@ -3714,6 +3714,28 @@ html.timer-alert .rest-pill {
   .look-photo [data-camera] { display:none; }
 }
 .look-photo p svg,#character-crop p svg,.portrait-options svg { display:inline; vertical-align:-2px; margin-right:3px; }
+.look-shape {
+  display:flex; align-items:center; gap:10px; min-height:44px; margin-bottom:8px;
+  font-size:14px; text-align:left; font-weight:550;
+}
+.look-shape i {
+  border:1px solid var(--line-strong); width:21px; height:21px; border-radius:6px; display:grid;
+  place-items:center; color:transparent;
+}
+.look-shape[aria-pressed=true] i { background:var(--accent); color:#172006; }
+.look-side-fit { margin:6px 0 15px; }
+.look-side-fit .btn--block { margin:0; background:var(--accent-soft); color:var(--look-green); }
+.look-side-fit p { margin:8px 0 0; }
+.look-side-fit .look-link { margin-top:5px; }
+#character-side [data-side-image] {
+  display:block; width:min(100%,46dvh,450px); aspect-ratio:1; border-radius:16px;
+  touch-action:none; cursor:crosshair; margin:auto;
+}
+#character-side .look-date select { max-width:76%; }
+#character-side .sheet__foot button { min-width:0; padding-inline:8px; }
+#character-side [data-side-compare] .portrait-comparison { gap:6px; }
+#character-side .portrait-comparison canvas { cursor:default; }
+#character-side .portrait-message { min-height:36px; margin:0 0 6px; }
 .portrait-comparison { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .portrait-comparison canvas,.portrait-crop {
   display:block; width:100%; aspect-ratio:1; border-radius:16px; touch-action:none;
@@ -4509,12 +4531,101 @@ function e1rm(weight, reps) {
   return w * (1 + r / 30);
 }
 
+/* ===== js\character\profile-fit.js ===== */
+// A second photograph stays in the picker. Only eight unitless ratios,
+// relative to the pupil-to-chin height, travel with the frontal portrait.
+// Order on the picker: pupil, nose tip, chin, root, ridge, upper/lower lip.
+function validSideFit(v) {
+  return Array.isArray(v) && v.length===8 && Array.from(v).every(Number.isFinite) &&
+    v.slice(0,6).every(n=>n>=-.25 && n<=.6) && v[2]>.1 && v[2]>v[0] &&
+    v[6]>.19 && v[6]<.59 && v[7]>v[6]+.1 && v[7]<.9;
+}
+
+function measureSide(points) {
+  if(points.length!==7) return null;
+  const [eye,tip,chin,root,ridge,upper,lower]=points;
+  const span=chin.y-eye.y, direction=Math.sign(tip.x-eye.x);
+  const height=p=>(p.y-eye.y)/span;
+  if(span<20 || Math.abs(height(root))>.22 || ridge.y<=root.y || ridge.y>=tip.y ||
+     upper.y<=tip.y || lower.y<=upper.y || lower.y>=chin.y) return null;
+  const values=[root,ridge,tip,upper,lower,chin].map(p=>direction*(p.x-eye.x)/span);
+  values.push(height(tip),(height(upper)+height(lower))/2);
+  const rounded=values.map(n=>Math.round(n*10000)/10000);
+  return validSideFit(rounded)?rounded:null;
+}
+
+// Follow a continuous colour boundary through a narrow strip spanning the
+// forehead, nose, lips and chin. Anchor the search at the two user-marked
+// extrema. On weak edges keep the initial estimate and request review.
+function traceSide({data,width,height},[eye,tip,chin]) {
+  const span=chin.y-eye.y, dir=Math.sign(tip.x-eye.x);
+  const nose=dir*(tip.x-eye.x)/span, jaw=dir*(chin.x-eye.x)/span, h=(tip.y-eye.y)/span;
+  if(span<Math.max(28,height*.075) || nose<=.1 || nose>.6 || h<=.19 || h>=.59 ||
+     jaw<-.25 || jaw>.6) return null;
+  const levels=[-.12,0,h*.54,h,h+.24*(1-h),h+.43*(1-h),h+.63*(1-h),1];
+  const depths=[.14,.11,nose*.68,nose,nose*.53,nose*.48+jaw*.2,nose*.3+jaw*.48,jaw];
+  const columns=129, step=1/160, start=-.22, top=-19, radius=Math.max(1,Math.round(span*.014));
+  const offset=(x,y)=>(y*width+x)*4;
+  function edge(x,y) {
+    if(x-radius<0 || y-radius<0 || x+radius>=width || y+radius>=height) return 0;
+    let score=0;
+    for(let c=0;c<3;c++) {
+      let diff=0;
+      for(let dy=-radius;dy<=radius;dy+=radius) diff+=data[offset(x+radius,y+dy)+c]-data[offset(x-radius,y+dy)+c];
+      score+=Math.abs(diff);
+    }
+    return Math.min(1,score/760);
+  }
+  const pos=i=>eye.x+dir*(start+i*step)*span;
+  let previous=new Float64Array(columns),segment=1;
+  const back=[];
+  for(let row=top;row<=160;row++) {
+    const t=row*step;
+    while(segment<levels.length-1 && t>levels[segment]) segment++;
+    const blend=(t-levels[segment-1])/(levels[segment]-levels[segment-1]);
+    const prior=depths[segment-1]*(1-blend)+depths[segment]*blend;
+    const anchored=row===Math.round(h/step) || row===160;
+    const next=new Float64Array(columns),from=new Uint8Array(columns);
+    for(let i=0;i<columns;i++) {
+      const d=start+i*step-prior;
+      let best=-Infinity;
+      for(let j=Math.max(0,i-3);j<=Math.min(columns-1,i+3);j++) {
+        const value=previous[j]-.052*(i-j)**2;
+        if(value>best) { best=value; from[i]=j; }
+      }
+      next[i]=best+edge(Math.round(pos(i)),Math.round(eye.y+t*span))-d*d*(anchored?1800:17);
+    }
+    back.push(from);
+    previous=next;
+  }
+  let col=previous.indexOf(Math.max(...previous));
+  const path=[];
+  for(let row=160;row>=top;row--) {
+    path[row-top]={x:pos(col),y:eye.y+row*step*span};
+    col=back[row-top][col];
+  }
+  function peak(level,range,sign) {
+    let best=-Infinity,point;
+    for(const p of path) {
+      const error=((p.y-eye.y)/span-level)/range;
+      if(Math.abs(error)>1) continue;
+      const score=dir*sign*(p.x-eye.x)/span-.044*error*error;
+      if(score>best) {best=score;point=p;}
+    }
+    return {x:Math.max(0,Math.min(width-1,point.x)),y:Math.max(0,Math.min(height-1,point.y))};
+  }
+  return [eye,tip,chin,peak(-.01,.105,-1),peak(h*.51,.012,1),
+    peak(levels[5],.065,1),peak(levels[6],.058,1)];
+}
+
 /* ===== js\photos.js ===== */
+
 // Фото отделены от JSON истории. Старые встроенные фото остаются до успешной записи.
 const photoCache = new Map();
 const faceFits = new Map();
 function validPortraitFit(fit) {
   if (!fit || typeof fit.tone !== 'string' || !/^#[a-f0-9]{6}$/i.test(fit.tone)) return false;
+  if(fit.side!==undefined && !validSideFit(fit.side)) return false;
   const p = fit.points;
   if (!Array.isArray(p) || p.length !== 478*3) return false;
   for(let i=0;i<p.length;i++) {
@@ -4717,9 +4828,11 @@ const characterColors = {
   shorts: ['#272b38','#505663','#244065','#40544c','#593a51','#a24542','#d2d7e3'],
 };
 const faceFeatures = {
-  faceWidth:'Ширина лица', cheeks:'Объём щёк', jaw:'Челюсть', chin:'Подбородок',
-  eyeSize:'Размер глаз', spacing:'Расстояние между глазами',
-  noseWidth:'Ширина носа', noseDepth:'Профиль носа', mouth:'Ширина губ',
+  faceWidth:'Ширина лица', cheeks:'Объём щёк', jaw:'Челюсть', chin:'Длина подбородка',
+  chinDepth:'Выступ подбородка', eyeSize:'Размер глаз', eyeOpening:'Раскрытие глаз',
+  eyeDepth:'Посадка глаз', spacing:'Расстояние между глазами',
+  noseWidth:'Ширина носа', noseDepth:'Выступ носа', noseBridge:'Высота переносицы',
+  noseTip:'Наклон кончика носа', mouth:'Ширина губ', lipFullness:'Полнота губ', lipDepth:'Выступ губ',
 };
 
 // Keep the editor and its offline thumbnail generator in the same order.
@@ -4813,7 +4926,7 @@ function characterSettings(raw, gender = 'm') {
     tintEyes:raw?.tintEyes===true, autoBuild:raw?.source!=='free' && raw?.autoBuild===true,
     followWeight:raw?.source==='free' && raw?.followWeight===true,
     hairVolume:50,hairLength:50,hairReveal:86,mirrorHair:raw?.mirrorHair===true,
-    dimensions:{}, linked:[], estimated:[], features:{}, likeness:100, faceType:'standard', usePortrait:raw?.usePortrait!==false };
+    dimensions:{}, linked:[], estimated:[], features:{}, likeness:100, shapeOnly:raw?.shapeOnly===true, faceType:'standard', usePortrait:raw?.usePortrait!==false };
   for (const [key, choices] of Object.entries(characterOptions)) {
     if (typeof raw?.[key] === 'string' && Object.hasOwn(choices, raw[key])) result[key] = raw[key];
   }
@@ -11246,10 +11359,137 @@ function runFaceGraph(buffer, input) {
   return graph.outputs.map(i => values.get(i));
 }
 
+/* ===== js\character\face-relief.js ===== */
+// The network returns image coordinates and relative depth, not a scan in
+// centimetres. Register both clouds in the same anatomical coordinate frame.
+// Keep the original camera coordinates for the photographic material.
+const boundedDepth=(x,b)=>Math.max(-b,Math.min(b,x));
+const dotFace=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const crossFace=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const faceDelta=(a,b)=>a.map((v,i)=>v-b[i]);
+const faceDirection=a=>a.map(v=>v/Math.max(.00001,Math.hypot(...a)));
+
+function registration(points,photo) {
+  const p=Array.from({length:468},(_,i)=>[points[3*i],points[3*i+1]*(photo?-1:1),points[3*i+2]*(photo?-1:1)]);
+  const mean=(...ids)=>[0,1,2].map(k=>ids.reduce((sum,id)=>sum+p[id][k],0)/ids.length);
+  // Eye corners keep a blink or a sideways gaze from moving the whole head.
+  const center=mean(33,133,263,362);
+  const x=faceDirection(faceDelta(mean(263,362,454,356,323,345),mean(33,133,234,127,93,116)));
+  const vertical=faceDelta(mean(10,109,338,151),mean(152,148,377,175));
+  const z=faceDirection(crossFace(x,vertical)), y=crossFace(z,x);
+  const axes=[x,y,z];
+  const local=p.map(pt=>axes.map(axis=>dotFace(axis,faceDelta(pt,center))));
+  return {local,axes,center};
+}
+
+function registerPortrait(points,ref) {
+  const {local}=registration(points,true), base=registration(ref,false);
+  const size=(cloud,a,b)=>Math.max(.001,Math.hypot(...faceDelta(cloud[a],cloud[b])));
+  const ratio=(a,b)=>size(base.local,a,b)/size(local,a,b);
+  const scale=ratio(234,454)*.52+ratio(10,152)*.36+ratio(33,263)*.12;
+  // Use the reference frame's orientation, including its nonzero eye offset.
+  return local.map(p=>base.center.map((v,i)=>v+scale*(
+    p[0]*base.axes[0][i]+p[1]*base.axes[1][i]+p[2]*base.axes[2][i])));
+}
+
+// Relative z in a single frontal photo is strongly regularised. Supplement
+// its local relief with bounded estimates from visible proportions. These
+// are priors, superseded by measurements when a side photo is supplied.
+function portraitField(points,ref) {
+  const cloud=registerPortrait(points,ref);
+  const delta=(id,k)=>cloud[id][k]-ref[id*3+k];
+  const width=(a,b)=>boundedDepth(delta(b,0)-delta(a,0),1.25);
+  const length=(a,b)=>boundedDepth(delta(a,1)-delta(b,1),1.1);
+  const noseLength=length(168,2), nostrils=width(98,327);
+  const noseTip=boundedDepth(.52*noseLength-.32*nostrils+.34*length(4,2),.65);
+  const ridge=boundedDepth(.31*noseLength-.25*width(193,417),.42);
+  const upper=boundedDepth(.94*length(0,13),.4);
+  const lower=boundedDepth(.9*length(14,17),.47);
+  const chin=boundedDepth(.39*length(17,152)+.35*width(149,378),.54);
+  const orbital=boundedDepth(.38*(length(159,145)+length(386,374)),.32);
+  // Bin in the reference plane so a vertex only visits nearby controls.
+  // Exclude the movable iris from the deformation of the orbit.
+  const rows=new Map();
+  for(let id=0;id<cloud.length;id++) {
+    const x=ref[3*id], y=ref[3*id+1];
+    const pt={x,y,dx:boundedDepth(delta(id,0),1.25),dy:boundedDepth(delta(id,1),1.45),dz:boundedDepth(delta(id,2),1.12)};
+    for(let j=Math.floor(y-3.5);j<=Math.floor(y+3.5);j++) {
+      if(!rows.has(j)) rows.set(j,[]);
+      rows.get(j).push(pt);
+    }
+  }
+  const bell=(a,b)=>Math.exp(-a*a-b*b);
+  return (x,y,z)=>{
+    const ax=Math.abs(x);
+    let sum=0,dx=0,dy=0,dz=0;
+    for(const pt of rows.get(Math.floor(y))||[]) {
+      const a=x-pt.x,b=y-pt.y,r=a*a+b*b;
+      if(r>=12.25) continue;
+      const t=(1-r/12.25)/(r+.39), w=t*t;
+      dx+=w*pt.dx; dy+=w*pt.dy; dz+=w*pt.dz; sum+=w;
+    }
+    const inv=1/(sum+.015);
+    const eye=bell((ax-3.1)/1.9,y/1.26);
+    const tip=bell(x/1.5,(y-ref[4*3+1])/1.44);
+    const bridge=bell(x/1.2,(y-ref[197*3+1])/1.74);
+    const mouth=bell(x/2.5,0);
+    const extra=tip*noseTip+bridge*ridge+eye*orbital+
+      mouth*(upper*bell(0,(y-ref[0*3+1])/.85)+lower*bell(0,(y-ref[17*3+1])/.88))+
+      chin*bell(x/3.5,(y-ref[199*3+1]-.65)/2.3);
+    // Keep lips, lids and their surrounding skin continuous. Pull less
+    // strongly on the recessed surfaces inside the mouth and behind eyes.
+    const relief=.35+.65*Math.max(0,Math.min(1,(z+.5)/2));
+    return [boundedDepth(dx*inv*1.09,1.3),boundedDepth(dy*inv,1.32),
+      boundedDepth(dz*inv*1.15+extra*relief,1.18)];
+  };
+}
+
+// Actual surface extrema in head-local cm, measured on the two neutral
+// meshes. The network's z origin is different from the cornea's surface.
+// Compute corrections against the frontal prediction, not the neutral mesh,
+// so a second view replaces uncertain depth instead of adding it twice.
+function refineProfile(field,model,side) {
+  const anchors=model==='m'
+    ? [[.03,2.35],[-2,3.48],[-4,4.62],[-6.49,3.42],[-7.81,2.83],[-9.92,2.45]]
+    : [[.68,3.05],[-1.28,3.96],[-2.83,4.87],[-5.46,3.73],[-6.83,3.08],[-8.75,2.41]];
+  const eyes=[field(-3.05,0,1.74),field(3.05,0,1.74)];
+  // The visible centre of the iris in a side view is slightly recessed
+  // from the foremost vertex of the eyeball.
+  const eyeY=(eyes[0][1]+eyes[1][1])*.5, eyeZ=1.47+(eyes[0][2]+eyes[1][2])*.5;
+  const auto=anchors.map(([y,z])=>field(0,y,z));
+  const span=eyeY-anchors[5][0]-auto[5][1];
+  const depth=anchors.map(([,z],i)=>boundedDepth(eyeZ+span*side[i]-z-auto[i][2],i===5?1.36:1.04));
+  // Limit changes in slope at the lip seam and at the bridge.
+  const lips=(depth[3]+depth[4])*.5;
+  for(const i of [3,4]) depth[i]=lips+boundedDepth(depth[i]-lips,.25);
+  const mid=(depth[0]+depth[2])*.5;
+  depth[1]=mid+boundedDepth(depth[1]-mid,.48);
+  const noseY=boundedDepth(eyeY-side[6]*span-anchors[2][0]-auto[2][1],.58);
+  const lipY=boundedDepth(eyeY-side[7]*span-(anchors[3][0]+auto[3][1]+anchors[4][0]+auto[4][1])*.5,.48);
+  const vertical=[0,noseY*.5,noseY,lipY,lipY,0];
+  const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+  return (x,y,z)=>{
+    const move=field(x,y,z);
+    if(y>4 || y< -14 || z< -2 || Math.abs(x)>5) return move;
+    let j=1;
+    while(j<5 && y<anchors[j][0]) j++;
+    const t=smooth((anchors[j-1][0]-y)/(anchors[j-1][0]-anchors[j][0]));
+    const blend=a=>a[j-1]+t*(a[j]-a[j-1]);
+    const jaw=smooth((-y-4)/5);
+    const weight=smooth((2.35+2.6*jaw-Math.abs(x))/(1.59+1.6*jaw))*
+      smooth((z+1.6)/(3.5-.85*jaw))*smooth((4-y)/3.3)*smooth((y+14)/3.7);
+    move[1]+=weight*blend(vertical);
+    move[2]+=weight*blend(depth);
+    return move;
+  };
+}
+
 /* ===== js\character\face-shape.js ===== */
 // Fit landmarks in the same camera as the neutral head. The image coordinates
 // stay attached to the vertices as they turn. Geometry outside the visible
 // face (ears, hair and back of the head) is inherited from the base mesh.
+
+
 
 
 
@@ -11333,6 +11573,8 @@ async function prepareHead(c,face,transform,memo) {
   const ref = new Float32Array(await characterBinary('head-'+c.model));
   const projection = face && alignFace(face.points,ref);
   const amount=face?.preset ? .89 : c.likeness/100;
+  const fieldForPhoto=face && !face.preset ? portraitField(face.points,ref) : null;
+  const fitted=fieldForPhoto && validSideFit(face.side) ? refineProfile(fieldForPhoto,c.model,face.side) : fieldForPhoto;
   const strength=face?.preset ? .82 : amount;
   const f=c.features;
   const {headScale,joints,height,base}=transform;
@@ -11344,14 +11586,15 @@ async function prepareHead(c,face,transform,memo) {
 
   // The editor reuses the same portrait during a drag. The weighted
   // projection for a vertex only depends on its head-local coordinates,
-  // the reference mesh, the source landmarks and the likeness setting.
+  // the reference mesh, the source landmarks, side proportions and likeness.
   // Store those three coordinates plus UV, mask and XYZ displacement.
   // Cheek volume and every manual face control still run on each frame.
   function projectionBuffer(length) {
     if(!memo || !projection) return null;
     const points=face.preset?face.points.buffer:face.points;
-    if(memo.points!==points || memo.model!==c.model || memo.strength!==strength || memo.field?.length!==length*3) {
+    if(memo.points!==points || memo.side!==face.side || memo.model!==c.model || memo.strength!==strength || memo.field?.length!==length*3) {
       memo.points=points;
+      memo.side=face.side;
       memo.model=c.model;
       memo.strength=strength;
       if(memo.field?.length!==length*3) memo.field=new Float64Array(length*3);
@@ -11374,11 +11617,20 @@ async function prepareHead(c,face,transform,memo) {
       const jaw=soft(-3.2,-8.5,y)*soft(-14.,-10.,y);
       const nose=soft(2.9,1.23,ax)*soft(1.,-2.,y)*soft(-6.3,-4.4,y)*soft(-1.,1.,z);
       const lips=soft(4.5,2.4,ax)*soft(2.1,1.1,Math.abs(y+7))*soft(-2.,.5,z);
+      const tipY=c.model==='m'?-3.94:-2.93, lipY=c.model==='m'?-7.15:-6.24;
+      const central=soft(2.5,1.1,ax)*soft(-.45,1.85,z);
+      const tip=central*soft(2.36,.42,Math.abs(y-tipY));
+      const bridge=central*soft(2.85,.54,Math.abs(y-tipY*.31));
+      const mouth=soft(3.55,1.48,ax)*soft(2.04,.83,Math.abs(y-lipY))*soft(-1.3,1.75,z);
       let dx=x*f.faceWidth*.00105 + x*jaw*f.jaw*.0018;
       dx+=eye*(sign*f.spacing*.0062+(x-sign*3.1)*f.eyeSize*.00175);
       dx+=x*(nose*f.noseWidth*.0026+lips*f.mouth*.00184);
       let dy=y*eye*f.eyeSize*.0023-f.chin*.008*soft(-7.3,-11.6,y);
       let dz=nose*f.noseDepth*.0089+soft(-7.6,-10.75,y)*f.chin*.004;
+      dy+=eye*y*f.eyeOpening*.0032+tip*f.noseTip*.0054;
+      dy+=mouth*(y-lipY)*f.lipFullness*.003;
+      dz+=bridge*f.noseBridge*.0055+mouth*(f.lipDepth*.0062+f.lipFullness*.002);
+      dz+=eye*f.eyeDepth*.0046+soft(-7.3,-10.05,y)*soft(5,2,ax)*f.chinDepth*.0089;
       if(part===0 && y<1 && y>-13.5) {
         const h=y-(c.model==='m'?0:1.28);
         const cheek=soft(1,-4,h)*soft(-12.7,-7.3,h)*soft(.6,4.1,ax);
@@ -11399,23 +11651,27 @@ async function prepareHead(c,face,transform,memo) {
       } else if (projection && front>.001 && ax<8.5) {
         const {landmarks,unit,cos,sin,ox,oy}=projection;
         let du=0,dv=0,uWeight=0,gx=0,gy=0,gz=0,gWeight=0;
-        // Two smooth deformation fields. Fine alignment for the texture and
-        // a wider radius for geometry to avoid folds around the eyes and lips.
+        // Keep the original material registration and stock face presets.
+        // Personal geometry uses the denser, pose-corrected field instead.
         for(let l=0;l<landmarks.length;l++) {
           const pt=landmarks[l];
           const a=x-pt.x,b=y-pt.y,r=a*a+b*b;
           if(r>30) continue;
-          const weight=1/((r+.19)*(r+.19)), geometry=1/((r+1.05)*(r+1.05));
+          const weight=1/((r+.19)*(r+.19));
           du+=pt.u*weight; dv+=pt.v*weight; uWeight+=weight;
-          gx+=pt.dx*geometry; gy+=pt.dy*geometry; gz+=pt.dz*geometry; gWeight+=geometry;
+          if(!fitted) {
+            const geometry=1/((r+1.05)*(r+1.05));
+            gx+=pt.dx*geometry; gy+=pt.dy*geometry; gz+=pt.dz*geometry; gWeight+=geometry;
+          }
         }
         if(uWeight>0) {
           const u=(x+du/uWeight)/unit, v=(y+dv/uWeight)/unit;
           photo[i]=ox+u*cos+v*sin;
           photo[i+1]=oy+u*sin-v*cos;
           photo[i+2]=faceMask(x,y,z,landmarks);
-          const effect=strength*soft(-7.5,-2,z);
-          const fx=effect*gx/gWeight, fy=effect*gy/gWeight, fz=effect*.57*gz/gWeight;
+          const effect=strength*(fitted?1:soft(-7.5,-2,z));
+          const move=fitted?fitted(x,y,z):[gx/gWeight,gy/gWeight,.57*gz/gWeight];
+          const fx=effect*move[0], fy=effect*move[1], fz=effect*move[2];
           if(field) {
             field[q]=x; field[q+1]=y; field[q+2]=z;
             field[q+3]=photo[i]; field[q+4]=photo[i+1]; field[q+5]=photo[i+2];
@@ -11723,7 +11979,7 @@ async function decodePortrait(record) {
     const image=new Image();
     image.src=record.data;
     await image.decode();
-    if(validPortraitFit(record.fit)) return {image,points:record.fit.points,tone:record.fit.tone};
+    if(validPortraitFit(record.fit)) return {image,points:record.fit.points,tone:record.fit.tone,side:record.fit.side};
     // Compatibility with a manually cropped, front-only portrait from 2.10.
     const side=Math.max(image.width,image.height)*1.46;
     const {fit}=await fitPortrait(image,{x:image.width/2,y:image.height/2,side,angle:0});
@@ -13317,7 +13573,7 @@ function makeEyewear(c,transform) {
 
 
 
-const registration={
+const registration$2={
   m:{
     center:360,
     trunk:[
@@ -13409,7 +13665,7 @@ function detailCoordinates(model,body,surface) {
   const {positions:p}=buildBody(c,sizes,body,surface,true);
   const normals=surfaceNormals(p,surface);
   const coords=new Float32Array(p.length);
-  const plate=registration[model], scale=816/(sizes.height*1.065);
+  const plate=registration$2[model], scale=816/(sizes.height*1.065);
   for(let i=0;i<p.length;i+=3) {
     const y=408+(.505*sizes.height-p[i+1])*scale;
     if(y<95 || y>800) continue;
@@ -13542,6 +13798,9 @@ function comparisonCamera(canvas,first,second,view) {
 }
 
 function paintAthlete(target,scene,view={},camera=studioCamera(target,scene,view)) {
+  if(scene.c.shapeOnly && scene.face && !scene.face.preset) {
+    return drawAthlete(target,{...scene,face:null,amount:0},camera);
+  }
   return drawAthlete(target,scene,camera);
 }
 
@@ -15249,6 +15508,248 @@ function photoGallery(from, to) {
   ${photos.length > 6 ? `<button class="btn btn--ghost btn--sm btn--block" style="margin-top:8px" data-action="all-photos" data-from="${from}" data-to="${to}">Фото за период (${photos.length})</button>` : ''}`;
 }
 
+/* ===== js\views\character-side.js ===== */
+
+
+
+
+
+// Only the frontal record and the fitted distances can leave this sheet.
+// The side image, traced contour and editable markers are local to it.
+function previewSidePhoto(file,c,profile,record,accept) {
+  const labels=['Зрачок','Кончик носа','Выступ подбородка','Переносица','Спинка носа','Верхняя губа','Нижняя губа'];
+  const prompts=['Коснитесь центра зрачка','Отметьте кончик носа','Отметьте самую выступающую точку подбородка'];
+  const src=document.createElement('canvas'), link=URL.createObjectURL(file);
+  let img=new Image(),points=[],frame,focus=0,drag,viewer,angle,newRecord,fit,frontData;
+  const sh=sheet({
+    title:'Фото в профиль',id:'character-side',
+    body:`<div class="portrait-message" role="status" data-side-note>Открываем снимок…</div>
+      <div data-side-editor hidden>
+        <canvas tabindex="0" aria-label="Точки лица. Перемещайте их пальцем или стрелками." data-side-image width="860" height="860"></canvas>
+        <div class="portrait-tools">
+          <button data-side-back>Назад</button>
+          <button data-side-reset>Сначала</button>
+        </div>
+        <label class="look-date" data-side-focus hidden>Точка<select aria-label="Выберите точку">
+          ${labels.map((v,i)=>`<option value="${i}">${v}</option>`).join('')}
+        </select></label>
+        <p data-side-help>Проведите пальцем по снимку для точной установки. Нужен крупный план строго сбоку, голова прямо.</p>
+      </div>
+      <div data-side-compare hidden>
+        <div class="portrait-comparison">
+          <figure><canvas data-side-source width="512" height="512"></canvas><figcaption>Снимок</figcaption></figure>
+          <figure><canvas data-side-model role="img" aria-label="Уточнённая модель в профиль"></canvas><figcaption>3D-модель</figcaption></figure>
+        </div>
+        <div class="portrait-tools" role="group" aria-label="Сравнить форму">
+          <button data-side-before>До уточнения</button>
+          <button data-side-after>Сейчас</button>
+        </div>
+        <button class="look-link" data-side-edit>Поправить точки</button>
+        <p>Показано при сходстве 100%. После применения его можно изменить.</p>
+      </div>
+      <p>Приложение сохранит только пропорции лица. Снимок сбоку в дневник не попадёт.</p>`,
+    foot:'<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-side-next disabled>Сравнить</button>',
+    onClose(){
+      viewer?.stop();
+      URL.revokeObjectURL(link);
+      img.close?.();
+      img.removeAttribute?.('src');
+      src.width=0;
+    },
+  });
+  const find=q=>sh.el.querySelector(q);
+  const editor=find('[data-side-editor]'),compare=find('[data-side-compare]');
+  const canvas=find('[data-side-image]'),ctx=canvas.getContext('2d');
+  const note=find('[data-side-note]'),next=find('[data-side-next]');
+  const choose=find('[data-side-focus]'),select=choose.querySelector('select');
+  const back=find('[data-side-back]'),reset=find('[data-side-reset]');
+  function paint() {
+    paintCrop(canvas,src,frame);
+    const scale=canvas.width/frame.side;
+    const displayed=points.map(p=>({x:(p.x-frame.x)*scale+430,y:(p.y-frame.y)*scale+430}));
+    if(points.length===7) {
+      ctx.beginPath();
+      for(const i of [3,4,1,5,6,2]) ctx.lineTo(displayed[i].x,displayed[i].y);
+      ctx.strokeStyle='#e7fcffaa';
+      ctx.lineWidth=3;
+      ctx.setLineDash([6,7]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    displayed.forEach(({x,y},i)=>{
+      const active=focus===i;
+      ctx.beginPath(); ctx.arc(x,y,active?16:11,0,Math.PI*2);
+      ctx.strokeStyle='#121821'; ctx.lineWidth=6; ctx.stroke();
+      ctx.fillStyle=active?'#cefa49':'#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(x,y,4,0,Math.PI*2); ctx.fillStyle='#111721'; ctx.fill();
+    });
+    if(!drag) return;
+    const p=points[focus],cx=displayed[focus].x<430?718:142,cy=137;
+    ctx.save();ctx.beginPath();ctx.arc(cx,cy,116,0,Math.PI*2);ctx.clip();
+    ctx.fillStyle='#283244'; ctx.fill();
+    const d=95/scale;
+    ctx.drawImage(src,p.x-d/2,p.y-d/2,d,d,cx-116,cy-116,232,232);
+    ctx.strokeStyle='white';ctx.lineWidth=4;ctx.stroke();
+    ctx.beginPath();ctx.arc(cx,cy,10,0,Math.PI*2);ctx.strokeStyle='#141922';ctx.lineWidth=7;ctx.stroke();
+    ctx.strokeStyle='#cefa49';ctx.lineWidth=4;ctx.stroke();
+    ctx.restore();
+  }
+  function refreshMarks(error) {
+    const complete=points.length===7;
+    choose.hidden=!complete;
+    back.disabled=reset.disabled=!points.length;
+    next.disabled=!measureSide(points);
+    select.value=String(focus);
+    note.textContent=error || (complete?(next.disabled?'Проверьте порядок точек носа и губ':'Проверьте контур носа, губ и подбородка'):
+      (points.length+1)+' из 3 · '+prompts[points.length]);
+    find('[data-side-help]').textContent=complete?'Передвигайте белые точки по краю лица. Выбранная точка отмечена зелёным. Стрелки на клавиатуре уточняют её положение.':
+      'Коснитесь нужного места и двигайте палец для точной установки. Для снимка держите голову ровно.';
+    paint();
+  }
+  function fullFrame() {
+    frame={x:src.width/2,y:src.height/2,side:Math.max(src.width,src.height),angle:0};
+  }
+  function finish() {
+    if(!drag) return;
+    drag=null;
+    if(points.length===3) {
+      const proposed=traceSide(src.getContext('2d').getImageData(0,0,src.width,src.height),points);
+      if(!proposed) {
+        points.pop();focus=1;
+        return refreshMarks('Не удалось определить профиль. Проверьте зрачок, кончик носа и выступ подбородка.');
+      }
+      points=proposed;
+      const [eye,tip,chin]=points;
+      const span=chin.y-eye.y;
+      frame={x:(eye.x+tip.x)/2,y:eye.y+.43*span,side:1.55*span,angle:0};
+      focus=3;
+    }
+    refreshMarks();
+  }
+  function location(e) {
+    const rect=canvas.getBoundingClientRect();
+    const x=frame.x+frame.side*((e.clientX-rect.left)/rect.width-.5);
+    const y=frame.y+frame.side*((e.clientY-rect.top)/rect.height-.5);
+    return {x:Math.min(src.width-1,Math.max(0,x)),y:Math.min(src.height-1,Math.max(0,y))};
+  }
+  canvas.onpointerdown=e=>{
+    if(drag || e.button!==0) return;
+    const p=location(e);
+    const added=points.length<3;
+    if(added) {focus=points.length;points.push(p);}
+    else {
+      const dist=points.map(q=>Math.hypot(p.x-q.x,p.y-q.y));
+      const nearest=Math.min(...dist);
+      if(nearest>frame.side*.1) return;
+      focus=dist.indexOf(nearest);
+    }
+    drag={id:e.pointerId,added,before:points[focus],start:p};
+    canvas.setPointerCapture(e.pointerId);
+    select.value=String(focus);
+    paint();
+  };
+  canvas.onpointermove=e=>{
+    if(!drag || drag.id!==e.pointerId) return;
+    const p=location(e),{before,start}=drag;
+    points[focus]={x:Math.max(0,Math.min(src.width-1,before.x+p.x-start.x)),
+      y:Math.max(0,Math.min(src.height-1,before.y+p.y-start.y))};
+    paint();
+  };
+  canvas.onpointerup=e=>{if(drag?.id===e.pointerId) finish();};
+  canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+    if(drag?.id!==e.pointerId) return;
+    if(drag.added) points.pop(); else points[focus]=drag.before;
+    focus=Math.min(focus,Math.max(0,points.length-1));
+    drag=null;
+    refreshMarks();
+  };
+  canvas.onkeydown=e=>{
+    if(!points.length || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    const p=points[focus],step=frame.side/500;
+    p.x=Math.min(src.width-1,Math.max(0,p.x+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft'))));
+    p.y=Math.min(src.height-1,Math.max(0,p.y+step*((e.key==='ArrowDown')-(e.key==='ArrowUp'))));
+    refreshMarks();
+  };
+  select.onchange=()=>{focus=Number(select.value);paint();canvas.focus({preventScroll:true});};
+  reset.onclick=()=>{points=[];focus=0;fullFrame();refreshMarks();};
+  back.onclick=()=>{points.length=points.length===7?2:Math.max(0,points.length-1);focus=Math.max(0,points.length-1);fullFrame();refreshMarks();};
+  function showEditor() {
+    viewer?.stop();
+    viewer=null;
+    compare.hidden=true;
+    editor.hidden=false;
+    next.textContent='Сравнить';
+    refreshMarks();
+  }
+  find('[data-side-edit]').onclick=showEditor;
+  const before=find('[data-side-before]'),after=find('[data-side-after]');
+  function compareShape(previous) {
+    before.setAttribute('aria-pressed',String(previous));
+    after.setAttribute('aria-pressed',String(!previous));
+    next.disabled=true;
+    viewer.set({...c,likeness:100},profile,previous?record:newRecord);
+  }
+  before.onclick=()=>compareShape(true);
+  after.onclick=()=>compareShape(false);
+  next.onclick=()=>{
+    if(next.disabled) return;
+    if(!compare.hidden) {
+      accept(newRecord,angle);
+      return sh.close();
+    }
+    const side=measureSide(points);
+    if(!side) return;
+    const [eye,tip,chin]=points,dir=Math.sign(tip.x-eye.x),span=chin.y-eye.y;
+    angle=dir<0?90:270;
+    newRecord={data:frontData,fit:{...fit,side}};
+    editor.hidden=true;
+    compare.hidden=false;
+    next.disabled=true;
+    next.textContent='Применить';
+    note.textContent='Уточняем форму лица…';
+    find('.sheet__body').scrollTop=0;
+    const cropSpan=span*(c.model==='m'?1.83:2.04);
+    paintCrop(find('[data-side-source]'),src,{x:eye.x-dir*.11*cropSpan,y:eye.y+.23*cropSpan,side:cropSpan,angle:0});
+    const model=find('[data-side-model]');
+    let failed=false;
+    function fail() {
+      failed=true;
+      note.textContent='Не удалось построить лицо. Проверьте снимок и повторите.';
+      next.disabled=true;
+    }
+    viewer=createFigureView(model,{angle,zoom:'face',onFrame(){
+      if(failed) return;
+      const previous=before.getAttribute('aria-pressed')==='true';
+      note.textContent=previous?'Профиль до уточнения':'Сравните профиль с фотографией';
+      next.disabled=previous;
+    },onError:fail,onPortraitError:fail});
+    viewer.update({lens:{x:.5+dir*.19,y:.54,scale:1.8}});
+    compareShape(false);
+  };
+  async function load() {
+    try {
+      if(typeof createImageBitmap==='function') {
+        try { img=await createImageBitmap(file); } catch { /* Try native decode below. */ }
+      }
+      if(!sh.el.isConnected) {img.close?.();return;}
+      if(img instanceof Image) {img.src=link;await img.decode();}
+      const front=await decodePortrait(record);
+      if(!sh.el.isConnected) return;
+      fit={points:front.points,tone:front.tone};
+      // A legacy portrait without landmarks was re-centred by decodePortrait.
+      // Keep that same coordinate frame with its newly saved points.
+      frontData=record.fit ? record.data : front.image.toDataURL('image/jpeg',.92);
+      const scale=Math.min(1,1440/Math.max(img.width,img.height));
+      src.width=Math.round(img.width*scale);
+      src.height=Math.round(img.height*scale);
+      src.getContext('2d').drawImage(img,0,0,src.width,src.height);
+      fullFrame();
+      showEditor();
+    } catch { note.textContent='Не удалось прочитать фото. Попробуйте снимок JPEG, WebP или PNG.'; }
+  }
+  load();
+  return sh;
+}
+
 /* ===== js\character\session.js ===== */
 
 
@@ -15794,7 +16295,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.11.1 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.12.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -15955,7 +16456,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.11.1',
+    sub: 'Дневник тренировок v2.12.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -16156,6 +16657,7 @@ function applyTheme() {
 
 
 
+
 const studioTabs = {
   body:'Фигура', sizes:'Замеры', face:'Лицо', hair:'Волосы', outfit:'Форма', photo:'Фото',
 };
@@ -16285,8 +16787,15 @@ function freeSizes(c,paired) {
     }).join('')}`;
 }
 
+function faceAngles() {
+  return `<div class="portrait-tools" role="group" aria-label="Ракурс лица">
+    <button data-face-angle="0">Анфас</button><button data-face-angle="45">Три четверти</button>
+    <button data-face-angle="90">Профиль</button>
+  </div>`;
+}
+
 function studioPhoto({c,record,hasMetadata,hasPhotos}) {
-  const ready=!!record?.data;
+  const ready=!!record?.data, calibrated=validSideFit(record?.fit?.side);
   return `<div class="look-photo">
     ${ready?`<div class="look-portrait">
       <img src="${record.data}" alt="Фрагмент портрета">
@@ -16294,12 +16803,21 @@ function studioPhoto({c,record,hasMetadata,hasPhotos}) {
       <button class="look-link" data-switch-face>${c.usePortrait?'Показать базовое лицо':'Применить лицо'}</button></div>
       <button class="btn btn--icon btn--soft" data-clear-face aria-label="Удалить портрет">${icon('trash',18)}</button>
     </div>`:hasMetadata?'Сохранённый портрет недоступен. <button class="look-link" data-clear-face>Убрать портрет</button>':''}
-    ${ready && c.usePortrait?studioRange('likeness','Сходство с фото',c.likeness):''}
+    ${ready && c.usePortrait?`
+      ${faceAngles()}
+      <button class="look-shape" data-shape-only aria-pressed="${c.shapeOnly}"><i>${icon('check',15)}</i> Только 3D-форма без фото</button>
+      <div class="look-side-fit">
+        <button class="btn btn--soft btn--block" data-side-file>${icon('camera',18)} ${calibrated?'Заменить фото в профиль':'Добавить фото в профиль'}</button>
+        ${calibrated?`<p>Профиль уточнён по второму снимку.</p>
+          <button class="look-link" data-clear-side>Вернуть расчёт по одному фото</button>`:
+          '<p>По фото анфас глубина лица приблизительная. Уточните форму носа, губ и подбородка по снимку строго сбоку. Держите голову ровно.</p>'}
+      </div>
+      ${studioRange('likeness','Сходство с фото',c.likeness)}`:''}
     <button class="btn btn--primary btn--block" data-file>${icon('camera',18)} ${ready?'Заменить фото':'Создать лицо по фото'}</button>
     <button class="btn btn--soft btn--block" data-camera>${icon('camera',18)} Сделать селфи</button>
     ${hasPhotos?`<button class="btn btn--soft btn--block" data-gallery>${icon('image',18)} Из фото прогресса</button>`:''}
-    <p>Выберите портрет анфас при ровном свете, без очков и фильтров. Снимок поможет передать черты и оттенки. Профиль головы достраивается приблизительно.</p>
-    <p>${icon('lock',14)} Фото обрабатывается на устройстве. После сохранения фрагмент лица и его точки остаются здесь и попадают в экспорт дневника. Исходный снимок из галереи не копируется.</p>
+    <p>Выберите портрет анфас при ровном свете, без очков и фильтров. По лицу на фото меняются форма головы, глаза, нос, губы и подбородок.</p>
+    <p>${icon('lock',14)} Фото обрабатывается на устройстве. После сохранения фрагмент лица и его точки остаются здесь и попадают в экспорт дневника. От снимка сбоку сохраняются только пропорции.</p>
   </div>`;
 }
 
@@ -16316,7 +16834,7 @@ function studioControls(options) {
     +choices('bottoms',c)+swatches('shorts',c)+choices('shoes',c);
   if(tab==='face') return `<button class="look-row" data-character-tab="photo">${icon('camera',17)}
       <span>${face?'Настроить лицо с фото':'Создать лицо по фото'}</span>${icon('chevronRight',15)}</button>
-    ${choices('faceType',c,face)}${swatches('eyes',c)}${choices('glasses',c)}
+    ${faceAngles()}${choices('faceType',c,face)}${swatches('eyes',c)}${choices('glasses',c)}
     <div class="look-subheading"><b>Черты лица</b><button class="look-link" data-reset-features>Сбросить</button></div>
     ${Object.entries(faceFeatures).map(([key,title])=>studioRange(key,title,c.features[key],-100)).join('')}`;
   const hasMeasurements=free || Object.keys(profile.values).length>0;
@@ -16705,6 +17223,10 @@ function previewPortrait(input,c,profile,previous,accept) {
       <p>Поместите лицо в овал, глаза — на пунктир. Двигайте снимок одним пальцем, меняйте масштаб и наклон двумя.</p>
     </div>
     <div class="portrait-options" hidden>
+      <div class="portrait-tools" role="group" aria-label="Ракурс модели">
+        <button data-portrait-angle="0">Анфас</button><button data-portrait-angle="45">Три четверти</button>
+        <button data-portrait-angle="90">Профиль</button>
+      </div>
       <button class="look-link" data-adjust-crop>${icon('edit',15)} Изменить область</button>
       <label><input type="checkbox" data-copy="face" checked> Форма и черты лица</label>
       <label><input type="checkbox" data-copy="skin" checked> Цвет кожи <i data-sample="skin"></i></label>
@@ -16712,7 +17234,7 @@ function previewPortrait(input,c,profile,previous,accept) {
       <button class="look-row portrait-match" data-match-hair><span>Подобрать причёску по фото</span>${icon('sparkles',16)}</button>
       <label class="look-date" data-style-picker hidden>Причёска<select data-style-choice></select></label>
       <p data-style-message role="status"></p>
-      <p>Потяните за модель, чтобы повернуть её. В редакторе можно изменить причёску и форму тела.</p>
+      <p>Потяните за модель, чтобы повернуть её. После применения можно добавить фото сбоку для уточнения профиля.</p>
     </div>
     <p>${icon('lock',14)} Фрагмент лица и параметры попадут в хранилище и резервную копию только после сохранения персонажа.</p>`,
     foot:'<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-apply disabled>Применить</button>',
@@ -16795,7 +17317,7 @@ function previewPortrait(input,c,profile,previous,accept) {
       if(checked(key) && result.colors[key]) changes[key]=result.colors[key];
     }
     const record=checked('face')?{data:result.data,fit:result.fit}:null;
-    if(record) Object.assign(changes,{usePortrait:true,features:{},likeness:100,tintEyes:false,glasses:'none',beard:'none'});
+    if(record) Object.assign(changes,{usePortrait:true,features:{},shapeOnly:false,likeness:100,tintEyes:false,glasses:'none',beard:'none'});
     const style=result.haircuts?.[styleChoice.value];
     if(style) Object.assign(changes,style);
     return {changes,record};
@@ -16907,6 +17429,10 @@ function previewPortrait(input,c,profile,previous,accept) {
     }
   }
   let drag,angle=0;
+  for(const button of sh.el.querySelectorAll('[data-portrait-angle]')) button.onclick=()=>{
+    angle=Number(button.dataset.portraitAngle);
+    view?.update({angle});
+  };
   model.onpointerdown=e=>{
     drag={left:e.clientX,angle};
     model.setPointerCapture(e.pointerId);
@@ -16988,6 +17514,7 @@ function previewPortrait(input,c,profile,previous,accept) {
 
 
 
+
 const studioViews = ['Спереди','Спереди слева','Слева','Сзади слева','Сзади','Сзади справа','Справа','Спереди справа'];
 function studioIcon(path) {
   return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -17022,6 +17549,7 @@ function studioLayout() {
       <small class="look-limit" role="status" hidden></small>
     </div>
     <input type="file" accept="image/*" hidden data-local-photo>
+    <input type="file" accept="image/*" hidden data-local-side>
     <input type="file" accept="image/*" capture="user" hidden data-selfie>`;
 }
 
@@ -17100,6 +17628,9 @@ async function openCharacter() {
     find('[data-view-name]').textContent=studioViews[Math.round(angle/45)%8];
     find('[data-front] span').textContent=(Math.round(angle)%360)+'°';
     stage.dataset.zoom=zoom;
+    for(const button of controls.querySelectorAll('[data-face-angle]')) {
+      button.setAttribute('aria-pressed',String(zoom==='face' && Math.round(Math.min(angle,360-angle))===Number(button.dataset.faceAngle)));
+    }
     stage.classList.toggle('is-zoomed',lens.scale>1);
     const zoomBtn=find('button[data-zoom]');
     zoomBtn.textContent=paired?'Одна фигура':lens.scale>1?'Сбросить ×'+fmt(lens.scale):{body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
@@ -17406,6 +17937,22 @@ async function openCharacter() {
     updateProfile();
     switchTab('sizes');
   }
+  const sideInput=find('[data-local-side]');
+  sideInput.onchange=()=>{
+    const file=sideInput.files?.[0];
+    sideInput.value='';
+    if(!file || pending || !draft.record) return;
+    previewSidePhoto(file,draft.c,profile,draft.record,(record,rotation)=>{
+      if(!sh.el.isConnected) return;
+      recordChange();
+      draft.record=record;
+      draft.c.likeness=100;
+      angle=rotation;
+      lens=defaultLens;
+      zoom='face';
+      render(true);
+    });
+  };
   const input=find('[data-local-photo]');
   const selfie=find('[data-selfie]');
   input.onchange=selfie.onchange=e=>{
@@ -17451,6 +17998,13 @@ async function openCharacter() {
     }
     if('compare' in d) {paired=!paired;zoom='body';lens=defaultLens;return render();}
     if('retry' in d) {status.textContent='Загружаем модель…'; return redraw();}
+    if('faceAngle' in d) {
+      zoom='face';
+      lens=defaultLens;
+      angle=Number(d.faceAngle);
+      return updateCamera();
+    }
+    if('sideFile' in d) return sideInput.click();
     if('file' in d) return input.click();
     if('camera' in d) return selfie.click();
     if('gallery' in d) return chooseProgressPortrait(state.photos,openPhoto);
@@ -17479,6 +18033,14 @@ async function openCharacter() {
       zoom='body';
       lens=defaultLens;
       angle=0;
+    } else if('shapeOnly' in d) {
+      c.shapeOnly=!c.shapeOnly;
+      button.setAttribute('aria-pressed',String(c.shapeOnly));
+      return redraw();
+    } else if('clearSide' in d && draft.record) {
+      const fit={...draft.record.fit};
+      delete fit.side;
+      draft.record={...draft.record,fit};
     } else if('clearFace' in d) {
       draft.record=null;
       draft.clear=true;
@@ -17546,7 +18108,7 @@ async function openCharacter() {
 let filterGroup = 'all';
 let query = '';
 
-function eqIcon$2(eq) {
+function eqIcon$3(eq) {
   return EQUIPMENT[eq]?.icon || 'dumbbell';
 }
 
@@ -17583,7 +18145,7 @@ function renderExercises() {
             <div class="card list">
               ${exs.map(
                 (ex) => `<button class="list__row" data-action="open-exercise" data-id="${ex.id}">
-                  <span class="list__icon" style="background:${GROUPS[g].color}1a;color:${GROUPS[g].color}">${icon(eqIcon$2(ex.eq), 17)}</span>
+                  <span class="list__icon" style="background:${GROUPS[g].color}1a;color:${GROUPS[g].color}">${icon(eqIcon$3(ex.eq), 17)}</span>
                   <span class="grow">
                     <span class="list__label" style="display:block">${escapeHtml(ex.name)}</span>
                     <span class="list__sub">${equipmentLabel(ex.eq)} · ${levelLabel(ex.level)}${ex.custom ? ' · своё' : ''}</span>
@@ -17663,7 +18225,7 @@ function renderExerciseDetail(params) {
   const body = `
     <div class="pad">
       <div class="ex-hero" style="background:linear-gradient(140deg, ${g.color}26, transparent 70%)">
-        <div class="ex-hero__ic" style="background:${g.color}22;color:${g.color}">${icon(eqIcon$2(ex.eq), 30)}</div>
+        <div class="ex-hero__ic" style="background:${g.color}22;color:${g.color}">${icon(eqIcon$3(ex.eq), 30)}</div>
         <div class="h1" style="font-size:24px;margin-top:12px">${escapeHtml(ex.name)}</div>
         <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
           <span class="badge" style="background:${g.color}1f;color:${g.color}">${g.label}</span>
@@ -17677,8 +18239,8 @@ function renderExerciseDetail(params) {
       ${
         recs.sessions && !ex.time && !ex.sport
           ? `<div class="metrics" style="margin-top:14px">
-              <div class="metric"><div class="metric__v">${fmtNum$3(recs.maxWeight)}<small>кг</small></div><div class="metric__l">Макс. вес</div></div>
-              <div class="metric"><div class="metric__v">${fmtNum$3(recs.best1rm)}<small>кг</small></div><div class="metric__l">1ПМ (расчёт)</div></div>
+              <div class="metric"><div class="metric__v">${fmtNum$4(recs.maxWeight)}<small>кг</small></div><div class="metric__l">Макс. вес</div></div>
+              <div class="metric"><div class="metric__v">${fmtNum$4(recs.best1rm)}<small>кг</small></div><div class="metric__l">1ПМ (расчёт)</div></div>
               <div class="metric"><div class="metric__v">${recs.sessions}</div><div class="metric__l">Тренировок</div></div>
             </div>`
           : ''
@@ -17703,7 +18265,7 @@ function renderExerciseDetail(params) {
             ${alts.map((a) => {
               const ag = GROUPS[a.group] || g;
               return `<button class="list__row" data-action="open-exercise" data-id="${a.id}">
-                <span class="list__icon" style="background:${ag.color}1a;color:${ag.color}">${icon(eqIcon$2(a.eq), 17)}</span>
+                <span class="list__icon" style="background:${ag.color}1a;color:${ag.color}">${icon(eqIcon$3(a.eq), 17)}</span>
                 <span class="grow"><span class="list__label" style="display:block">${escapeHtml(a.name)}</span><span class="list__sub">${ag.label} · ${equipmentLabel(a.eq)}</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;
@@ -17723,7 +18285,7 @@ function renderExerciseDetail(params) {
                   <div class="grow">
                     <div class="hist-sets">${h.sets.map((s) => `<span class="set-pill">${formatSet(s, ex)}</span>`).join('')}</div>
                   </div>
-                  <div class="hist-row__vol num">${ex.time || ex.sport ? fmtNum$3(h.sets.reduce((n, s) => n + setMinutes(s, ex), 0)) + ' мин' : Math.round(h.volume)}</div>
+                  <div class="hist-row__vol num">${ex.time || ex.sport ? fmtNum$4(h.sets.reduce((n, s) => n + setMinutes(s, ex), 0)) + ' мин' : Math.round(h.volume)}</div>
                 </div>`
               )
               .join('')}
@@ -17743,7 +18305,7 @@ function renderExerciseDetail(params) {
   };
 }
 
-function fmtNum$3(n) {
+function fmtNum$4(n) {
   const v = Number(n) || 0;
   return Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
 }
@@ -17886,7 +18448,7 @@ function matchExercise(name) {
 const DATE_RE = /^(\d{1,2})[.\/-](\d{1,2})(?:[.\/-](\d{2,4}))?$/;
 const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TEXT_RE = /^(\d{1,2})\s+(янв|фев|мар|апр|ма[йя]|июн|июл|авг|сен|окт|ноя|дек)[а-я]*\.?\s*(\d{4})?/i;
-const MONTHS$4 = { янв: 1, фев: 2, мар: 3, апр: 4, май: 5, мая: 5, июн: 6, июл: 7, авг: 8, сен: 9, окт: 10, ноя: 11, дек: 12 };
+const MONTHS$5 = { янв: 1, фев: 2, мар: 3, апр: 4, май: 5, мая: 5, июн: 6, июл: 7, авг: 8, сен: 9, окт: 10, ноя: 11, дек: 12 };
 const SET_RE = /(?:^|[\s,;])(\d+(?:[.,]\d+)?)\s*(?:кг|kg|x|×|\*)\s*(\d+)(?:\s*(?:х|раз|повт\.?))?(?=[\s,;]|$)/gi;
 const REPS_ONLY_RE = /^(?:[^\d,;]+?)\s*((?:\d+\s*[,;]\s*)+\d+)$/;
 const MEASURE_RE = /(рост|вес|талия|живот|грудь|бёдра|бедра|бицепс|шея|бедро|голень|жир|ширина\s+плеч|предплечье|запястье|щиколотка|лодыжка|длина\s+руки|длина\s+ноги|hips|waist|belly|abdomen|wrist|ankle|chest|weight|height|shoulders|forearm|inseam|arm\s*length)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|см|cm|%)?/i;
@@ -17965,7 +18527,7 @@ function parseHistoryText(text) {
     }
     m = clean.match(DATE_TEXT_RE);
     if (m) {
-      const mon = MONTHS$4[(m[2] || '').toLowerCase().slice(0, 3)];
+      const mon = MONTHS$5[(m[2] || '').toLowerCase().slice(0, 3)];
       const y = m[3] ? Number(m[3]) : new Date().getFullYear();
       if (mon) return isoDate(new Date(y, mon - 1, Number(m[1])));
     }

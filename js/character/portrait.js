@@ -280,7 +280,7 @@ export async function decodePortrait(record) {
     const image=new Image();
     image.src=record.data;
     await image.decode();
-    if(validPortraitFit(record.fit)) return {image,points:record.fit.points,tone:record.fit.tone};
+    if(validPortraitFit(record.fit)) return {image,points:record.fit.points,tone:record.fit.tone,side:record.fit.side};
     // Compatibility with a manually cropped, front-only portrait from 2.10.
     const side=Math.max(image.width,image.height)*1.46;
     const {fit}=await fitPortrait(image,{x:image.width/2,y:image.height/2,side,angle:0});

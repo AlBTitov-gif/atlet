@@ -2,6 +2,8 @@
 // stay attached to the vertices as they turn. Geometry outside the visible
 // face (ears, hair and back of the head) is inherited from the base mesh.
 import { characterBinary, characterTexture } from './assets.js';
+import { validSideFit } from './profile-fit.js';
+import { portraitField,refineProfile } from './face-relief.js';
 import { faceStyle } from '../character.js';
 
 export const faceOutline = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
@@ -84,6 +86,8 @@ export async function prepareHead(c,face,transform,memo) {
   const ref = new Float32Array(await characterBinary('head-'+c.model));
   const projection = face && alignFace(face.points,ref);
   const amount=face?.preset ? .89 : c.likeness/100;
+  const fieldForPhoto=face && !face.preset ? portraitField(face.points,ref) : null;
+  const fitted=fieldForPhoto && validSideFit(face.side) ? refineProfile(fieldForPhoto,c.model,face.side) : fieldForPhoto;
   const strength=face?.preset ? .82 : amount;
   const f=c.features;
   const {headScale,joints,height,base}=transform;
@@ -95,14 +99,15 @@ export async function prepareHead(c,face,transform,memo) {
 
   // The editor reuses the same portrait during a drag. The weighted
   // projection for a vertex only depends on its head-local coordinates,
-  // the reference mesh, the source landmarks and the likeness setting.
+  // the reference mesh, the source landmarks, side proportions and likeness.
   // Store those three coordinates plus UV, mask and XYZ displacement.
   // Cheek volume and every manual face control still run on each frame.
   function projectionBuffer(length) {
     if(!memo || !projection) return null;
     const points=face.preset?face.points.buffer:face.points;
-    if(memo.points!==points || memo.model!==c.model || memo.strength!==strength || memo.field?.length!==length*3) {
+    if(memo.points!==points || memo.side!==face.side || memo.model!==c.model || memo.strength!==strength || memo.field?.length!==length*3) {
       memo.points=points;
+      memo.side=face.side;
       memo.model=c.model;
       memo.strength=strength;
       if(memo.field?.length!==length*3) memo.field=new Float64Array(length*3);
@@ -125,11 +130,20 @@ export async function prepareHead(c,face,transform,memo) {
       const jaw=soft(-3.2,-8.5,y)*soft(-14.,-10.,y);
       const nose=soft(2.9,1.23,ax)*soft(1.,-2.,y)*soft(-6.3,-4.4,y)*soft(-1.,1.,z);
       const lips=soft(4.5,2.4,ax)*soft(2.1,1.1,Math.abs(y+7))*soft(-2.,.5,z);
+      const tipY=c.model==='m'?-3.94:-2.93, lipY=c.model==='m'?-7.15:-6.24;
+      const central=soft(2.5,1.1,ax)*soft(-.45,1.85,z);
+      const tip=central*soft(2.36,.42,Math.abs(y-tipY));
+      const bridge=central*soft(2.85,.54,Math.abs(y-tipY*.31));
+      const mouth=soft(3.55,1.48,ax)*soft(2.04,.83,Math.abs(y-lipY))*soft(-1.3,1.75,z);
       let dx=x*f.faceWidth*.00105 + x*jaw*f.jaw*.0018;
       dx+=eye*(sign*f.spacing*.0062+(x-sign*3.1)*f.eyeSize*.00175);
       dx+=x*(nose*f.noseWidth*.0026+lips*f.mouth*.00184);
       let dy=y*eye*f.eyeSize*.0023-f.chin*.008*soft(-7.3,-11.6,y);
       let dz=nose*f.noseDepth*.0089+soft(-7.6,-10.75,y)*f.chin*.004;
+      dy+=eye*y*f.eyeOpening*.0032+tip*f.noseTip*.0054;
+      dy+=mouth*(y-lipY)*f.lipFullness*.003;
+      dz+=bridge*f.noseBridge*.0055+mouth*(f.lipDepth*.0062+f.lipFullness*.002);
+      dz+=eye*f.eyeDepth*.0046+soft(-7.3,-10.05,y)*soft(5,2,ax)*f.chinDepth*.0089;
       if(part===0 && y<1 && y>-13.5) {
         const h=y-(c.model==='m'?0:1.28);
         const cheek=soft(1,-4,h)*soft(-12.7,-7.3,h)*soft(.6,4.1,ax);
@@ -150,23 +164,27 @@ export async function prepareHead(c,face,transform,memo) {
       } else if (projection && front>.001 && ax<8.5) {
         const {landmarks,unit,cos,sin,ox,oy}=projection;
         let du=0,dv=0,uWeight=0,gx=0,gy=0,gz=0,gWeight=0;
-        // Two smooth deformation fields. Fine alignment for the texture and
-        // a wider radius for geometry to avoid folds around the eyes and lips.
+        // Keep the original material registration and stock face presets.
+        // Personal geometry uses the denser, pose-corrected field instead.
         for(let l=0;l<landmarks.length;l++) {
           const pt=landmarks[l];
           const a=x-pt.x,b=y-pt.y,r=a*a+b*b;
           if(r>30) continue;
-          const weight=1/((r+.19)*(r+.19)), geometry=1/((r+1.05)*(r+1.05));
+          const weight=1/((r+.19)*(r+.19));
           du+=pt.u*weight; dv+=pt.v*weight; uWeight+=weight;
-          gx+=pt.dx*geometry; gy+=pt.dy*geometry; gz+=pt.dz*geometry; gWeight+=geometry;
+          if(!fitted) {
+            const geometry=1/((r+1.05)*(r+1.05));
+            gx+=pt.dx*geometry; gy+=pt.dy*geometry; gz+=pt.dz*geometry; gWeight+=geometry;
+          }
         }
         if(uWeight>0) {
           const u=(x+du/uWeight)/unit, v=(y+dv/uWeight)/unit;
           photo[i]=ox+u*cos+v*sin;
           photo[i+1]=oy+u*sin-v*cos;
           photo[i+2]=faceMask(x,y,z,landmarks);
-          const effect=strength*soft(-7.5,-2,z);
-          const fx=effect*gx/gWeight, fy=effect*gy/gWeight, fz=effect*.57*gz/gWeight;
+          const effect=strength*(fitted?1:soft(-7.5,-2,z));
+          const move=fitted?fitted(x,y,z):[gx/gWeight,gy/gWeight,.57*gz/gWeight];
+          const fx=effect*move[0], fy=effect*move[1], fz=effect*move[2];
           if(field) {
             field[q]=x; field[q+1]=y; field[q+2]=z;
             field[q+3]=photo[i]; field[q+4]=photo[i+1]; field[q+5]=photo[i+2];
