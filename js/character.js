@@ -3,7 +3,8 @@ export const characterOptions = {
   source: { profile:'Мои замеры', free:'Свободно' },
   faceType: { standard:'01', alternate:'02', strong:'03', mature:'04', neutral:'Базовое' },
   model: { m:'Мужчина', f:'Девушка' },
-  build: { slim:'Стройное', regular:'Среднее', fit:'Атлетичное', broad:'Крупное' },
+  build: { thin:'Худое', slim:'Стройное', regular:'Среднее', fit:'Атлетичное',
+    central:'С животом', lower:'С бёдрами', broad:'Крупное', full:'Полное' },
   hair: { wave:'Волны', part:'Пробор', buzz:'Ёжик', crop:'Чёлка', bob:'Каре', pixie:'Пикси',
     bun:'Хвост', long:'Длинные', braid:'Коса', curls:'Кудри', shaved:'Без волос' },
   beard: { none:'Нет', stubble:'Щетина', full:'Борода' },
@@ -20,10 +21,21 @@ export const characterColors = {
   shorts: ['#272b38','#505663','#244065','#40544c','#593a51','#a24542','#d2d7e3'],
 };
 export const faceFeatures = {
-  faceWidth:'Ширина лица', jaw:'Челюсть', chin:'Подбородок',
+  faceWidth:'Ширина лица', cheeks:'Объём щёк', jaw:'Челюсть', chin:'Подбородок',
   eyeSize:'Размер глаз', spacing:'Расстояние между глазами',
   noseWidth:'Ширина носа', noseDepth:'Профиль носа', mouth:'Ширина губ',
 };
+
+// Keep the editor and its offline thumbnail generator in the same order.
+export function characterAtlas() {
+  let count=0;
+  const offsets={};
+  for(const key of ['faceType','build','hair','kit','bottoms']) {
+    offsets[key]=count;
+    count+=Object.keys(characterOptions[key]).length;
+  }
+  return {offsets,rows:Math.ceil(count/5)};
+}
 
 export function faceStyle(model,type) {
   const index = ['standard','alternate','strong','mature'].indexOf(type);
@@ -42,26 +54,40 @@ export const figureFields = {
   shoulders: ['Ширина плеч', 31, 72, 'см'],
   chest: ['Грудь', 64, 158, 'см'],
   waist: ['Талия', 48, 165, 'см'],
+  belly: ['Живот', 48, 175, 'см'],
   hips: ['Бёдра', 65, 155, 'см'],
   biceps: ['Бицепс', 17, 60, 'см'],
   forearm: ['Предплечье', 14, 46, 'см'],
+  wrist: ['Запястье', 11, 30, 'см'],
   armLength: ['Длина руки', 38, 84, 'см'],
   thigh: ['Бедро', 31, 95, 'см'],
   calf: ['Голень', 22, 65, 'см'],
+  ankle: ['Щиколотка', 14, 41, 'см'],
   inseam: ['Длина ноги', 53, 115, 'см'],
 };
+// Artist-defined control points in the order of figureFields. The continuous
+// weight curve passes through thin, slim, regular, broad and full. A trained
+// torso, a fuller abdomen or wider hips need extra evidence beyond weight.
 const figurePresets = {
   m: {
-    slim:    [178,65, 35,45, 91,74,89, 28,24,58, 49,33,83],
-    regular: [178,78, 38,49, 99,86,98, 33,27,58, 55,37,83],
-    fit:     [180,83, 40,54,110,82,98, 38,30,60, 59,39,84],
-    broad:   [178,99, 44,57,119,108,113,41,33,58,66,43,83],
+    thin:    [178, 53, 31,41, 81, 65, 68, 82, 23,20,14,58, 41,29,19,83],
+    slim:    [178, 65, 35,45, 91, 74, 77, 89, 28,24,16,58, 49,33,21,83],
+    regular: [178, 78, 38,49, 99, 86, 90, 98, 33,27,17,58, 55,37,23,83],
+    fit:     [180, 83, 40,54,110, 82, 85, 98, 38,30,18,60, 59,39,23,84],
+    central: [178, 86, 39,47,101, 99,107, 99, 30,25,17,58, 52,35,22,83],
+    lower:   [178, 84, 37,47, 98, 85, 90,112, 31,26,17,58, 65,41,23,83],
+    broad:   [178, 99, 43,54,115,105,110,113, 39,32,19,58, 65,43,26,83],
+    full:    [178,128, 48,57,130,130,138,130, 43,35,21,58, 74,48,29,83],
   },
   f: {
-    slim:    [166,51, 30,39, 81,62,86, 23,20,53, 46,31,77],
-    regular: [166,61, 32,41, 90,73,97, 27,23,53, 54,35,77],
-    fit:     [168,62, 33,44, 91,68,95, 29,24,54, 55,36,78],
-    broad:   [166,81, 37,47,105,92,114, 34,28,53, 64,40,77],
+    thin:    [166, 43, 28,36, 75, 56, 61, 79, 20,17,12,53, 39,27,16,77],
+    slim:    [166, 51, 30,39, 81, 62, 68, 86, 23,20,14,53, 46,31,19,77],
+    regular: [166, 61, 32,41, 90, 73, 79, 97, 27,23,15,53, 54,35,21,77],
+    fit:     [168, 62, 33,44, 91, 68, 73, 95, 29,24,15,54, 55,36,20,78],
+    central: [166, 69, 34,42, 94, 88, 98, 98, 26,22,15,53, 53,34,21,77],
+    lower:   [166, 70, 32,40, 89, 73, 81,113, 27,23,15,53, 65,39,22,77],
+    broad:   [166, 81, 37,47,105, 92,100,114, 34,28,17,53, 64,40,23,77],
+    full:    [166,107, 41,51,119,112,122,131, 39,31,19,53, 74,45,27,77],
   },
 };
 
@@ -80,7 +106,8 @@ export function characterSettings(raw, gender = 'm') {
     beard:'none', glasses:'none', kit:'sport', bottoms:'shorts', shoes:'bare',skin:'#dba887',
     hairColor:'#49322a', eyes:'#38756c', shirt:'#324762', shorts:'#454e5f',
     tintEyes:raw?.tintEyes===true, autoBuild:raw?.source!=='free' && raw?.autoBuild===true,
-    dimensions:{}, features:{}, likeness:100, faceType:'standard', usePortrait:raw?.usePortrait!==false };
+    followWeight:raw?.source==='free' && raw?.followWeight===true,
+    dimensions:{}, linked:[], features:{}, likeness:100, faceType:'standard', usePortrait:raw?.usePortrait!==false };
   for (const [key, choices] of Object.entries(characterOptions)) {
     if (typeof raw?.[key] === 'string' && Object.hasOwn(choices, raw[key])) result[key] = raw[key];
   }
@@ -89,7 +116,10 @@ export function characterSettings(raw, gender = 'm') {
   }
   for (const [key,[,lo,hi]] of Object.entries(figureFields)) {
     const n = figureNumber(raw?.dimensions?.[key]);
-    if (Number.isFinite(n) && n > 0) result.dimensions[key] = figureClamp(n,lo,hi);
+    if (Number.isFinite(n) && n > 0) {
+      result.dimensions[key] = figureClamp(n,lo,hi);
+      if(result.source==='free' && Array.isArray(raw.linked) && raw.linked.includes(key)) result.linked.push(key);
+    }
   }
   for (const key of Object.keys(faceFeatures)) {
     const n = figureNumber(raw?.features?.[key]);
@@ -97,22 +127,51 @@ export function characterSettings(raw, gender = 'm') {
   }
   const likeness = figureNumber(raw?.likeness);
   if (Number.isFinite(likeness)) result.likeness = figureClamp(likeness,0,100);
-  const definition = figureNumber(raw?.definition);
-  if (Number.isFinite(definition)) result.definition = figureClamp(definition,0,100);
+  for(const key of ['definition','muscularity','bellyCurve']) {
+    const n=figureNumber(raw?.[key]);
+    if(Number.isFinite(n)) result[key]=figureClamp(n,0,100);
+  }
   return result;
 }
 
+// Shape and surface detail are separate. A small waist alone does not imply
+// visible abs, nor does more body mass imply large shoulder muscles.
+function proportionStep(start,end,value) {
+  const x=figureClamp((value-start)/(end-start),0,1);
+  return x*x*(3-2*x);
+}
+
+export function bodyComposition(c,sizes) {
+  const m=c.model==='m', r=(m?178:166)/sizes.height;
+  const scale=r**.64;
+  const mass=sizes.weight*r*r;
+  const waist=sizes.waist*scale, abdomen=sizes.belly*scale;
+  const width=sizes.shoulders*scale;
+  const arm=sizes.biceps*scale, thigh=sizes.thigh*scale;
+  const taper=(sizes.chest-sizes.waist)*scale;
+  const upper=proportionStep(m?24:19,m?38:29,arm)*.56 +
+    proportionStep(m?42:36,m?54:44,width)*.29 +
+    proportionStep(m?44:40,m?59:55,thigh)*.15;
+  const lean=proportionStep(m?103:84,m?81:67,waist);
+  const contrast=proportionStep(m?5:12,m?28:23,taper);
+  let volume=upper*(.08+.92*lean*contrast);
+  const hasFat=Number.isFinite(sizes.bodyfat);
+  const surface=hasFat?proportionStep(m?30:38,m?9:17,sizes.bodyfat):lean;
+  if(hasFat) volume=upper*(.07+.93*surface*(.53+.47*contrast));
+  const muscularity=c.muscularity??Math.round(volume*100);
+  const round=proportionStep(m?75:63,m?128:110,.4*waist+.6*abdomen);
+  const out=proportionStep(m?2:5,m?10:12,abdomen-waist);
+  const bellyCurve=c.bellyCurve??Math.round(10+round*55+out*27+8*(1-muscularity/100));
+  const natural=hasFat?surface*(.32+.68*muscularity/100):
+    (.045+.92*muscularity/100)*(.11+.89*lean);
+  const definition=c.definition??Math.round(100*natural);
+  const jawLine=proportionStep(m?31:28,m?49:42,sizes.neck*scale);
+  const faceVolume=figureClamp(.72*round+.34*jawLine-.12*muscularity/100-.09,-.18,1);
+  return {mass,muscularity,bellyCurve,definition,faceVolume};
+}
+
 export function muscleDefinition(c,sizes) {
-  if (Number.isFinite(c.definition)) return c.definition;
-  // An optional diary entry controls a visual effect only. Never infer or
-  // record a body-fat percentage from the photograph, height or weight.
-  if(Number.isFinite(sizes.bodyfat)) {
-    const level = sizes.bodyfat - (c.model==='f'?8:0);
-    return Math.round(figureClamp((30-level)*4.65,5,100));
-  }
-  const detail = {slim:39,regular:26,fit:94,broad:14}[c.build];
-  const waistRatio = sizes.waist/sizes.height;
-  return Math.round(detail * figureClamp(1-(waistRatio-.46)*4,.16,1));
+  return bodyComposition(c,sizes).definition;
 }
 
 // История бывает разреженной. Более свежий замер ноги не отменяет замер руки.
@@ -159,49 +218,163 @@ export function recentFigureMeasures(settings = {}, rows = [], until = '9999-12-
   return {values,dates,skipped:Object.keys(figureFields).filter(key=>skipped.has(key)),bodyfat,bodyfatDate};
 }
 
-// Choose a visual starting mesh by comparing only the known dimensions
-// with each scaled preset. Never write these estimates into the diary.
-const referenceWeights = {
-  weight:1.75, neck:.35, shoulders:.65, chest:1, waist:1.8, hips:.9,
-  biceps:1.4, forearm:.55, thigh:.7, calf:.5,
-};
+// Only supplied data is evidence. Scale the reference weight by height².
+// Adjacent neutral anchors form a continuous curve at the requested height.
+// Extra measurements allow the upper, lower or central volume to move away
+// from that curve. These visual estimates never become diary readings.
+const neutralBuilds=['thin','slim','regular','broad','full'];
+const otherBuilds=['fit','central','lower'];
+const sizeInfluence={neck:.55,shoulders:.33,chest:.72,waist:1.04,belly:1.07,hips:.67,
+  biceps:.74,forearm:.52,wrist:.27,thigh:.70,calf:.48,ankle:.28};
+const shapeWeights={neck:.3,shoulders:.75,chest:.88,waist:1.5,belly:1.2,hips:1.04,
+  biceps:1.32,forearm:.54,wrist:.19,thigh:.85,calf:.47,ankle:.17};
+const shapeKeys=Object.keys(figureFields);
+
+function presetSize(model,name,height,weight) {
+  const raw=figurePresets[model][name];
+  const scale=(height||raw[0])/raw[0];
+  const refWeight=raw[1]*scale**2;
+  const mass=figureClamp(Math.sqrt((weight||refWeight)/refWeight),.62,1.64);
+  const sizes={height:height||raw[0],weight:weight||refWeight};
+  for(let i=2;i<shapeKeys.length;i++) {
+    const key=shapeKeys[i], k=sizeInfluence[key];
+    sizes[key]=k?raw[i]*scale**.64*(1+(mass-1)*k):raw[i]*scale;
+  }
+  return sizes;
+}
+
+function massInterval(rows,key,n) {
+  let index=1;
+  while(index<rows.length-1 && n>rows[index][key]) index++;
+  const a=rows[index-1],b=rows[index];
+  return {a,b,t:figureClamp((n-a[key])/(b[key]-a[key]),0,1),index};
+}
+
+function automaticFigure(c,external) {
+  const model=c.model;
+  const h=external.height||figurePresets[model].regular[0];
+  const known=Object.keys(shapeWeights).filter(id=>external[id]>0);
+  const curve=neutralBuilds.map(name=>presetSize(model,name,h));
+  let weight=external.weight;
+  if(!weight) {
+    // When weight is unknown use the measured sections only. Interpolate
+    // each on the neutral curve before considering other fat distributions.
+    let sum=0,total=0;
+    for(const key of known) {
+      const {a,b,t}=massInterval(curve,key,external[key]);
+      sum+=shapeWeights[key]*(a.weight+t*(b.weight-a.weight));
+      total+=shapeWeights[key];
+    }
+    weight=total?sum/total:curve[2].weight;
+  }
+  const {a,b,t,index}=massInterval(curve,'weight',weight);
+  let build=neutralBuilds[t<.5?index-1:index];
+  const sizes={};
+  if(weight<a.weight || weight>b.weight) Object.assign(sizes,presetSize(model,build,h,weight));
+  else for(const key of shapeKeys) sizes[key]=a[key]+t*(b[key]-a[key]);
+  if(!known.length) return {build,sizes};
+  function distance(shape) {
+    let squared=0;
+    for(const id of known) {
+      const delta=figureClamp(Math.log(external[id]/shape[id]),-.49,.49);
+      squared+=shapeWeights[id]*delta*delta;
+    }
+    return squared;
+  }
+  const neutralError=distance(sizes);
+  let closest=neutralError,total=1;
+  for(const name of otherBuilds) {
+    // Avoid inventing an unusual distribution in an unmeasured area.
+    if(name==='lower' && !external.hips && !external.thigh) continue;
+    if(name==='central' && !external.waist && !external.belly) continue;
+    if(name==='fit' && !external.biceps && !external.shoulders && !external.chest) continue;
+    const anchor=presetSize(model,name,h);
+    const target=external.weight?presetSize(model,name,h,weight):anchor;
+    const deviation=external.weight?Math.log(anchor.weight/weight):0;
+    const error=distance(target)+.24*deviation**2+.002*Math.max(0,3-known.length);
+    if(error<closest) { closest=error;build=name; }
+    const influence=Math.min(1e6,(neutralError/Math.max(1e-8,error))**2);
+    total+=influence;
+    for(const key of shapeKeys) sizes[key]+=(target[key]-sizes[key])*influence/total;
+  }
+  return {build,sizes};
+}
+
+function figureSource(c,profile) {
+  return c.source==='profile'?profile.values||{}:c.dimensions;
+}
+
 export function resolvedCharacter(character,profile={}) {
   const c=characterSettings(character);
-  if(!c.autoBuild || !profile.values) return c;
-  const known=Object.keys(referenceWeights).filter(id=>profile.values[id]>0);
-  if(!known.length) return c;
-  const fields=Object.keys(figureFields);
-  let best=Infinity;
-  for(const [build,preset] of Object.entries(figurePresets[c.model])) {
-    const height=profile.values.height||preset[0];
-    let score=0;
-    for(const id of known) {
-      const expected=preset[fields.indexOf(id)]*(height/preset[0])**(id==='weight'?2:.64);
-      const delta=Math.min(.38,Math.abs(Math.log(profile.values[id]/expected)));
-      score+=referenceWeights[id]*delta**2;
-    }
-    if(score<best) { best=score; c.build=build; }
+  const external=figureSource(c,profile);
+  if((c.autoBuild || c.followWeight) && Object.keys(external).length) {
+    c.build=automaticFigure(c,external).build;
   }
   return c;
 }
 
 export function figureMeasurements(character, profile = {}) {
-  const c = resolvedCharacter(character,profile);
-  const external = c.source === 'profile' ? profile.values || {} : c.dimensions;
-  const preset = figurePresets[c.model][c.build];
-  const base = Object.fromEntries(Object.keys(figureFields).map((key,i)=>[key,preset[i]]));
-  const height = external.height || base.height;
-  const scale = height / base.height;
-  const weight = figureClamp(external.weight || base.weight * scale**2,figureFields.weight[1],figureFields.weight[2]);
-  const mass = figureClamp(Math.sqrt(weight / base.weight) / scale,.72,1.56);
-  const sizes = {height,weight};
-  if(c.source==='profile' && profile.bodyfat) sizes.bodyfat=profile.bodyfat;
-  const influence = {neck:.55,shoulders:.33,chest:.72,waist:1.04,hips:.67,biceps:.74,forearm:.52,thigh:.70,calf:.48};
-  for (const [id,[,lo,hi]] of Object.entries(figureFields)) {
-    if (id in sizes) continue;
-    const estimated = id in influence ? base[id] * scale**.64 * (1+(mass-1)*influence[id]) : base[id]*scale;
-    sizes[id] = figureClamp(external[id] || estimated,lo,hi);
+  const c=characterSettings(character);
+  const external=figureSource(c,profile);
+  const sizes=(c.autoBuild || c.followWeight) && Object.keys(external).length?
+    automaticFigure(c,external).sizes:presetSize(c.model,c.build,external.height,external.weight);
+  // A missing neighbouring circumference should track its local segment.
+  // Never infer an overall change of weight from a single wrist correction.
+  for(const [key,related,fraction] of [['belly','waist',.98],['waist','belly',.93],
+    ['wrist','forearm',.33],['ankle','calf',.36]]) {
+    if(external[related] && !external[key]) sizes[key]+=fraction*(external[related]-sizes[related]);
   }
-  for (const id of Object.keys(sizes)) sizes[id] = Math.round(sizes[id]*10)/10;
+  for(const [key,[,lo,hi]] of Object.entries(figureFields)) {
+    sizes[key]=Math.round(figureClamp(external[key]||sizes[key],lo,hi)*10)/10;
+  }
+  if(c.source==='profile' && profile.bodyfat) sizes.bodyfat=profile.bodyfat;
   return sizes;
+}
+
+// A deliberate, reversible edit of a free character. Move all the girths
+// together along the neutral curve, keeping some of the original proportions.
+// Always evaluate against the start of the drag to prevent cumulative drift.
+export function reshapeWeight(original,target) {
+  const c=characterSettings(original);
+  if(c.source!=='free' || !Number.isFinite(target)) return c;
+  const current=figureMeasurements(c);
+  const {height,weight}=current;
+  const next=figureClamp(target,figureFields.weight[1],figureFields.weight[2]);
+  if(next===weight) return c;
+  const before=automaticFigure(c,{height,weight}).sizes;
+  const after=automaticFigure(c,{height,weight:next}).sizes;
+  const preserve=Math.exp(-.84*Math.abs(Math.log(next/weight)));
+  const sizes={...current,weight:next};
+  for(const key of Object.keys(sizeInfluence)) {
+    const relative=current[key]/before[key];
+    sizes[key]=Math.round(10*after[key]*(1+preserve*(relative-1)))/10;
+  }
+  const result=characterSettings({...c,dimensions:sizes,linked:Object.keys(sizes),followWeight:true});
+  const shape=bodyComposition({model:c.model},figureMeasurements(result));
+  for(const key of ['definition','muscularity','bellyCurve']) {
+    if(c[key]!=null) result[key]=Math.round(shape[key]+(c[key]-shape[key])*preserve**3);
+  }
+  return result;
+}
+
+export function applyFigurePreset(raw,build) {
+  const c=characterSettings(raw);
+  if(!Object.hasOwn(characterOptions.build,build)) return c;
+  c.build=build;
+  c.autoBuild=c.followWeight=false;
+  if(c.source==='free') {
+    // A bulk copy or weight change is a starting shape. Preserve individual
+    // overrides entered in Sizes, as well as the skeleton lengths.
+    for(const key of c.linked) {
+      if(!['height','armLength','inseam'].includes(key)) delete c.dimensions[key];
+    }
+    c.linked=[];
+    for(const key of ['definition','muscularity','bellyCurve']) delete c[key];
+  } else {
+    // Override the style even if every circumference is already supplied.
+    // Tape readings and settings outside this editor are never overwritten.
+    const shape=bodyComposition({model:c.model},presetSize(c.model,build));
+    for(const key of ['definition','muscularity','bellyCurve']) c[key]=shape[key];
+  }
+  return c;
 }

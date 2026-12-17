@@ -48,7 +48,7 @@ export function createFigureView(canvas,options={}) {
         loading=id;
         const {c,profile,record}=task;
         const key=JSON.stringify([c.model,c.build,c.hair,c.glasses,c.features,c.faceType,c.shoes,
-          c.likeness,figureMeasurements(c,profile)]);
+          c.likeness,c.muscularity,c.bellyCurve,figureMeasurements(c,profile)]);
         if(!scene || meshKey!==key || meshRecord!==record) {
           const face=record ? await decodePortrait(record).catch(()=>null) : null;
           if(stopped || id!==revision || !canvas.isConnected) return;

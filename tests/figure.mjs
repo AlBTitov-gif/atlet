@@ -132,9 +132,9 @@ const cases=[
 ];
 for(const model of ['m','f']) {
   const scenarios=[...Object.keys(characterOptions.build).map(build=>({build})),...cases];
-  for(let i=0;i<haircuts.length;i++) {
+  for(let i=0;i<Math.max(haircuts.length,scenarios.length);i++) {
     const {build,values}=scenarios[i]||{build:'regular'};
-    const c=characterSettings({model,build,hair:haircuts[i],faceType:Object.keys(characterOptions.faceType)[i%5],
+    const c=characterSettings({model,build,hair:haircuts[i%haircuts.length],faceType:Object.keys(characterOptions.faceType)[i%5],
       glasses:Object.keys(characterOptions.glasses)[i%3],shoes:Object.keys(characterOptions.shoes)[i%4]});
     const scene=await makeAthlete(c,{values});
     checkMesh(scene);
@@ -147,6 +147,29 @@ for(const model of ['m','f']) {
   checkMesh(limited);
   assert.ok(limited.transform.limits.includes('armLength'));
   assert.ok(limited.transform.limits.includes('calf'));
+
+  const fixed={model,autoBuild:true};
+  const height=model==='m'?178:166;
+  const weight=model==='m'?83:66;
+  const near=await makeAthlete({...fixed,bellyCurve:0},{values:{height,weight}});
+  const far=await makeAthlete({...fixed,bellyCurve:100},{values:{height,weight}});
+  const front=scene=>Math.max(...tapeSection(scene,'belly').points.map(p=>p[2]));
+  checkTape(near);
+  checkTape(far);
+  assert.deepEqual(near.sizes,far.sizes);
+  assert.ok(front(far)-front(near)>3);
+  const shapes=await Promise.all([.68,1,1.48].map(r=>makeAthlete(fixed,{values:{height,weight:r*weight}})));
+  for(const scene of shapes) checkTape(scene);
+  for(const key of ['waist','belly','biceps','thigh','calf','wrist','ankle']) {
+    const [low,mid,high]=shapes.map(scene=>tapeLength(tapeSection(scene,key).points));
+    assert.ok(low<mid && mid<high,key);
+  }
+  const ordinary=await makeAthlete({...fixed,muscularity:0},{values:{height,weight}});
+  const trained=await makeAthlete({...fixed,muscularity:100},{values:{height,weight}});
+  assert.deepEqual(ordinary.sizes,trained.sizes);
+  checkTape(ordinary);
+  checkTape(trained);
+  assert.notDeepEqual(ordinary.transform.blend,trained.transform.blend);
 
   // Fitting a portrait must affect depth as well as texture coordinates.
   const pose={model,faceType:'neutral'};

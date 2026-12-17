@@ -1,4 +1,4 @@
-import { characterOptions, characterColors, faceFeatures, figureFields, figureMeasurements, muscleDefinition, resolvedCharacter } from '../character.js';
+import { characterOptions, characterAtlas, characterColors, faceFeatures, figureFields, figureMeasurements, bodyComposition, resolvedCharacter } from '../character.js';
 import { icon } from '../icons.js';
 import { fmt,fmtDate,fmtDateShort } from '../utils.js';
 import { measureHelp } from './measure.js';
@@ -11,7 +11,16 @@ const fieldNames = {
   hairColor:'Цвет волос', eyes:'Цвет глаз', beard:'Борода', glasses:'Очки',
   kit:'Верх', bottoms:'Низ', shirt:'Цвет верха', shorts:'Цвет низа', shoes:'Кроссовки',
 };
-const catalogue = {faceType:0, build:5, hair:10,kit:21,bottoms:25};
+const {offsets:catalogue,rows:atlasRows}=characterAtlas();
+
+export function sizeLabel(sizes,key,c,profile) {
+  const known=c.source==='free'?c.dimensions:profile.values;
+  return `${known?.[key]?'':'≈'}${fmt(sizes[key])} ${figureFields[key][3]}`;
+}
+
+export function sizeCaption(sizes,c,profile) {
+  return `${sizeLabel(sizes,'height',c,profile)} · ${sizeLabel(sizes,'weight',c,profile)}`;
+}
 
 function swatches(key,c) {
   const name=fieldNames[key], colors=characterColors[key];
@@ -30,16 +39,17 @@ function swatches(key,c) {
 function choices(key,c,customPortrait=false) {
   const title=fieldNames[key], first=catalogue[key];
   const entries=Object.entries(characterOptions[key]);
-  const count=key==='hair'?4:entries.length;
+  const count=['hair','build'].includes(key)?4:entries.length;
+  const automatic=c.autoBuild||c.followWeight;
   return `<fieldset class="look-options look-${key}"><legend>${title}</legend>
-    ${key==='build' && c.source==='profile'?`<button class="look-link" data-auto-build aria-pressed="${c.autoBuild}">${c.autoBuild?'✓ Авто':'Авто'}</button>`:''}
-    <div class="look-choices ${first!=null?'with-pictures':''}" style="--count:${count}">
+    ${key==='build'?`<button class="look-link" data-auto-build aria-pressed="${automatic}">${automatic?'✓ Авто':'Авто'}</button>`:''}
+    <div class="look-choices ${first!=null?'with-pictures':''}" style="--count:${count};--atlas-height:${atlasRows*100}%">
     ${entries.map(([value,label],i)=>{
       const index=i+first;
       const selected=!customPortrait && c[key]===value;
       const text=key==='kit' && value==='sport' ? c.model==='f'?'Топ':'Без майки':label;
       const thumb=first==null?'':`<span class="look-pic" aria-hidden="true"
-        style="background-position:${(index%5)*25}% ${Math.floor(index/5)*20}%"></span>`;
+        style="background-position:${(index%5)*25}% ${Math.floor(index/5)*100/(atlasRows-1)}%"></span>`;
       return `<button data-key="${key}" data-choice="${value}" aria-pressed="${selected}" aria-label="${title} · ${text}">${thumb}<span>${text}</span></button>`;
     }).join('')}
     </div></fieldset>`;
@@ -82,7 +92,7 @@ function currentSizes(c,profile,dates,until) {
 
 function freeSizes(c) {
   const sizes=figureMeasurements(c);
-  return `<p>Настраивайте фигуру независимо от профиля. Вес влияет на расчёт тех обхватов, которые вы не указали вручную.</p>
+  return `<p>Рост и вес задают пропорции. Для точной настройки укажите обхваты. Знак ≈ означает расчётный размер. Профиль не меняется.</p>
     <button class="look-link" data-reset-sizes>Вернуть размеры выбранного телосложения</button>
     ${Object.entries(figureFields).map(([id,[label,min,max,unit]])=>{
       const value=sizes[id];
@@ -117,6 +127,7 @@ export function studioControls(options) {
   const c=resolvedCharacter(options.c,profile);
   const free=c.source==='free', face=!!record && c.usePortrait;
   const sizes=figureMeasurements(c,profile);
+  const shape=bodyComposition(c,sizes);
   if(tab==='photo') return studioPhoto(options);
   if(tab==='sizes') return free?freeSizes(c):currentSizes(c,profile,dates,until);
   if(tab==='hair') return swatches('hairColor',c)+choices('hair',c)+choices('beard',c);
@@ -127,16 +138,29 @@ export function studioControls(options) {
     ${choices('faceType',c,face)}${swatches('eyes',c)}${choices('glasses',c)}
     <div class="look-subheading"><b>Черты лица</b><button class="look-link" data-reset-features>Сбросить</button></div>
     ${Object.entries(faceFeatures).map(([key,title])=>studioRange(key,title,c.features[key],-100)).join('')}`;
-  return `${choices('model',c)}${choices('build',c)}
+  const hasMeasurements=free || Object.keys(profile.values).length>0;
+  return `${choices('model',c)}
     <button class="look-row" data-character-tab="sizes">
-      ${icon('ruler',18)}<span>${free?'Свои размеры':'Замеры профиля'}</span>
-      <small>${fmt(sizes.height)} см · ${fmt(sizes.weight)} кг</small>${icon('chevronRight',15)}
+      ${icon('ruler',18)}<span>${free?'Свои размеры':hasMeasurements?'Замеры профиля':'Добавить замеры'}</span>
+      <small data-sizes-caption>${hasMeasurements?sizeCaption(sizes,c,profile):'Рост и вес'}</small>${icon('chevronRight',15)}
     </button>
-    <p>${free?'Отдельный образ со своими размерами и портретом. Данные профиля не меняются.':
-      c.autoBuild?'Телосложение подбирается по вашим замерам. Можно выбрать другой вариант вручную.':
-      'Модель учитывает замеры. Выбранное телосложение задаёт рельеф и недостающие размеры.'}</p>
+    ${free?`<div class="look-weight">
+      <label for="look-weight">Вес и обхваты</label><output data-weight-reading>${fmt(sizes.weight)} кг</output>
+      <input id="look-weight" type="range" min="35" max="200" step=".1" value="${sizes.weight}" data-reshape
+        aria-valuetext="${fmt(sizes.weight)} кг">
+      <small>Худее</small><small>Полнее</small>
+    </div>`:''}
+    ${choices('build',c)}
+    <p>${free?'Ползунок меняет вес и обхваты вместе. При выборе телосложения сохраняются рост, длина рук и ног и отдельно введённые мерки.':
+      c.autoBuild?(hasMeasurements?'Режим «Авто» плавно меняет фигуру по росту и весу. Обхваты уточняют форму отдельных частей тела.':
+      'Сейчас показан пример. Укажите рост и вес для подбора фигуры. Другие замеры уточнят её форму.'):
+      'Выбранная основа задаёт недостающие размеры. Введённые мерки сохраняют приоритет.'}
+      ${free?' Для изменения одной мерки откройте «Свои размеры».':''}</p>
     ${swatches('skin',c)}
-    ${studioRange('definition','Рельеф мышц',muscleDefinition(c,sizes),0,100,true)}
-    ${sizes.bodyfat && c.definition==null?`<p>Для рельефа учтён процент жира из замера от ${fmtDate(profile.bodyfatDate)}.</p>`:''}
+    ${studioRange('muscularity','Развитость мышц',shape.muscularity,0,100,true)}
+    ${studioRange('bellyCurve','Выступ живота',shape.bellyCurve,0,100,true)}
+    ${studioRange('definition','Рельеф мышц',shape.definition,0,100,true)}
+    <p>Эти настройки меняют вид тела при заданных обхватах. Выступ живота лучше виден сбоку.</p>
+    ${sizes.bodyfat && c.muscularity==null?`<p>Учтён процент жира из замера от ${fmtDate(profile.bodyfatDate)}.</p>`:''}
     <button class="look-row" data-character-tab="photo">${icon('camera',17)}<span>${face?'Лицо с фото':'Создать лицо по фото'}</span>${icon('chevronRight',15)}</button>`;
 }

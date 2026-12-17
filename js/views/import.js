@@ -12,6 +12,7 @@ const MEASURE_LABELS = {
   height:'рост', weight:'вес', waist:'талия', chest:'грудь', hips:'бёдра', biceps:'бицепс',
   neck:'шея', thigh:'бедро', calf:'голень', bodyfat:'жир %', shoulders:'ширина плеч',
   forearm:'предплечье', armLength:'длина руки', inseam:'длина ноги',
+  belly:'живот', wrist:'запястье', ankle:'щиколотка',
 };
 
 export const IMPORT_EXAMPLE = `12.11.2026

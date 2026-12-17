@@ -34,6 +34,7 @@ function rasterPiece(part,scene,view,frame,depth,style) {
   const {indices,attributes}=part.mesh, piece=part.piece;
   const bitmap=materialPixels(part.image), portrait=materialPixels(scene.face?.image);
   const detail=materialPixels(scene.detail);
+  const relaxed=materialPixels(scene.natural);
   const beard=materialPixels(scene.facialHair);
   const texture=bitmap?.data,face=portrait?.data;
   const {width,height,data}=frame;
@@ -118,6 +119,22 @@ function rasterPiece(part,scene,view,frame,depth,style) {
               g=texture[pos+1]*skin[1]/(255*neutral[1]);
               blue=texture[pos+2]*skin[2]/(255*neutral[2]);
               if(y>.016 && y<.884) {
+                const nz=w*attributes[a+24]+u*attributes[b+24]+v*attributes[c+24];
+                const nu=w*attributes[a+22]+u*attributes[b+22]+v*attributes[c+22];
+                const nv=w*attributes[a+23]+u*attributes[b+23]+v*attributes[c+23];
+                const texel=pixelOffset(relaxed,nz>0?nu:1-nu,nv);
+                const rgb=relaxed.data;
+                const level=(rgb[texel]*.29+rgb[texel+1]*.57+rgb[texel+2]*.14)/255;
+                const skinArea=unitColor((rgb[texel]-rgb[texel+2]-12)/32)*unitColor((level-.16)*8);
+                const seam=arm>.21?1:y<.49?unitColor((.434-y)*30):unitColor((y-.567-.014*female)*40)*
+                  (female && y<.76?unitColor((.68-y)*30):1);
+                const mask=skinArea*unitColor((Math.abs(nz)-.04)*1.8)*unitColor((y-.02)*20)*unitColor((.877-y)*26)*
+                  seam*.95*(1-.93*unitColor((style.definition-.54)/.42));
+                const shade=Math.max(.55,Math.min(1.3,1.03+1.35*(level-.596-.098*unitColor((y-.3)/.47))));
+                r+=(skin[0]*shade-r)*mask;
+                g+=(skin[1]*shade-g)*mask;
+                blue+=(skin[2]*shade-blue)*mask;
+                light+=(.93-light)*mask*.39;
                 const facing=w*attributes[a+21]+u*attributes[b+21]+v*attributes[c+21];
                 const sx=w*attributes[a+19]+u*attributes[b+19]+v*attributes[c+19];
                 const sy=w*attributes[a+20]+u*attributes[b+20]+v*attributes[c+20];
@@ -127,7 +144,7 @@ function rasterPiece(part,scene,view,frame,depth,style) {
                 const valid=unitColor((ref[offset]-ref[offset+2]-8)/32)*unitColor((l-.16)*8);
                 const pose=unitColor((Math.abs(facing)-.03)*2)*unitColor((y-.016)*27)*unitColor((.884-y)*32);
                 const muscle=style.definition*(1-.23*female);
-                const weight=pose*valid*(length>1.86?.45+.55*muscle:.08+.92*muscle);
+                const weight=pose*valid*(length>1.86?.27+.2*muscle:muscle*(.32+.68*unitColor((muscle-.15)/.49)));
                 const refLight=.572+.088*unitColor((y-.59)/.23);
                 const lum=Math.max(.56,Math.min(1.37,1+.944*(l/refLight-1)));
                 r+=(skin[0]*lum-r)*weight;

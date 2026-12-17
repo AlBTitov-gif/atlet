@@ -81,6 +81,8 @@ const CORE = [
   './assets/character/look-6.webp',
   './assets/character/look-7.bin',
   './assets/character/look-7.webp',
+  './assets/character/natural-f.webp',
+  './assets/character/natural-m.webp',
   './assets/character/part.bin',
   './assets/character/part.webp',
   './assets/character/pixie.bin',

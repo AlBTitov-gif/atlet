@@ -1,5 +1,7 @@
 // Coordinates are in centimetres. X across the shoulders, Y from the floor up,
 // Z toward the camera. All accessories pass through the same head transform.
+import { bodyComposition } from '../character.js';
+
 const bounded = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
 function ramp(a,b,x) {
   const t = bounded((x-a)/(b-a),0,1);
@@ -32,9 +34,40 @@ function armAxis(a,b) {
   return {x,y,z,inv:1/(x*x+y*y+z*z)};
 }
 
-export function bodyTransform(c,sizes,body) {
+// Interpolate the body, landmarks, garment anchors and tape sections with
+// the same weights. Visual changes stay continuous across build labels.
+function anatomyMix(c,composition) {
+  const {mass,muscularity}=composition;
+  const anchors=c.model==='m'?[51,65,78,97,125]:[42,51,61,79,105];
+  const targets=['thin','slim','relaxed','broad','full'];
+  let i=1;
+  while(i<4 && mass>anchors[i]) i++;
+  const t=ramp(anchors[i-1],anchors[i],mass), strength=muscularity/100;
+  const result={};
+  result[targets[i-1]]=(1-t)*(1-strength);
+  result[targets[i]]=t*(1-strength);
+  result.fit=strength**1.5;
+  result.regular=strength-result.fit;
+  return Object.entries(result).filter(([,n])=>n>0);
+}
+
+function anatomyReference(body,blend) {
+  const sum=fn=>blend.reduce((n,[key,weight])=>n+fn(body.info[key])*weight,0);
+  const joints={size:{}};
+  for(const [key,value] of Object.entries(body.info.regular)) {
+    if(key!=='size') joints[key]=value.map((_,i)=>sum(s=>s[key][i]));
+  }
+  for(const [key,value] of Object.entries(body.info.regular.size)) {
+    joints.size[key]=Array.isArray(value)?value.map((_,i)=>sum(s=>s.size[key][i])):sum(s=>s.size[key]);
+  }
+  return joints;
+}
+
+export function bodyTransform(c,sizes,body,referencePose=false) {
   const male = c.model === 'm', base = male ? 178 : 166;
-  const joints = body.info[c.build], ref = joints.size;
+  const composition=bodyComposition(c,sizes);
+  const blend=anatomyMix(c,composition);
+  const joints=anatomyReference(body,blend), ref=joints.size;
   const {shoulder,elbow,wrist} = joints;
   const upper = armAxis(shoulder,elbow), lower = armAxis(elbow,wrist);
   const limits = [];
@@ -48,10 +81,12 @@ export function bodyTransform(c,sizes,body) {
   const ratio = (key,lo,hi)=>limit(key,sizes[key]/ref[key][0],lo*scale,hi*scale);
   const neck=ratio('neck',.72,1.35), chest=ratio('chest',.74,1.42);
   const waist=ratio('waist',.66,1.92), hips=ratio('hips',.74,1.5);
+  const abdomen=ratio('belly',.65,1.9);
   const thigh=ratio('thigh',.68,1.54), calf=ratio('calf',.68,1.47);
   const biceps=ratio('biceps',.67,1.6), forearm=ratio('forearm',.67,1.57);
+  const cuff=ratio('wrist',.63,1.63), sock=ratio('ankle',.64,1.54);
   const headScale = 1 + .35*(scale-1);
-  const shoulderSpan = limit('shoulders',sizes.shoulders/ref.shoulders,.73*scale,1.28*scale);
+  const shoulderSpan = limit('shoulders',sizes.shoulders/ref.shoulders,.70*scale,1.32*scale);
   const length = limit('armLength',sizes.armLength/ref.armLength,.87*scale,1.38*scale);
   const leg = limit('inseam',sizes.inseam/height,.392,.535)*height;
   const crotch = ref.inseam, legScale=leg/crotch;
@@ -62,20 +97,24 @@ export function bodyTransform(c,sizes,body) {
   const shoulderZ = shoulder[2]*scale;
   // Width is measured between the outer deltoids. Subtract their radii before
   // placing the shoulder joints, so bigger arms do not also widen the torso.
-  const shoulderRadius=(ref.shoulders*.5-shoulder[0])*mixSize(scale,biceps,.45);
+  const shoulderRadius=(ref.shoulders*.5-shoulder[0])*mixSize(scale,biceps,.45)+
+    (referencePose?0:ramp(.6,.79,sizes.chest/height)*scale*.52);
   const span=(shoulderSpan*ref.shoulders*.5-shoulderRadius)/shoulder[0];
   const width = Math.max(span, chest*.75);
   if (width>span+.01 && !limits.includes('shoulders')) limits.push('shoulders');
   // The male chest section meets the soft arm blend at the armpit. Correct
   // for the portion drawn toward the shoulder instead of the rib cage.
   const ribSize=chest+(male?bounded(.061*(chest-width),-.02,.022):0);
-  const fullness=ramp(.463,.70,sizes.waist/height);
+  const fullness=(composition.bellyCurve-15)/85;
+  const narrowRibs=ramp(male?69:55,male?52:41,composition.mass);
   const upperShift = (width-scale)*shoulder[0];
-  const clearance = Math.max(0, (chest*ref.chest[0]*.17 + biceps*ref.biceps[0]*.16 + .6)
+  const clearance = Math.max((chest*ref.chest[0]*.17 + biceps*ref.biceps[0]*.155 + .1)
     - (shoulder[0]*width+.50*length*upper.x), (waist*ref.waist[0]*.17 + forearm*ref.forearm[0]*.17 + .6)
     - (shoulder[0]*width+length*upper.x));
-  const turn = Math.min(.50,clearance/(-upper.y*length));
+  const turn=referencePose?0:bounded(clearance/(-upper.y*length),-.125,.32);
+  const foreTurn=referencePose?0:-.214+.42*turn;
   const ca=Math.cos(turn), sa=Math.sin(turn);
+  const cb=Math.cos(foreTurn), sb=Math.sin(foreTurn);
   function head(x,y,z,out,i) {
     out[i]=x*headScale;
     out[i+1]=height+(y-base)*headScale;
@@ -91,15 +130,16 @@ export function bodyTransform(c,sizes,body) {
       head(x,y,z,out,i);
     } else {
       if (h<.49) {
-        const join = ramp(.428,.49,h);
+        const join = ramp(.424,crotch/base,h);
         let factor, centerX, centerZ;
         const kneeRadius=mixSize(scale,(calf+thigh)*.50,.36);
         if (h<.30) {
-          const ankle=ramp(.048,.19,h);
-          factor=mixSize(scale,calf,ankle);
+          const ankle=ramp(.087,.20,h);
+          const footJoin=ramp(.045,.087,h);
+          factor=mixSize(mixSize(scale,sock,footJoin),calf,ankle);
           factor=mixSize(factor,kneeRadius,ramp(.21,.30,h));
-          centerX=mixSize(joints.ankle[0],ref.calf[1],ankle);
-          centerZ=mixSize(joints.ankle[2],ref.calf[3],ankle);
+          centerX=mixSize(mixSize(joints.ankle[0],ref.ankle[1],footJoin),ref.calf[1],ankle);
+          centerZ=mixSize(mixSize(joints.ankle[2],ref.ankle[3],footJoin),ref.calf[3],ankle);
           const k=ramp(.218,.30,h);
           centerX=mixSize(centerX,joints.knee[0],k);
           centerZ=mixSize(centerZ,joints.knee[2],k);
@@ -118,10 +158,14 @@ export function bodyTransform(c,sizes,body) {
       } else {
         const chestH=ref.chest[2]/base;
         let size, center;
-        if (h<.625) {
-          const t=ramp(.49,.625,h);
-          size=mixSize(hips,waist,t);
-          center=mixSize(ref.hips[3],ref.waist[3],t);
+        if (h<.59) {
+          const t=ramp(.49,.59,h);
+          size=mixSize(hips,abdomen,t);
+          center=mixSize(ref.hips[3],ref.belly[3],t);
+        } else if (h<.625) {
+          const t=ramp(.59,.625,h);
+          size=mixSize(abdomen,waist,t);
+          center=mixSize(ref.belly[3],ref.waist[3],t);
         } else if (h<chestH) {
           const t=ramp(.625,chestH,h);
           size=mixSize(waist,ribSize,t);
@@ -136,14 +180,23 @@ export function bodyTransform(c,sizes,body) {
         }
         X=u*size;
         Z=z*scale+(z-center)*(size-scale);
-        if (fullness>0 && h<chestH) {
-          // A fuller abdomen gains more depth than width. Balance the two axes
-          // at the waist section and let the forward offset taper into the ribs.
-          const belly=fullness*ramp(.496,.602,h)*ramp(chestH,.628,h);
-          X*=1-.065*belly;
-          Z+=belly*(1.9*scale+(z-center)*size*.105);
+        if (h<chestH && h>.49) {
+          // Change depth and width together. The tangent distribution of
+          // each tape section compensates for the change in perimeter.
+          const belly=fullness*ramp(.503,.596,h)*ramp(chestH,.634,h);
+          const depth=belly*.107;
+          const t=ramp(.59,.625,h);
+          const slope=mixSize(ref.belly[4],ref.waist[4],t);
+          const bend=mixSize(ref.belly[5],ref.waist[5],t);
+          const correction=1/(1+depth*(slope+depth*bend));
+          const trim=narrowRibs*ramp(.625,.66,h)*ramp(chestH,.67,h)*.043;
+          X*=(1-depth)*correction-trim;
+          Z+=belly*2.62*scale+(z-center)*size*((1+depth)*correction-1-trim);
         }
-        const faceJoin=ramp(.866,.895,h);
+        // The chin and throat share several height rows. Use depth as well
+        // so a large neck cannot pull the front of the jaw out into a point.
+        const chin=ramp(-4.15,-.55,z-joints.eye[2]+.17*u)*ramp(.865,.873,h);
+        const faceJoin=Math.max(ramp(.866,.895,h),chin);
         X=mixSize(X,u*headScale,faceJoin);
         Y=mixSize(Y,height+(y-base)*headScale,faceJoin);
         Z=mixSize(Z,(z-joints.eye[2])*headScale+joints.eye[2]*scale,faceJoin);
@@ -161,13 +214,18 @@ export function bodyTransform(c,sizes,body) {
         let radius=mixSize(mixSize(scale,biceps,.45),biceps,ramp(.05,.44,distance));
         radius=mixSize(radius,elbowScale,ramp(.56,.96,distance));
         radius=mixSize(radius,forearm,ramp(.96,1.23,distance));
-        radius=mixSize(radius,scale,ramp(1.30,1.96,distance));
-        const bone=mixSize(length,scale,ramp(1.98,2.4,distance));
+        radius=mixSize(radius,cuff,ramp(1.30,1.93,distance));
+        radius=mixSize(radius,scale,ramp(1.93,2.24,distance));
+        const hand=scale*(.86+.14*bounded(sizes.wrist/(male?17:15)/scale,.75,1.18));
+        const bone=mixSize(length,hand,ramp(1.98,2.4,distance));
         const tail=Math.max(0,tb-1)*(bone-length);
         const rx=tx*length+tail*lower.x+(u-shoulder[0]-tx)*radius;
         const ry=ty*length+tail*lower.y+(y-shoulder[1]-ty)*radius;
-        const xa=shoulder[0]*scale+upperShift+rx*ca-ry*sa;
-        const ya=shoulderY+ry*ca+rx*sa;
+        // A relaxed forearm lies closer to the body than the upper arm.
+        // Rotate it around the posed elbow so the joint lengths stay fixed.
+        const ex=rx-upper.x*length,ey=ry-upper.y*length;
+        const xa=shoulder[0]*scale+upperShift+rx*ca-ry*sa+joint*(ex*(cb-ca)-ey*(sb-sa));
+        const ya=shoulderY+ry*ca+rx*sa+joint*(ey*(cb-ca)+ex*(sb-sa));
         const za=shoulderZ+tz*length+tail*lower.z+(z-shoulder[2]-tz)*radius;
         const blend=ramp(.025+.14*ramp(.795,.756,h),.96,arm);
         X=mixSize(X,xa,blend); Y=mixSize(Y,ya,blend); Z=mixSize(Z,za,blend);
@@ -180,15 +238,20 @@ export function bodyTransform(c,sizes,body) {
     attributes[a+2]=z;
     attributes[a+3]=distance;
   }
-  return {apply,head,base,height,joints,headScale,limits};
+  return {apply,head,base,height,joints,headScale,limits,composition,blend};
 }
 
-export function buildBody(c,sizes,body,surface) {
-  const transform=bodyTransform(c,sizes,body);
+export function buildBody(c,sizes,body,surface,referencePose=false) {
+  const transform=bodyTransform(c,sizes,body,referencePose);
   const positions=new Float32Array(body.regular.length);
   const local=new Float32Array(surface.parts.length);
-  const delta=c.build==='regular'?null:body[c.build];
-  const source = index=>body.regular[index]/160+(delta?delta[index]/36:0);
+  const deltas=transform.blend.filter(([name])=>name!=='regular')
+    .map(([name,n])=>[body[name],n/body.info[name].precision]);
+  function source(index) {
+    let value=body.regular[index]/160;
+    for(let i=0;i<deltas.length;i++) value+=deltas[i][0][index]*deltas[i][1];
+    return value;
+  }
   for (let i=0,j=0;i<positions.length;i+=3,j+=4) {
     transform.apply(source(i),source(i+1),source(i+2),surface.parts[j]/255,surface.parts[j+3]/255,positions,i,local);
   }

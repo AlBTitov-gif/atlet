@@ -15,21 +15,22 @@ const fs=require('node:fs/promises');
     for(const model of ['m','f']) {
       const data=await page.evaluate(async model=>{
         const { makeAthlete,paintAthlete }=await import('/js/character/scene.js');
-        const { characterOptions,faceStyle }=await import('/js/character.js');
+        const { characterOptions,characterAtlas,faceStyle }=await import('/js/character.js');
+        const {offsets,rows}=characterAtlas();
         const cell=156;
         const atlas=document.createElement('canvas'),canvas=document.createElement('canvas');
         atlas.width=cell*5;
-        atlas.height=cell*6;
+        atlas.height=cell*rows;
         const ctx=atlas.getContext('2d');
         canvas.width=canvas.height=cell*2;
         ctx.imageSmoothingQuality='high';
-        for(const [key,offset] of [['faceType',0],['build',5],['hair',10],['kit',21],['bottoms',25]]) {
+        for(const [key,offset] of Object.entries(offsets)) {
           const values=Object.keys(characterOptions[key]);
           for(const [i,name] of values.entries()) {
             const style=faceStyle(model,key==='faceType'?name:'standard');
             const person=await makeAthlete({model,[key]:name,skin:style?.tone,hairColor:style?.hairColor});
             const portrait=key==='faceType'||key==='hair';
-            const view={angle:key==='hair'?30:key==='bottoms'?-18:0,zoom:portrait?'face':'body'};
+            const view={angle:key==='hair'?30:key==='bottoms'?-18:name==='central'?55:0,zoom:portrait?'face':'body'};
             if(!paintAthlete(canvas,person,view)) throw new Error('3D preview unavailable');
             const [x,y,w]=({build:[.24,.08,.52],kit:[.28,.12,.44],bottoms:[.21,.42,.58]})[key]||[0,0,1];
             const index=i+offset;

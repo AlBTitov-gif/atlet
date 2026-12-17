@@ -3,7 +3,7 @@ import { vertexFloats, studioPalette } from './palette.js';
 import { drawSoftwareAthlete } from './studio-cpu.js';
 import { surfaceNormals } from './sculpt.js';
 
-export function meshBuffers(mesh, positions, local=null, visibility=null, photo=null,zones=null,detail=null) {
+export function meshBuffers(mesh, positions, local=null, visibility=null, photo=null,zones=null,detail=null,natural=null) {
   const count=mesh.vertex.length;
   const attributes=new Float32Array(count*vertexFloats);
   const normal=surfaceNormals(positions,mesh);
@@ -14,6 +14,7 @@ export function meshBuffers(mesh, positions, local=null, visibility=null, photo=
       attributes[base+3+j]=normal[p+j];
       attributes[base+16+j]=photo?photo[p+j]:0;
       attributes[base+19+j]=detail?detail[p+j]:0;
+      attributes[base+22+j]=natural?natural[p+j]:0;
     }
     attributes[base+6]=mesh.uv[i*2]/65535;
     attributes[base+7]=mesh.uv[i*2+1]/65535;
@@ -63,7 +64,7 @@ function createStudioGL() {
       gl.bindBuffer(gl.ARRAY_BUFFER,slot.vertex);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,slot.element);
       let offset=0;
-      [3,3,2,4,4,3,3].forEach((size,i)=>{
+      [3,3,2,4,4,3,3,3].forEach((size,i)=>{
         gl.enableVertexAttribArray(i);
         gl.vertexAttribPointer(i,size,gl.FLOAT,false,vertexFloats*4,offset);
         offset+=size*4;
@@ -106,6 +107,7 @@ function createStudioGL() {
   gl.uniform1i(uniform('portrait'),1);
   gl.uniform1i(uniform('bodyDetail'),2);
   gl.uniform1i(uniform('moustache'),3);
+  gl.uniform1i(uniform('naturalSkin'),4);
   gl.clearColor(0,0,0,0);
   const lost=()=>gl.isContextLost();
   source.addEventListener('webglcontextlost',e=>e.preventDefault());
@@ -131,6 +133,7 @@ function createStudioGL() {
     texture(1,8,face?.image||null);
     texture(2,9,scene.detail);
     texture(3,10,scene.facialHair);
+    texture(4,11,scene.natural);
     for(const part of parts) {
       const {piece,mesh,image}=part;
       if(piece>=2 && piece<=4) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);

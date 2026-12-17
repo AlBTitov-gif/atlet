@@ -14,8 +14,8 @@ function figureJoint(transform,point) {
 export function tapeSection(scene,key) {
   if(tapeCache.get(scene)?.key===key) return tapeCache.get(scene);
   const {transform}=scene,{joints,base,height}=transform;
-  const arm=key==='biceps'||key==='forearm';
-  const single=arm || ['thigh','calf','armLength'].includes(key);
+  const arm=['biceps','forearm','wrist'].includes(key);
+  const single=arm || ['thigh','calf','ankle','armLength'].includes(key);
   const points=[];
   let closed=false;
   if(key==='armLength') {
@@ -31,7 +31,7 @@ export function tapeSection(scene,key) {
     points.push([0,0,0],top);
   } else if(key!=='height' && key!=='weight' && Array.isArray(joints.size[key])) {
     const {attributes:v,indices}=scene.parts[0].mesh;
-    const at=arm?(key==='biceps'?.5:1.23):joints.size[key][2]/base;
+    const at=arm?{biceps:.5,forearm:1.23,wrist:1.93}[key]:joints.size[key][2]/base;
     const axis=arm?11:9;
     let cx=0,cy=0,cz=0;
     for(let i=0;i<indices.length;i+=3) {
@@ -74,32 +74,34 @@ export function paintMeasurement(canvas,scene,camera) {
   ctx.shadowBlur=3*pixel;
   ctx.shadowColor='#17202bd9';
   if(key==='height') {
-    const x=canvas.clientWidth*.19;
+    // The title and the date occupy the upper left corner. Keep labels on
+    // the opposite side, with room for the rotate and zoom buttons.
+    const x=canvas.clientWidth-Math.max(84,canvas.clientWidth*.155);
     const floor=yScreen(0)/pixel,top=yScreen(scene.sizes.height)/pixel;
     ctx.beginPath();
     ctx.strokeStyle='#e6edfe66';
     ctx.lineWidth=1;
     ctx.font='10px sans-serif';
-    ctx.textAlign='right';
+    ctx.textAlign='left';
     ctx.fillStyle='#e3edfa';
     for(let cm=0;cm<=220;cm+=10) {
       const y=yScreen(cm)/pixel;
-      ctx.moveTo(x,y);ctx.lineTo(x-(cm%50===0?10:4),y);
-      if(cm%50===0 && y>55 && y<canvas.clientHeight-53 && Math.abs(y-canvas.clientHeight/2)>25) ctx.fillText(cm,x-14,y+3);
+      ctx.moveTo(x,y);ctx.lineTo(x+(cm%50===0?10:4),y);
+      if(cm%50===0 && y>55 && y<canvas.clientHeight-53 && Math.abs(y-canvas.clientHeight/2)>25) ctx.fillText(cm,x+14,y+3);
     }
     ctx.stroke();
     ctx.beginPath();
     ctx.strokeStyle=lime;
     ctx.lineWidth=1.6;
-    ctx.moveTo(x+2,top);ctx.lineTo(x+2,floor);
-    ctx.moveTo(x-3,top);ctx.lineTo(x+14,top);
-    ctx.moveTo(x-3,floor);ctx.lineTo(x+14,floor);
+    ctx.moveTo(x-2,top);ctx.lineTo(x-2,floor);
+    ctx.moveTo(x+3,top);ctx.lineTo(x-14,top);
+    ctx.moveTo(x+3,floor);ctx.lineTo(x-14,floor);
     ctx.stroke();
     ctx.setLineDash([3,5]);
     ctx.strokeStyle='#d9ff6eb0';
     ctx.lineWidth=1;
     ctx.beginPath();
-    ctx.moveTo(x+14,top);ctx.lineTo(canvas.clientWidth/2,top);
+    ctx.moveTo(x-14,top);ctx.lineTo(canvas.clientWidth/2,top);
     ctx.stroke();
   } else {
     const {points,single,closed}=tapeSection(scene,key);

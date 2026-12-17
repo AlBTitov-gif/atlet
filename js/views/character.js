@@ -1,4 +1,4 @@
-import { characterSettings,faceStyle,figureFields,figureMeasurements,resolvedCharacter } from '../character.js';
+import { applyFigurePreset,bodyComposition,characterSettings,faceStyle,figureFields,figureMeasurements,reshapeWeight,resolvedCharacter } from '../character.js';
 import { characterImageUrl } from '../character/assets.js';
 import { createFigureView,ownerMeasurements,portraitSlot } from '../character/viewer.js';
 import { characterSession,randomLook } from '../character/session.js';
@@ -8,7 +8,7 @@ import { fmt,fmtDateShort,isoDate } from '../utils.js';
 import { icon } from '../icons.js';
 import { openMeasureSheet } from './measure.js';
 import { editProfileSheet } from './profile.js';
-import { studioControls,studioTabs } from './character-controls.js';
+import { studioControls,studioTabs,sizeLabel,sizeCaption } from './character-controls.js';
 import { chooseProgressPortrait,previewPortrait } from './character-portrait.js';
 
 const studioViews = ['Спереди','Спереди слева','Слева','Сзади слева','Сзади','Сзади справа','Справа','Спереди справа'];
@@ -46,7 +46,7 @@ export function openCharacter() {
   const session=characterSession();
   let active=session.active, draft=session.drafts[active];
   let tab='body',angle=0,zoom='body',until='',pending=false,expanded=false;
-  let profile,dates,view,catalogModel,activeInput,mark='height';
+  let profile,dates,view,catalogModel,activeInput,weightStart,mark='height';
   const sh=sheet({
     title:'Персонаж', id:'character-studio', closeOnMask:false, body:studioLayout(),
     foot:`<button data-undo aria-label="Отменить изменение" title="Отменить">${undoIcon}</button>
@@ -106,9 +106,9 @@ export function openCharacter() {
     time.textContent=until?fmtDateShort(until)+'.'+until.slice(0,4):'';
     time.dateTime=until;
     const sizes=figureMeasurements(draft.c,profile);
-    const [label,,,unit]=figureFields[key];
-    find('[data-figure-info]').textContent=tab==='sizes'?`${label} · ${fmt(sizes[key])} ${unit}`:
-      `${fmt(sizes.height)} см · ${fmt(sizes.weight)} кг`;
+    const [label]=figureFields[key];
+    find('[data-figure-info]').textContent=tab==='sizes'?`${label} · ${sizeLabel(sizes,key,draft.c,profile)}`:
+      sizeCaption(sizes,draft.c,profile);
     for(const el of controls.querySelectorAll('[data-dimension],[data-mark]')) {
       const current=(el.dataset.dimension||el.dataset.mark)===key;
       el.classList.toggle('is-measured',current);
@@ -198,18 +198,46 @@ export function openCharacter() {
     showSize(id);
     updateCamera();
   });
+  function showComposition(c) {
+    const sizes=figureMeasurements(c,profile);
+    const values=bodyComposition(c,sizes);
+    for(const key of ['definition','bellyCurve','muscularity']) {
+      const field=find(`[data-tune="${key}"]`);
+      if(field!==activeInput) field.value=values[key];
+      find(`[data-value="${key}"]`).textContent=values[key]+'%';
+    }
+  }
+  function weightChange(value) {
+    const c=draft.c=reshapeWeight(weightStart,value);
+    const sizes=figureMeasurements(c);
+    const build=resolvedCharacter(c).build;
+    for(const btn of controls.querySelectorAll('[data-key="build"]')) {
+      btn.setAttribute('aria-pressed',String(btn.dataset.choice===build));
+    }
+    const auto=find('[data-auto-build]');
+    auto.textContent=c.followWeight?'✓ Авто':'Авто';
+    auto.setAttribute('aria-pressed',String(c.followWeight));
+    find('[data-weight-reading]').textContent=fmt(sizes.weight)+' кг';
+    find('[data-reshape]').setAttribute('aria-valuetext',fmt(sizes.weight)+' кг');
+    find('[data-sizes-caption]').textContent=sizeCaption(sizes,c,profile);
+    showComposition(c);
+    zoom='body';
+  }
   controls.oninput=e=>{
     const el=e.target,{color,tune,adjust,size}=el.dataset;
     const key=adjust||size;
     const n=el.valueAsNumber;
-    if(pending || !(color||tune||key)) return;
+    const reshape='reshape' in el.dataset && active==='free';
+    if(pending || !(color||tune||key||reshape)) return;
     if(key && (!Number.isFinite(n) || !el.validity.valid)) return;
     if(activeInput!==el) {
       recordChange();
       activeInput=el;
+      if(reshape) weightStart=characterSettings(draft.c);
     }
     const c=draft.c;
-    if(color) {
+    if(reshape) weightChange(n);
+    else if(color) {
       c[color]=el.value;
       if(color==='eyes') c.tintEyes=true;
       el.parentElement.style.setProperty('--custom',el.value);
@@ -218,11 +246,17 @@ export function openCharacter() {
       const natural=find('[data-natural-eyes]');
       if(natural) natural.textContent='Исходный';
     } else if(tune) {
-      if(tune==='definition' || tune==='likeness') c[tune]=n;
+      if(['definition','muscularity','bellyCurve','likeness'].includes(tune)) c[tune]=n;
       else c.features[tune]=n;
       find(`[data-value="${tune}"]`).textContent=n+(el.min==='0'?'%':'');
+      if(tune==='muscularity') showComposition(c);
+      if(tune==='bellyCurve' && Math.abs(Math.sin(angle*Math.PI/180))<.4) {
+        angle=75;
+        zoom='body';
+      }
     } else {
       c.dimensions[key]=n;
+      c.linked=c.linked.filter(id=>id!==key);
       mark=key;
       zoom='body';
       updateDimensions(el);
@@ -330,15 +364,22 @@ export function openCharacter() {
     } else if('switchFace' in d) c.usePortrait=!c.usePortrait;
     else if('naturalEyes' in d) c.tintEyes=false;
     else if('resetFeatures' in d) c.features=characterSettings().features;
-    else if('resetSizes' in d) c.dimensions={};
+    else if('resetSizes' in d) { c.dimensions={}; c.linked=[]; }
     else if('autoBuild' in d) {
       c.build=resolvedCharacter(c,profile).build;
-      c.autoBuild=!c.autoBuild;
+      if(active==='profile') {
+        c.autoBuild=!c.autoBuild;
+        if(c.autoBuild) for(const key of ['definition','muscularity','bellyCurve']) delete c[key];
+      }
+      else c.followWeight=!c.followWeight;
     }
-    else if(d.auto==='definition') delete c.definition;
-    else if(d.auto) delete c.dimensions[d.auto];
+    else if(['definition','muscularity','bellyCurve'].includes(d.auto)) delete c[d.auto];
+    else if(d.auto) {
+      delete c.dimensions[d.auto];
+      c.linked=c.linked.filter(id=>id!==d.auto);
+    }
     else if(d.key) {
-      if(d.key==='build') c.autoBuild=false;
+      if(d.key==='build') draft.c=applyFigurePreset(c,d.choice);
       if(d.key==='model' && c.model!==d.choice) {
         if(c.hair===characterSettings(null,c.model).hair) c.hair=characterSettings(null,d.choice).hair;
         if(d.choice==='f') c.beard='none';
@@ -350,7 +391,7 @@ export function openCharacter() {
         if(style) {c.skin=style.tone; c.hairColor=style.hairColor;}
       }
       if(d.key==='eyes') c.tintEyes=true;
-      c[d.key]=d.choice;
+      if(d.key!=='build') c[d.key]=d.choice;
     } else return;
     render();
     if(d.key) controls.querySelector(`[data-key="${d.key}"][data-choice="${d.choice}"]`)?.focus({preventScroll:true});

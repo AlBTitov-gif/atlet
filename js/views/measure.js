@@ -18,12 +18,15 @@ export const MEASURE_FIELDS = [
   { id: 'shoulders', label: 'Ширина плеч', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'chest', label: 'Грудь', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'waist', label: 'Талия', unit: 'см', icon: 'ruler', step: 0.5 },
+  { id: 'belly', label: 'Живот', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'hips', label: 'Бёдра', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'biceps', label: 'Бицепс', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'forearm', label: 'Предплечье', unit: 'см', icon: 'ruler', step: 0.5 },
+  { id: 'wrist', label: 'Запястье', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'armLength', label: 'Длина руки', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'thigh', label: 'Бедро', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'calf', label: 'Голень', unit: 'см', icon: 'ruler', step: 0.5 },
+  { id: 'ankle', label: 'Щиколотка', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'inseam', label: 'Длина ноги', unit: 'см', icon: 'ruler', step: 0.5 },
   { id: 'bodyfat', label: 'Жир', unit: '%', icon: 'target', step: 0.5 },
 ];
@@ -32,7 +35,8 @@ export const PHOTO_TYPES = { front: 'Спереди', side: 'Сбоку', back: 
 
 export const measureHelp=`<details class="measure-help"><summary>Как измерить для 3D-модели</summary>
     <p>Ширина плеч — по прямой между наружными краями плеч. Длина руки — от плечевого сустава до запястья. Длина ноги — по внутренней стороне от паха до пола без обуви.</p>
-    <p>Для остальных размеров укажите обхват. Руку и бедро измеряйте по отдельности. Модель использует одинаковые значения для правой и левой стороны.</p>
+    <p>Для остальных размеров укажите обхват. Талию измеряйте в узком месте между рёбрами и тазом, живот — на уровне пупка. Для бёдер нужна общая мерка по выступающим точкам ягодиц.</p>
+    <p>Руку, бедро и голень измеряйте по отдельности в самой широкой части, запястье и щиколотку — в узкой. Модель использует одинаковые значения для правой и левой стороны.</p>
     <p>Новые рост и вес обновят профиль. Заполняйте только те поля, которые измерили сегодня. Остальные размеры сохранятся с прежними датами.</p></details>`;
 
 export function openMeasureSheet(onSaved) {

@@ -92,7 +92,7 @@ def obj_attachment(pack, folder, world):
 
 def subdivision(q):
     # Sparse Catmull-Clark stencil shared by positions, garment coordinates,
-    # soft part weights, and all four shape targets.
+    # soft part weights, and every shape target.
     nv, nf = q.max()+1,len(q)
     edges = np.sort(np.stack((q, np.roll(q,-1,1)),axis=2).reshape(-1,2),1)
     e, indices = np.unique(edges,axis=0,return_inverse=True)
@@ -196,20 +196,34 @@ class Base:
         return v[self.bones['joints'][joint]].mean(0)
 
     def shape(self,sex,style):
-        muscle,weight,athletic = dict(regular=(.20,0,.08), fit=(1,0,1),
-                                     slim=(.18,-.71,0), broad=(.45,.84,.05))[style]
+        # Preserve the same adult head reference for the portrait fitting.
+        # The low-muscle and soft targets use the opposite end of the source
+        # muscle axis, not a rescaled athletic figure.
+        muscle,weight,athletic,proportion = dict(
+            regular=(.20,0,.08,.38), fit=(1,0,1,.38),
+            thin=(-.72,-.83,0,0), slim=(-.25,-.68,0,.05),
+            relaxed=(-.57,.14,0,0), broad=(-.20,.78,0,0),
+            full=(-.64,1,0,0))[style]
         f = sex+'-young'
         v = self.v + self.target('macrodetails/caucasian-'+f)
-        for mu,alpha in [('average',1-muscle),('max',muscle)]:
+        for mu,alpha in [('average',1-abs(muscle)),('max' if muscle>0 else 'min',abs(muscle))]:
             for wt,beta in [('average',1-abs(weight)),('max' if weight>0 else 'min',abs(weight))]:
                 if alpha*beta == 0:
                     continue
                 tag = f'{f}-{mu}muscle-{wt}weight'
                 v += alpha*beta*(self.target('macrodetails/universal-'+tag) +
-                                .38*self.target('macrodetails/proportions/'+tag+'-idealproportions'))
+                                proportion*self.target('macrodetails/proportions/'+tag+'-idealproportions'))
+        if style in ('relaxed','broad','full'):
+            softness = {'relaxed':.43,'broad':.58,'full':.86}[style]
+            v += softness*(self.target('stomach/stomach-tone-decr') +
+                           .46*self.target('torso/torso-vshape-decr') +
+                           .18*self.target('torso/torso-muscle-pectoral-decr'))
+            for side in ('l','r'):
+                for part,strength in [('upperarm',.28),('lowerarm',.14),('upperleg',.29),('lowerleg',.12)]:
+                    v += softness*strength*self.target(f'armslegs/{side}-{part}-fat-incr')
         for side in ('l','r'):
-            v += .68*self.target(f'armslegs/{side}-hand-fingers-distance-decr')
-            v += .20*self.target(f'armslegs/{side}-hand-fingers-length-decr')
+            v += .92*self.target(f'armslegs/{side}-hand-fingers-distance-decr')
+            v += .35*self.target(f'armslegs/{side}-hand-fingers-length-decr')
         if athletic:
             gain = athletic * (1 if sex=='male' else .50)
             v += gain * (.29*self.target('torso/torso-vshape-incr') +
@@ -222,8 +236,31 @@ class Base:
                     v += gain*strength*self.target(f'armslegs/{s}-{part}-muscle-incr')
         return v
 
+    def relaxed_fingers(self, source):
+        # A little more flexion towards the little finger. The three
+        # phalanges rotate about their own joints in the hand's local frame.
+        result = source.copy()
+        for side,sign in [('L',1),('R',-1)]:
+            axis = self.joint(source,'finger2-1.'+side)-self.joint(source,'finger5-1.'+side)
+            axis /= np.linalg.norm(axis)
+            for digit in range(2,6):
+                linear = np.eye(3)
+                translation = np.zeros(3)
+                for segment,angle in enumerate([.08,.38,.20],start=1):
+                    tag = f'finger{digit}-{segment}.{side}'
+                    pivot = self.joint(source,tag)
+                    rotation = Rotation.from_rotvec(-sign*angle*(.85+.09*(digit-2))*axis).as_matrix()
+                    translation += linear @ (pivot - rotation @ pivot)
+                    linear = linear @ rotation
+                    weights = self.influence(tag)
+                    active = weights>0
+                    current = source[active]
+                    result[active] += weights[active,None]*(current @ linear.T + translation - current)
+        return result
+
     def pose(self, v):
         # A relaxed standing pose. Rotate the forearm about the elbow, not the origin.
+        v = self.relaxed_fingers(v)
         out = v.copy()
         for side,sign in [('L',1),('R',-1)]:
             at = self.joint(v,'upperarm01.'+side)
@@ -232,11 +269,11 @@ class Base:
             shoulder = rot_to(elbow-at,np.array([.45*sign,-1,-.05]))
             direction = np.array([.51*sign,-1,.15])
             hand = rot_to(wrist-elbow,direction)
-            fore = (v-elbow) @ hand.T + (elbow-at) @ shoulder.T + at
-            # Supinate gradually along the forearm, preserving the wrist axis.
+            # The thumb faces forward. Twist the forearm gradually while
+            # preserving its axis, without opening both palms to the camera.
             extension = (v-elbow) @ (wrist-elbow) / np.dot(wrist-elbow,wrist-elbow)
             axis = direction/np.linalg.norm(direction)
-            twist = Rotation.from_rotvec(-sign*1.75*smooth((extension-.02)/.94)[:,None]*axis)
+            twist = Rotation.from_rotvec(-sign*.49*smooth((extension-.02)/.94)[:,None]*axis)
             fore = twist.apply((v-elbow) @ hand.T) + (elbow-at) @ shoulder.T + at
             upper = (v-at) @ shoulder.T + at
             mask = v[:,0]*sign>0
@@ -252,7 +289,7 @@ class Base:
     def prepare(self,sex):
         height = 178 if sex=='male' else 166
         result={}
-        for style in ('regular','fit','slim','broad'):
+        for style in ('regular','fit','thin','slim','relaxed','broad','full'):
             v = self.pose(self.shape(sex,style))
             v[:,1] -= v[:self.n,1].min()
             v *= height / v[:self.n,1].max()
@@ -297,7 +334,7 @@ class Base:
         return fitted
 
 
-def sections(v, joints, edges, arm, male):
+def sections(v, joints, edges, arm, male, midline):
     """Tape measurements of the unscaled mesh. Convex perimeter of an
     anatomical cross-section, perpendicular to each arm segment."""
     height = 178 if male else 166
@@ -314,21 +351,35 @@ def sections(v, joints, edges, arm, male):
         local = np.stack((p@i,p@j),axis=-1)
         center = (local.max(0)+local.min(0))/2
         mid = center[0]*i+center[1]*j+float(np.dot(point,normal))*normal
-        data[name] = np.round([ConvexHull(local).area,*mid],4).tolist()
+        hull = ConvexHull(local)
+        metrics = [hull.area,*mid]
+        if name in ('waist','belly'):
+            # First two terms of the tape length under horizontal and
+            # sagittal stretch (1-r, 1+r), used for volume redistribution.
+            polygon = local[hull.vertices]
+            d = polygon - np.roll(polygon,1,0)
+            length = np.linalg.norm(d,axis=1)
+            anisotropy = (d[:,1]**2-d[:,0]**2)/np.maximum(length**2,1e-10)
+            metrics += [(length @ anisotropy)/hull.area,
+                        .5*(length @ (1-anisotropy**2))/hull.area]
+        data[name] = np.round(metrics,5).tolist()
     for label, h in [('neck',.866),('chest',.755 if male else .735),('waist',.625),
-                     ('hips',.49),('thigh',.415),('calf',.21)]:
+                     ('belly',.59),('hips',.49),('thigh',.415),('calf',.21),('ankle',.087)]:
         mask = arm<.5
         if h<.46:
             mask &= v[:,0]>0
         measure(label,np.array([0,height*h,0]),np.array([0.,1.,0.]),mask)
-    for name,start,end,t in [('biceps','shoulder','elbow',.50),('forearm','elbow','wrist',.23)]:
+    for name,start,end,t in [('biceps','shoulder','elbow',.50),('forearm','elbow','wrist',.23),
+                             ('wrist','elbow','wrist',.93)]:
         a,b = np.array(joints[start]),np.array(joints[end])
         measure(name,a+t*(b-a),b-a,(arm>.42)&(v[:,0]>0))
     shoulder = np.array(joints['shoulder'])
     data['shoulders'] = round(float(2*v[np.abs(v[:,1]-shoulder[1])<.9,0].max()),3)
     data['armLength'] = round(float(np.linalg.norm(joints['elbow']-shoulder) +
                                     np.linalg.norm(np.array(joints['wrist'])-joints['elbow'])),3)
-    data['inseam'] = round(float(v[(np.abs(v[:,0])<.5)&(arm<.1),1].min()),3)
+    # Follow the same centre seam on every mesh. A proximity test can select
+    # the inside of a touching thigh instead of the crotch on the full body.
+    data['inseam'] = round(float(v[midline,1].min()),3)
     return data
 
 
@@ -360,13 +411,18 @@ def generate(base, pack, tmp):
         key=sex[0]
         meta = {name:base.parts(v) for name,v in builds.items()}
         positions = {name:base.sub @ base.garments(sex,v) for name,v in builds.items()}
+        midline = np.abs(positions['regular'][:,0])<.1
         for name,v in positions.items():
-            meta[name]['size'] = sections(v,meta[name],edges,topology_fields['parts'][:,0]/255,sex=='male')
+            meta[name]['size'] = sections(v,meta[name],edges,topology_fields['parts'][:,0]/255,sex=='male',midline)
         fields = {'regular':quant(positions['regular'],160,'<i2')}
-        for name in ('fit','slim','broad'):
+        for name in positions:
+            if name == 'regular':
+                continue
             delta = positions[name]-positions['regular']
-            assert abs(delta).max()*36 < 127
-            fields[name] = quant(delta,36,'i1')
+            precision = min(36,int(126.9/abs(delta).max()))
+            assert precision>=10
+            meta[name]['precision'] = precision
+            fields[name] = quant(delta,precision,'i1')
             print(key,name,'change range',delta.min().round(1),delta.max().round(1))
         write_bin('body-'+key,meta,fields)
         if tmp:
@@ -378,7 +434,9 @@ def generate(base, pack, tmp):
             pos,uv,faces,uvs = obj_attachment(pack,src,builds['regular'])
             if label=='runners':
                 pos = fit_shoe(pos,sex)
-                for name in ('fit','slim','broad'):
+                for name in builds:
+                    if name == 'regular':
+                        continue
                     fitted = fit_shoe(obj_attachment(pack,src,builds[name])[0],sex)
                     fields[sex[0]+'_'+name] = quant(fitted,160,'<i2')
             fields[sex[0]] = quant(pos,160,'<i2')

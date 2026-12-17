@@ -5,17 +5,18 @@ import { buildBody } from './sculpt.js';
 import { presetFace, prepareHead } from './face-shape.js';
 import { makeEyewear } from './eyewear.js';
 import { muscleZones } from './load-zones.js';
-import { detailCoordinates } from './detail-map.js';
+import { detailCoordinates, naturalCoordinates } from './detail-map.js';
 
 export async function makeAthlete(raw, profile, portrait) {
   const c=resolvedCharacter(raw,profile);
   const sizes=figureMeasurements(c,profile);
   const extras=['eye','brow','lash'];
   if (c.hair!=='shaved') extras.push(c.hair);
-  const [surface,body,skin,ao,assets,detail,facialHair,shoes]=await Promise.all([
+  const [surface,body,skin,ao,assets,detail,facialHair,natural,shoes]=await Promise.all([
     characterGeometry('surface'), characterGeometry('body-'+c.model),characterTexture('skin-'+c.model),
     characterBinary('ao-'+c.model),Promise.all(extras.map(name=>Promise.all([characterGeometry(name),characterTexture(name)]))),
     characterTexture('relief-'+c.model),characterTexture('look-4'),
+    characterTexture('natural-'+c.model),
     c.shoes==='bare'?null:Promise.all([characterGeometry('runners'),characterTexture(c.shoes==='high'?'high':'runners')]),
   ]);
   const {positions,local,transform}=buildBody(c,sizes,body,surface);
@@ -24,7 +25,8 @@ export async function makeAthlete(raw, profile, portrait) {
   const photo=head.applyHead(positions,0);
   const zones=muscleZones(surface,local,transform);
   const detailUV=detailCoordinates(c.model,body,surface);
-  const parts=[{piece:0,image:skin,mesh:meshBuffers(surface,positions,local,new Uint8Array(ao),photo,zones,detailUV)}];
+  const naturalUV=naturalCoordinates(c.model,body,surface);
+  const parts=[{piece:0,image:skin,mesh:meshBuffers(surface,positions,local,new Uint8Array(ao),photo,zones,detailUV,naturalUV)}];
   for(let k=0;k<assets.length;k++) {
     const [mesh,image]=assets[k];
     const coords=mesh[c.model];
@@ -40,7 +42,11 @@ export async function makeAthlete(raw, profile, portrait) {
   });
   if(shoes) {
     const [mesh,image]=shoes;
-    const coords=mesh[c.build==='regular'?c.model:c.model+'_'+c.build];
+    const coords=new Float32Array(mesh[c.model].length);
+    for(const [style,weight] of transform.blend) {
+      const source=mesh[style==='regular'?c.model:c.model+'_'+style];
+      for(let i=0;i<coords.length;i++) coords[i]+=weight*source[i];
+    }
     const pos=new Float32Array(coords.length);
     const garment=new Float32Array(coords.length/3*4);
     for(let i=0;i<pos.length;i+=3) {
@@ -52,7 +58,7 @@ export async function makeAthlete(raw, profile, portrait) {
   }
   let radius=0;
   for(let i=0;i<positions.length;i+=3) radius=Math.max(radius,Math.hypot(positions[i],positions[i+2]-3));
-  return {c,parts,transform,sizes,face,amount:head.amount,detail,facialHair,radius};
+  return {c,parts,transform,sizes,face,amount:head.amount,detail,natural,facialHair,radius};
 }
 
 export function studioCamera(target, scene, {angle=0,zoom='body',heat=null,measure=''}={}) {

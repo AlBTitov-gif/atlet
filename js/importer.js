@@ -138,12 +138,15 @@ const DATE_TEXT_RE = /^(\d{1,2})\s+(янв|фев|мар|апр|ма[йя]|ию�
 const MONTHS = { янв: 1, фев: 2, мар: 3, апр: 4, май: 5, мая: 5, июн: 6, июл: 7, авг: 8, сен: 9, окт: 10, ноя: 11, дек: 12 };
 const SET_RE = /(?:^|[\s,;])(\d+(?:[.,]\d+)?)\s*(?:кг|kg|x|×|\*)\s*(\d+)(?:\s*(?:х|раз|повт\.?))?(?=[\s,;]|$)/gi;
 const REPS_ONLY_RE = /^(?:[^\d,;]+?)\s*((?:\d+\s*[,;]\s*)+\d+)$/;
-const MEASURE_RE = /(рост|вес|талия|грудь|бёдра|бедра|бицепс|шея|бедро|голень|жир|ширина\s+плеч|предплечье|длина\s+руки|длина\s+ноги|hips|waist|chest|weight|height|shoulders|forearm|inseam|arm\s*length)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|см|cm|%)?/i;
+const MEASURE_RE = /(рост|вес|талия|живот|грудь|бёдра|бедра|бицепс|шея|бедро|голень|жир|ширина\s+плеч|предплечье|запястье|щиколотка|лодыжка|длина\s+руки|длина\s+ноги|hips|waist|belly|abdomen|wrist|ankle|chest|weight|height|shoulders|forearm|inseam|arm\s*length)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|см|cm|%)?/i;
 
 const MEASURE_KEYS = {
   рост:'height', height:'height',
   'ширина плеч':'shoulders', shoulders:'shoulders',
   предплечье:'forearm', forearm:'forearm',
+  запястье:'wrist', wrist:'wrist',
+  щиколотка:'ankle', лодыжка:'ankle', ankle:'ankle',
+  живот:'belly', belly:'belly', abdomen:'belly',
   'длина руки':'armLength', 'arm length':'armLength', armlength:'armLength',
   'длина ноги':'inseam', inseam:'inseam',
   вес: 'weight', weight: 'weight',

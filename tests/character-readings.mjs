@@ -8,6 +8,8 @@ import { recentFigureMeasures } from '../js/character.js';
 globalThis.localStorage={getItem:()=>null,setItem:()=>{}};
 Object.assign(state,defaultState());
 const current=until=>recentFigureMeasures(state.settings,state.measurements,until);
+assert.deepEqual(parseMeasurements('Запястье 17,4\nЖивот 96 см\nЩиколотка 23'),{wrist:17.4,belly:96,ankle:23});
+assert.deepEqual(parseMeasurements('Wrist 18\nAbdomen 88.2\nAnkle 25'),{wrist:18,belly:88.2,ankle:25});
 const tape=parseMeasurements(`Рост 173,5 см
 СПИНА
 Вес 73 кг

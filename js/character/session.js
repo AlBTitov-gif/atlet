@@ -1,17 +1,18 @@
-import { characterSettings,characterOptions,characterColors,faceStyle,resolvedCharacter,figureMeasurements,muscleDefinition } from '../character.js';
+import { characterSettings,characterOptions,characterColors,faceStyle,resolvedCharacter,figureMeasurements,bodyComposition } from '../character.js';
 import { state,save,releaseUnusedPortrait } from '../store.js';
 import { storedPortrait,storePhotos } from '../photos.js';
 import { uid } from '../utils.js';
 
 const slots={profile:'portrait',free:'freePortrait'};
 function newLook(source) {
-  return characterSettings({source,autoBuild:source==='profile'},source==='profile'?state.settings.gender:'m');
+  return characterSettings({source,autoBuild:source==='profile',followWeight:source==='free'},source==='profile'?state.settings.gender:'m');
 }
 
 export function randomLook(current,hasPortrait=false,random=Math.random) {
   function pick(list) {return list[Math.floor(random()*list.length)];}
   const look=characterSettings(current);
   look.autoBuild=false;
+  look.followWeight=false;
   for(const key of ['hair','faceType','glasses','kit','bottoms','build','shoes']) {
     look[key]=pick(Object.keys(characterOptions[key]));
   }
@@ -85,9 +86,10 @@ export function characterSession() {
   function copyBuild(profile) {
     const c=resolvedCharacter(drafts.profile.c,profile);
     const sizes=figureMeasurements(c,profile);
+    const {muscularity,bellyCurve,definition}=bodyComposition(c,sizes);
     remember(drafts.free);
     drafts.free.c=characterSettings({...drafts.free.c,model:c.model,build:c.build,
-      definition:muscleDefinition(c,sizes),dimensions:sizes});
+      muscularity,bellyCurve,definition,dimensions:sizes,linked:Object.keys(sizes),followWeight:false});
   }
   return {drafts,remember,travel,commit,copyBuild,active:active?.source==='free'?'free':'profile'};
 }

@@ -77,6 +77,9 @@ export async function prepareHead(c,face,transform) {
   const strength=face?.preset ? .82 : amount;
   const f=c.features;
   const {headScale,joints,height,base}=transform;
+  // Keep the contour obtained from a personal portrait. Only a small part
+  // of the estimated volume is applied to an already measured face.
+  const volume=transform.composition.faceVolume*(face && !face.preset ? 1-.85*amount : 1);
   const centerY=height+(joints.eye[1]-base)*headScale;
   const centerZ=joints.eye[2]*height/base;
 
@@ -99,6 +102,15 @@ export async function prepareHead(c,face,transform) {
       dx+=x*(nose*f.noseWidth*.0026+lips*f.mouth*.00184);
       let dy=y*eye*f.eyeSize*.0023-f.chin*.008*soft(-7.3,-11.6,y);
       let dz=nose*f.noseDepth*.0089+soft(-7.6,-10.75,y)*f.chin*.004;
+      if(part===0 && y<1 && y>-13.5) {
+        const h=y-(c.model==='m'?0:1.28);
+        const cheek=soft(1,-4,h)*soft(-12.7,-7.3,h)*soft(.6,4.1,ax);
+        const round=cheek*(volume+f.cheeks*.0075);
+        const underChin=soft(-6,-10,h)*soft(-13.3,-11,h)*volume;
+        dx+=x*(round*.16+underChin*.045);
+        dy-=round*.38+underChin*.36;
+        dz+=round*.48-underChin*.09;
+      }
       if (projection && front>.001 && ax<8.5) {
         const {landmarks,unit,cos,sin,ox,oy}=projection;
         let du=0,dv=0,uWeight=0,gx=0,gy=0,gz=0,gWeight=0;

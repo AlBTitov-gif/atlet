@@ -9,6 +9,7 @@ layout(location=3) in vec4 local;
 layout(location=4) in vec4 part;
 layout(location=5) in vec3 face;
 layout(location=6) in vec3 detail;
+layout(location=7) in vec3 natural;
 uniform vec4 camera;
 uniform vec2 rotation;
 uniform float pivot;
@@ -16,6 +17,7 @@ uniform vec4 heat[11];
 out vec4 loadColor;
 out vec3 n;
 out vec3 detailUV;
+out vec3 naturalUV;
 out vec4 p;
 out vec4 zone;
 out vec3 photo;
@@ -28,6 +30,7 @@ void main() {
   gl_Position = vec4(q.x*camera.z,q.y*camera.y,-q.z*.009,1.);
   n = turn(normal);
   detailUV = detail;
+  naturalUV = natural;
   p = local;
   zone = part;
   loadColor = heat[int(part.y)];
@@ -40,6 +43,7 @@ export const athleteFragment = `#version 300 es
 precision highp float;
 in vec3 n;
 in vec3 detailUV;
+in vec3 naturalUV;
 in vec4 p;     // original x, relative height, original z, arm-axis distance
 in vec4 zone;  // arm influence, training region, ambient visibility, region weight
 in vec4 loadColor;
@@ -49,6 +53,7 @@ out vec4 color;
 uniform sampler2D material;
 uniform sampler2D portrait;
 uniform sampler2D bodyDetail;
+uniform sampler2D naturalSkin;
 uniform sampler2D moustache;
 uniform int sunglasses;
 uniform int shoes;
@@ -82,6 +87,36 @@ float band(float x, float center, float width) {
   return 1.-smoothstep(width-aa,width+aa,abs(x-center));
 }
 
+// Natural skin texture follows the neutral body's vertices, including the
+// landmarks at the joints. Remove broad baked shadows before relighting.
+vec3 relaxedSkin(vec3 albedo,out float coverage) {
+  coverage=0.;
+  float y=p.y;
+  if(y<.018 || y>.88) return albedo;
+  float facing=naturalUV.z;
+  float weight=smoothstep(.045,.64,abs(facing))*smoothstep(.02,.069,y)*(1.-smoothstep(.84,.877,y));
+  if(weight<.002) return albedo;
+  vec2 uv=vec2(facing>0.?naturalUV.x:1.-naturalUV.x,naturalUV.y);
+  vec3 ref=texture(naturalSkin,uv).rgb;
+  vec3 blurred=textureLod(naturalSkin,uv,3.45).rgb;
+  float l=dot(ref,vec3(.29,.57,.14)), localLight=dot(blurred,vec3(.29,.57,.14));
+  float valid=smoothstep(.04,.16,ref.r-ref.b)*smoothstep(.16,.31,l);
+  valid*=smoothstep(.047,.126,blurred.r-blurred.b);
+  // The reference hem and the actual garment can differ by a few pixels.
+  // Fade at all three seams before mip filtering mixes cloth with skin.
+  if(zone.x<.21) {
+    if(y<.49) weight*=1.-smoothstep(.40,.434,y);
+    else weight*=smoothstep(.567+.014*female,.591+.014*female,y);
+    if(female>.5 && y<.76) weight*=1.-smoothstep(.647,.68,y);
+  }
+  float level=.596+.098*smoothstep(.30,.77,y);
+  float coarse=clamp(.85*(localLight-level)+.026,-.22,.18);
+  float fine=clamp((l-localLight)*1.68,-.37,.26);
+  vec3 detail=skin*(1.+coarse+fine)+.20*(ref-vec3(l)*vec3(1.26,.94,.763));
+  coverage=weight*valid*.96*(1.-.93*smoothstep(.54,.96,definition));
+  return mix(albedo,detail,coverage);
+}
+
 // Anterior and posterior muscle detail and cloth folds share a fitted UV
 // channel. Keep the 3D lighting at grazing angles and in silhouette. Colours,
 // the fit of each garment and the silhouette always come from the character.
@@ -109,9 +144,13 @@ vec3 relief(vec3 albedo,float dressed,out float coverage) {
   float valid=smoothstep(.03,.162,ref.r-ref.b)*smoothstep(.15,.295,l);
   float muscle=definition*(1.-.23*female);
   float hands=smoothstep(1.76,2.1,p.w);
-  float toneDetail=mix(.08+.92*muscle,.45+.55*muscle,hands);
+  float toneDetail=mix(muscle*mix(.32,1.,smoothstep(.15,.64,muscle)),.27+.20*muscle,hands);
   weight*=valid*toneDetail;
-  if(zone.x<.18) weight*=smoothstep(.002,.018,abs(y-.565-.014*female));
+  weight*=mix(1.,smoothstep(.073,.157,blurred.r-blurred.b),smoothstep(.789,.841,y));
+  if(zone.x<.18) {
+    weight*=smoothstep(.006,.026,abs(y-.565-.014*female));
+    if(female>.5 && y<.76) weight*=1.-smoothstep(.658,.684,y);
+  }
   float chest=smoothstep(.692,.718,y)*(1.-smoothstep(.764,.79,y))*(1.-smoothstep(.08,.31,zone.x));
   if(facing>0. && female<.5) weight=mix(weight,valid,smoothstep(.31,.75,weight)*chest);
   float key=.572+.088*smoothstep(.59,.82,y);
@@ -222,7 +261,10 @@ void main(){
     if(shoes!=0 && p.y<.082) discard;
     vec3 neutral=mix(vec3(.864,.659,.548),vec3(.817,.637,.532),female);
     base=fabric(sampleColor.rgb*skin/neutral,dressed);
+    float naturalCoverage=0.;
+    if(dressed<.1) base=relaxedSkin(base,naturalCoverage);
     base=relief(base,dressed,bodyCoverage);
+    bodyCoverage=mix(naturalCoverage*.77,1.,bodyCoverage);
     if(photo.z>.001 && likeness>.001) {
       overlay=photo.z*likeness;
       base=mix(base,photoColor(),overlay);
@@ -280,6 +322,11 @@ void main(){
   light*=.40+.60*visibility;
   light=mix(light,vec3(.924)+.55*(light-vec3(.91)),bodyCoverage);
   light=mix(light,vec3(.97)+.23*(light-vec3(.92)),overlay*.92);
+  if(piece==0 && dressed<.02) {
+    float dark=1.-smoothstep(.26,.64,dot(skin,vec3(.3,.55,.15)));
+    light+=dark*.092*diffuse;
+    gloss+=dark*.038;
+  }
   vec3 rendered=base*light+gloss*(shine+.20*edge)*visibility;
   rendered+=vec3(.18,.21,.25)*rim*(.6+.4*visibility);
   rendered+=vec3(.095,.12,.17)*edge*max(0.,.67+N.y);

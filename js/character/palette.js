@@ -1,7 +1,7 @@
 import { MUSCLES } from '../muscles.js';
 import { muscleDefinition } from '../character.js';
 
-export const vertexFloats=22;
+export const vertexFloats=25;
 const hairLight = { crop:.22,wave:.108,bob:.134,bun:.246,long:.14,curls:.034,part:.25,
   pixie:.60,braid:.092,buzz:.154 };
 function rgbFloat(hex) {

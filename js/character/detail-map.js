@@ -63,11 +63,39 @@ function mapStrip(rows,x,y) {
 }
 
 const plateMap=new WeakMap();
+const naturalMap=new WeakMap();
+
+// A second calibration for the relaxed, untrained surface. These plates use
+// the two 512×768 orthographic views generated from the current neutral pose.
+export function naturalCoordinates(model,body,surface) {
+  if(naturalMap.has(body)) return naturalMap.get(body);
+  const c=characterSettings({model,autoBuild:true});
+  const values=model==='m'?{height:178,weight:86}:{height:166,weight:70};
+  const sizes=figureMeasurements(c,{values});
+  const {positions:p}=buildBody(c,sizes,body,surface);
+  const normals=surfaceNormals(p,surface);
+  const coords=new Float32Array(p.length);
+  const scale=768/(sizes.height*1.065);
+  for(let i=0;i<p.length;i+=3) {
+    const y=384+(.505*sizes.height-p[i+1])*scale;
+    if(y<84 || y>755) continue;
+    const x=p[i]*scale;
+    const stretch=Math.max(0,1-Math.abs(y-227)/56);
+    const center=Math.max(0,1-Math.abs(x)/80);
+    const chest=model==='m'?stretch*center:0;
+    coords[i]=(256+x*(1+.028*chest))/1024;
+    coords[i+1]=(y-1.4*chest)/768;
+    coords[i+2]=normals[i+2];
+  }
+  naturalMap.set(body,coords);
+  return coords;
+}
+
 export function detailCoordinates(model,body,surface) {
   if(plateMap.has(body)) return plateMap.get(body);
   const c=characterSettings({model,build:'fit'});
   const sizes=figureMeasurements(c);
-  const {positions:p}=buildBody(c,sizes,body,surface);
+  const {positions:p}=buildBody(c,sizes,body,surface,true);
   const normals=surfaceNormals(p,surface);
   const coords=new Float32Array(p.length);
   const plate=registration[model], scale=816/(sizes.height*1.065);
