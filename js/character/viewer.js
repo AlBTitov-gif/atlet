@@ -4,6 +4,7 @@ import { storedPortrait } from '../photos.js';
 import { isoDate } from '../utils.js';
 import { decodePortrait } from './portrait.js';
 import { makeAthlete, paintAthlete, studioCamera, comparisonCamera } from './scene.js';
+import { releaseComparison } from './studio-gl.js';
 import { paintMeasurement } from './tape.js';
 import { pickMeasurement } from './picking.js';
 
@@ -27,7 +28,7 @@ function sceneRequest(raw,profile,record) {
 // Only rebuild the mesh when shape, accessories or the source face change.
 export function createFigureView(canvas,options={}) {
   const view={angle:options.angle||0,zoom:options.zoom||'body',heat:options.heat||null};
-  let scene,comparison,half,camera,frame,queued;
+  let scene,comparison,half,camera,frame,queued,previousLeft,faceMemo;
   let revision=0,stopped=false,loading=0;
   function paintComparison(ratio) {
     if(!half) half=document.createElement('canvas');
@@ -36,12 +37,21 @@ export function createFigureView(canvas,options={}) {
     if(half.width!==w || half.height!==h) {half.width=w;half.height=h;}
     const camera=comparisonCamera(half,scene,comparison,view);
     const ctx=canvas.getContext('2d');
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    for(const person of [scene,comparison]) {
-      paintAthlete(half,person,view,camera);
-      paintMeasurement(half,person,camera,ratio);
-      ctx.drawImage(half,person===scene?0:w,margin);
+    // The left image can stay on the canvas during a slider drag if the
+    // camera, tape and materials are unchanged. Refitting the common camera
+    // must still redraw both sides, even for a frozen reference figure.
+    const key=JSON.stringify([camera,canvas.width,canvas.height,ratio,scene.c]);
+    if(previousLeft?.key!==key || previousLeft.parts!==scene.parts) {
+      paintAthlete(half,scene,view,{...camera,reference:true});
+      paintMeasurement(half,scene,camera,ratio);
+      ctx.clearRect(0,0,w,canvas.height);
+      ctx.drawImage(half,0,margin);
+      previousLeft={key,parts:scene.parts};
     }
+    paintAthlete(half,comparison,view,camera);
+    paintMeasurement(half,comparison,camera,ratio);
+    ctx.clearRect(w,0,canvas.width-w,canvas.height);
+    ctx.drawImage(half,w,margin);
     canvas.dataset.renderer=half.dataset.renderer;
     return camera;
   }
@@ -74,7 +84,9 @@ export function createFigureView(canvas,options={}) {
     if(previous?.key===key && previous.record===record) return {...previous,c};
     const face=record ? await decodePortrait(record).catch(()=>null) : null;
     if(stopped || id!==revision || !canvas.isConnected) return null;
-    const next=await makeAthlete(c,profile,face);
+    // Do not allocate working memory for one-off profile thumbnails.
+    if(previous) faceMemo??={};
+    const next=await makeAthlete(c,profile,face,faceMemo);
     if(stopped || id!==revision || !canvas.isConnected) return null;
     if(record && !face) options.onPortraitError?.();
     return {...next,key,record};
@@ -95,7 +107,7 @@ export function createFigureView(canvas,options={}) {
         if(stopped || id!==revision || !canvas.isConnected) return;
         scene=next;
         comparison=second;
-        if(!second) half=null;
+        if(!second) half=previousLeft=null;
       }
       loading=0;
       paint();
@@ -121,7 +133,8 @@ export function createFigureView(canvas,options={}) {
     stopped=true;
     observer?.disconnect();
     cancelAnimationFrame(frame);
-    scene=comparison=half=queued=null;
+    if(comparison) releaseComparison();
+    scene=comparison=half=queued=previousLeft=faceMemo=null;
   }
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
     if(!canvas.isConnected) stop();

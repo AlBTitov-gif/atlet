@@ -59,8 +59,38 @@ async function run(browser,start,width,height) {
     const left=p.locator('[data-earlier-size]'),right=p.locator('[data-now-size]');
     const before=await left.textContent();
     assert.equal(await right.textContent(),before);
+    // Neighbouring pixels can differ by one level from GPU dithering.
+    // Compare mean absolute RGBA errors instead of requiring a bitwise hash.
+    const halves=(save,reference)=>p.locator('[data-figure-preview]').evaluate((canvas,[store,ref])=>{
+      const w=Math.floor(canvas.width/2),h=canvas.height,ctx=canvas.getContext('2d');
+      const pixels=[0,w].map(x=>ctx.getImageData(x,0,w,h).data);
+      const difference=(a,b)=>{
+        let sum=0;
+        for(let i=0;i<a.length;i++) sum+=Math.abs(a[i]-b[i]);
+        return sum/a.length;
+      };
+      const frames=window.studioTestFrames??={};
+      if(store) frames[store]=pixels;
+      return {between:difference(...pixels),change:ref?pixels.map((a,i)=>difference(a,frames[ref][i])):[]};
+    },[save,reference]);
+    assert.ok((await halves('first')).between<.1);
+    await button('[data-key=model][data-choice=m]');
+    await ready();
+    const mixed=await halves('mixed','first');
+    assert.ok(mixed.change[0]<.1 && mixed.change[1]>.5 && mixed.between>.5);
+    await button('[data-turn="1"]');
+    await ready();
+    assert.ok((await halves(null,'mixed')).change.every(n=>n>.5));
+    await button('[data-front]');
+    await ready();
+    assert.ok((await halves(null,'mixed')).change.every(n=>n<.1));
+    await button('[data-key=model][data-choice=f]');
+    await ready();
+    assert.ok((await halves(null,'first')).change.every(n=>n<.1));
     await p.locator('[data-reshape]').fill('92');
     await ready();
+    const adjusted=await halves(null,'first');
+    assert.ok(adjusted.change[0]<.1 && adjusted.change[1]>.5);
     assert.equal(await left.textContent(),before);
     assert.match(await right.textContent(),/92 кг/);
     await button('[data-compare-free]');

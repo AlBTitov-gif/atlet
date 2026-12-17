@@ -11357,7 +11357,7 @@ function faceMask(x,y,z,outline) {
   return soft(-.24,1.41,d)*soft(-5,-1.7,z);
 }
 
-async function prepareHead(c,face,transform) {
+async function prepareHead(c,face,transform,memo) {
   const ref = new Float32Array(await characterBinary('head-'+c.model));
   const projection = face && alignFace(face.points,ref);
   const amount=face?.preset ? .89 : c.likeness/100;
@@ -11370,8 +11370,26 @@ async function prepareHead(c,face,transform) {
   const centerY=height+(joints.eye[1]-base)*headScale;
   const centerZ=joints.eye[2]*height/base;
 
+  // The editor reuses the same portrait during a drag. The weighted
+  // projection for a vertex only depends on its head-local coordinates,
+  // the reference mesh, the source landmarks and the likeness setting.
+  // Store those three coordinates plus UV, mask and XYZ displacement.
+  // Cheek volume and every manual face control still run on each frame.
+  function projectionBuffer(length) {
+    if(!memo || !projection) return null;
+    const points=face.preset?face.points.buffer:face.points;
+    if(memo.points!==points || memo.model!==c.model || memo.strength!==strength || memo.field?.length!==length*3) {
+      memo.points=points;
+      memo.model=c.model;
+      memo.strength=strength;
+      if(memo.field?.length!==length*3) memo.field=new Float64Array(length*3);
+      memo.field.fill(NaN);
+    }
+    return memo.field;
+  }
   function applyHead(positions,part) {
     const photo=new Float32Array(positions.length);
+    const field=part===0?projectionBuffer(positions.length):null;
     for(let i=0;i<positions.length;i+=3) {
       const y=(positions[i+1]-centerY)/headScale;
       if(y < -15 || y>10.9) continue;
@@ -11398,7 +11416,15 @@ async function prepareHead(c,face,transform) {
         dy-=round*.38+underChin*.36;
         dz+=round*.48-underChin*.09;
       }
-      if (projection && front>.001 && ax<8.5) {
+      const q=i*3;
+      if (field && field[q]===x && field[q+1]===y && field[q+2]===z) {
+        photo[i]=field[q+3];
+        photo[i+1]=field[q+4];
+        photo[i+2]=field[q+5];
+        dx+=field[q+6];
+        dy+=field[q+7];
+        dz+=field[q+8];
+      } else if (projection && front>.001 && ax<8.5) {
         const {landmarks,unit,cos,sin,ox,oy}=projection;
         let du=0,dv=0,uWeight=0,gx=0,gy=0,gz=0,gWeight=0;
         // Two smooth deformation fields. Fine alignment for the texture and
@@ -11417,9 +11443,15 @@ async function prepareHead(c,face,transform) {
           photo[i+1]=oy+u*sin-v*cos;
           photo[i+2]=faceMask(x,y,z,landmarks);
           const effect=strength*soft(-7.5,-2,z);
-          dx+=effect*gx/gWeight;
-          dy+=effect*gy/gWeight;
-          dz+=effect*.57*gz/gWeight;
+          const fx=effect*gx/gWeight, fy=effect*gy/gWeight, fz=effect*.57*gz/gWeight;
+          if(field) {
+            field[q]=x; field[q+1]=y; field[q+2]=z;
+            field[q+3]=photo[i]; field[q+4]=photo[i+1]; field[q+5]=photo[i+2];
+            field[q+6]=fx; field[q+7]=fy; field[q+8]=fz;
+          }
+          dx+=fx;
+          dy+=fy;
+          dz+=fz;
         }
       }
       const k=headScale*front*(part===4?.58:1);
@@ -12526,7 +12558,10 @@ function anatomyReference(body,blend) {
   const sum=fn=>blend.reduce((n,[key,weight])=>n+fn(body.info[key])*weight,0);
   const joints={size:{}};
   for(const [key,value] of Object.entries(body.info.regular)) {
-    if(key!=='size') joints[key]=value.map((_,i)=>sum(s=>s[key][i]));
+    // The eye is registered to the same point in all packed morphs.
+    // Keep that fixed frame exact while weights vary under the pointer.
+    if(key==='eye') joints.eye=value.slice();
+    else if(key!=='size') joints[key]=value.map((_,i)=>sum(s=>s[key][i]));
   }
   for(const [key,value] of Object.entries(body.info.regular.size)) {
     joints.size[key]=Array.isArray(value)?value.map((_,i)=>sum(s=>s.size[key][i])):sum(s=>s.size[key]);
@@ -12839,8 +12874,11 @@ function createStudioGL() {
     if(!uniforms.has(name)) uniforms.set(name,gl.getUniformLocation(program,name));
     return uniforms.get(name);
   }
-  const slots=new Map();
-  function bindGeometry(piece, mesh) {
+  const active=new Map(),reference=new Map(),textures=new Map();
+  // A turn changes the camera but not the mesh. Keep one vertex buffer for
+  // each side while comparing, so the two meshes never evict one another.
+  function bindGeometry(piece, mesh, frozen) {
+    const slots=frozen?reference:active;
     let slot=slots.get(piece);
     if (!slot) {
       slot={vao:gl.createVertexArray(),vertex:gl.createBuffer(),element:gl.createBuffer()};
@@ -12867,14 +12905,22 @@ function createStudioGL() {
     }
   }
 
-  const textures=new Map();
+  // In a pair most images are shared. Allocate a second texture only if
+  // the two images really differ. Slot zero is always the last image used.
+  let comparing=false;
   function texture(unit,slot,image) {
     gl.activeTexture(gl.TEXTURE0+unit);
-    let tex=textures.get(slot);
-    if(!tex) {
-      tex={id:gl.createTexture()};
-      textures.set(slot,tex);
+    let pool=textures.get(slot);
+    if(!pool) {
+      pool=[{id:gl.createTexture()}];
+      textures.set(slot,pool);
+    } else if(comparing && pool[0].source!==image) {
+      if(!pool[1]) pool[1]={id:gl.createTexture()};
+      const last=pool[0];
+      pool[0]=pool[1];
+      pool[1]=last;
     }
+    const tex=pool[0];
     gl.bindTexture(gl.TEXTURE_2D,tex.id);
     if(tex.source===image) return;
     if(image) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
@@ -12885,6 +12931,19 @@ function createStudioGL() {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     gl.generateMipmap(gl.TEXTURE_2D);
     tex.source=image;
+  }
+  function endComparison() {
+    if(!comparing) return;
+    comparing=false;
+    for(const pool of textures.values()) {
+      if(pool.length>1) gl.deleteTexture(pool.pop().id);
+    }
+    for(const slot of reference.values()) {
+      gl.deleteVertexArray(slot.vao);
+      gl.deleteBuffer(slot.vertex);
+      gl.deleteBuffer(slot.element);
+    }
+    reference.clear();
   }
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
@@ -12898,6 +12957,8 @@ function createStudioGL() {
   source.addEventListener('webglcontextlost',e=>e.preventDefault());
 
   function draw(target, scene, view) {
+    if(view.paired) comparing=true;
+    else endComparison();
     const w=target.width,h=target.height;
     if (source.width!==w || source.height!==h) {source.width=w;source.height=h;}
     gl.viewport(0,0,w,h);
@@ -12923,7 +12984,7 @@ function createStudioGL() {
       const {piece,mesh,image}=part;
       if(piece>=2 && piece<=4) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      bindGeometry(piece,mesh);
+      bindGeometry(piece,mesh,view.reference);
       texture(0,piece,image);
       gl.uniform1i(uniform('piece'),piece);
       if(piece===6) {
@@ -12937,10 +12998,14 @@ function createStudioGL() {
     ctx.clearRect(0,0,w,h);
     ctx.drawImage(source,0,0);
   }
-  return {draw,lost};
+  return {draw,lost,endComparison};
 }
 
 let studioGL;
+function releaseComparison() {
+  studioGL?.endComparison();
+}
+
 function drawAthlete(target, scene, view) {
   if(studioGL!==null) {
     try {
@@ -13253,7 +13318,7 @@ function detailCoordinates(model,body,surface) {
 
 
 
-async function makeAthlete(raw, profile, portrait) {
+async function makeAthlete(raw, profile, portrait, faceMemo) {
   const c=resolvedCharacter(raw,profile);
   const sizes=figureMeasurements(c,profile);
   const extras=['eye','brow','lash'];
@@ -13267,7 +13332,7 @@ async function makeAthlete(raw, profile, portrait) {
   ]);
   const {positions,local,transform}=buildBody(c,sizes,body,surface);
   const face=portrait || (c.faceType==='neutral'?null:await presetFace(c));
-  const head=await prepareHead(c,face,transform);
+  const head=await prepareHead(c,face,transform,faceMemo);
   const photo=head.applyHead(positions,0);
   const zones=muscleZones(surface,local,transform);
   const detailUV=detailCoordinates(c.model,body,surface);
@@ -13307,8 +13372,12 @@ async function makeAthlete(raw, profile, portrait) {
     }
     parts.push({piece:7,image,mesh:meshBuffers(mesh,pos)});
   }
-  let radius=0;
-  for(let i=0;i<positions.length;i+=3) radius=Math.max(radius,Math.hypot(positions[i],positions[i+2]-3));
+  let outer=0;
+  for(let i=0;i<positions.length;i+=3) {
+    const x=positions[i],z=positions[i+2]-3;
+    outer=Math.max(outer,x*x+z*z);
+  }
+  const radius=Math.sqrt(outer);
   return {c,parts,transform,sizes,face,amount:head.amount,detail,natural,facialHair,radius,crown};
 }
 
@@ -13607,6 +13676,7 @@ function paintMeasurement(canvas,scene,camera,pixel=canvas.width/canvas.clientWi
 
 
 
+
 function ownerMeasurements(until=isoDate()) {
   return recentFigureMeasures(state.settings,state.measurements,until);
 }
@@ -13627,7 +13697,7 @@ function sceneRequest(raw,profile,record) {
 // Only rebuild the mesh when shape, accessories or the source face change.
 function createFigureView(canvas,options={}) {
   const view={angle:options.angle||0,zoom:options.zoom||'body',heat:options.heat||null};
-  let scene,comparison,half,camera,frame,queued;
+  let scene,comparison,half,camera,frame,queued,previousLeft,faceMemo;
   let revision=0,stopped=false,loading=0;
   function paintComparison(ratio) {
     if(!half) half=document.createElement('canvas');
@@ -13636,12 +13706,21 @@ function createFigureView(canvas,options={}) {
     if(half.width!==w || half.height!==h) {half.width=w;half.height=h;}
     const camera=comparisonCamera(half,scene,comparison,view);
     const ctx=canvas.getContext('2d');
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    for(const person of [scene,comparison]) {
-      paintAthlete(half,person,view,camera);
-      paintMeasurement(half,person,camera,ratio);
-      ctx.drawImage(half,person===scene?0:w,margin);
+    // The left image can stay on the canvas during a slider drag if the
+    // camera, tape and materials are unchanged. Refitting the common camera
+    // must still redraw both sides, even for a frozen reference figure.
+    const key=JSON.stringify([camera,canvas.width,canvas.height,ratio,scene.c]);
+    if(previousLeft?.key!==key || previousLeft.parts!==scene.parts) {
+      paintAthlete(half,scene,view,{...camera,reference:true});
+      paintMeasurement(half,scene,camera,ratio);
+      ctx.clearRect(0,0,w,canvas.height);
+      ctx.drawImage(half,0,margin);
+      previousLeft={key,parts:scene.parts};
     }
+    paintAthlete(half,comparison,view,camera);
+    paintMeasurement(half,comparison,camera,ratio);
+    ctx.clearRect(w,0,canvas.width-w,canvas.height);
+    ctx.drawImage(half,w,margin);
     canvas.dataset.renderer=half.dataset.renderer;
     return camera;
   }
@@ -13674,7 +13753,9 @@ function createFigureView(canvas,options={}) {
     if(previous?.key===key && previous.record===record) return {...previous,c};
     const face=record ? await decodePortrait(record).catch(()=>null) : null;
     if(stopped || id!==revision || !canvas.isConnected) return null;
-    const next=await makeAthlete(c,profile,face);
+    // Do not allocate working memory for one-off profile thumbnails.
+    if(previous) faceMemo??={};
+    const next=await makeAthlete(c,profile,face,faceMemo);
     if(stopped || id!==revision || !canvas.isConnected) return null;
     if(record && !face) options.onPortraitError?.();
     return {...next,key,record};
@@ -13695,7 +13776,7 @@ function createFigureView(canvas,options={}) {
         if(stopped || id!==revision || !canvas.isConnected) return;
         scene=next;
         comparison=second;
-        if(!second) half=null;
+        if(!second) half=previousLeft=null;
       }
       loading=0;
       paint();
@@ -13721,7 +13802,8 @@ function createFigureView(canvas,options={}) {
     stopped=true;
     observer?.disconnect();
     cancelAnimationFrame(frame);
-    scene=comparison=half=queued=null;
+    if(comparison) releaseComparison();
+    scene=comparison=half=queued=previousLeft=faceMemo=null;
   }
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
     if(!canvas.isConnected) stop();

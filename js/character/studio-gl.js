@@ -54,8 +54,11 @@ function createStudioGL() {
     if(!uniforms.has(name)) uniforms.set(name,gl.getUniformLocation(program,name));
     return uniforms.get(name);
   }
-  const slots=new Map();
-  function bindGeometry(piece, mesh) {
+  const active=new Map(),reference=new Map(),textures=new Map();
+  // A turn changes the camera but not the mesh. Keep one vertex buffer for
+  // each side while comparing, so the two meshes never evict one another.
+  function bindGeometry(piece, mesh, frozen) {
+    const slots=frozen?reference:active;
     let slot=slots.get(piece);
     if (!slot) {
       slot={vao:gl.createVertexArray(),vertex:gl.createBuffer(),element:gl.createBuffer()};
@@ -82,14 +85,22 @@ function createStudioGL() {
     }
   }
 
-  const textures=new Map();
+  // In a pair most images are shared. Allocate a second texture only if
+  // the two images really differ. Slot zero is always the last image used.
+  let comparing=false;
   function texture(unit,slot,image) {
     gl.activeTexture(gl.TEXTURE0+unit);
-    let tex=textures.get(slot);
-    if(!tex) {
-      tex={id:gl.createTexture()};
-      textures.set(slot,tex);
+    let pool=textures.get(slot);
+    if(!pool) {
+      pool=[{id:gl.createTexture()}];
+      textures.set(slot,pool);
+    } else if(comparing && pool[0].source!==image) {
+      if(!pool[1]) pool[1]={id:gl.createTexture()};
+      const last=pool[0];
+      pool[0]=pool[1];
+      pool[1]=last;
     }
+    const tex=pool[0];
     gl.bindTexture(gl.TEXTURE_2D,tex.id);
     if(tex.source===image) return;
     if(image) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
@@ -100,6 +111,19 @@ function createStudioGL() {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     gl.generateMipmap(gl.TEXTURE_2D);
     tex.source=image;
+  }
+  function endComparison() {
+    if(!comparing) return;
+    comparing=false;
+    for(const pool of textures.values()) {
+      if(pool.length>1) gl.deleteTexture(pool.pop().id);
+    }
+    for(const slot of reference.values()) {
+      gl.deleteVertexArray(slot.vao);
+      gl.deleteBuffer(slot.vertex);
+      gl.deleteBuffer(slot.element);
+    }
+    reference.clear();
   }
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
@@ -113,6 +137,8 @@ function createStudioGL() {
   source.addEventListener('webglcontextlost',e=>e.preventDefault());
 
   function draw(target, scene, view) {
+    if(view.paired) comparing=true;
+    else endComparison();
     const w=target.width,h=target.height;
     if (source.width!==w || source.height!==h) {source.width=w;source.height=h;}
     gl.viewport(0,0,w,h);
@@ -138,7 +164,7 @@ function createStudioGL() {
       const {piece,mesh,image}=part;
       if(piece>=2 && piece<=4) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      bindGeometry(piece,mesh);
+      bindGeometry(piece,mesh,view.reference);
       texture(0,piece,image);
       gl.uniform1i(uniform('piece'),piece);
       if(piece===6) {
@@ -152,10 +178,14 @@ function createStudioGL() {
     ctx.clearRect(0,0,w,h);
     ctx.drawImage(source,0,0);
   }
-  return {draw,lost};
+  return {draw,lost,endComparison};
 }
 
 let studioGL;
+export function releaseComparison() {
+  studioGL?.endComparison();
+}
+
 export function drawAthlete(target, scene, view) {
   if(studioGL!==null) {
     try {

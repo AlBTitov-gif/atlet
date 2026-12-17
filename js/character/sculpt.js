@@ -55,7 +55,10 @@ function anatomyReference(body,blend) {
   const sum=fn=>blend.reduce((n,[key,weight])=>n+fn(body.info[key])*weight,0);
   const joints={size:{}};
   for(const [key,value] of Object.entries(body.info.regular)) {
-    if(key!=='size') joints[key]=value.map((_,i)=>sum(s=>s[key][i]));
+    // The eye is registered to the same point in all packed morphs.
+    // Keep that fixed frame exact while weights vary under the pointer.
+    if(key==='eye') joints.eye=value.slice();
+    else if(key!=='size') joints[key]=value.map((_,i)=>sum(s=>s[key][i]));
   }
   for(const [key,value] of Object.entries(body.info.regular.size)) {
     joints.size[key]=Array.isArray(value)?value.map((_,i)=>sum(s=>s.size[key][i])):sum(s=>s.size[key]);

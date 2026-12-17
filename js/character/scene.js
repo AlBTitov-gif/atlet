@@ -8,7 +8,7 @@ import { hairAsset, fitStrands } from './hair.js';
 import { muscleZones } from './load-zones.js';
 import { detailCoordinates, naturalCoordinates } from './detail-map.js';
 
-export async function makeAthlete(raw, profile, portrait) {
+export async function makeAthlete(raw, profile, portrait, faceMemo) {
   const c=resolvedCharacter(raw,profile);
   const sizes=figureMeasurements(c,profile);
   const extras=['eye','brow','lash'];
@@ -22,7 +22,7 @@ export async function makeAthlete(raw, profile, portrait) {
   ]);
   const {positions,local,transform}=buildBody(c,sizes,body,surface);
   const face=portrait || (c.faceType==='neutral'?null:await presetFace(c));
-  const head=await prepareHead(c,face,transform);
+  const head=await prepareHead(c,face,transform,faceMemo);
   const photo=head.applyHead(positions,0);
   const zones=muscleZones(surface,local,transform);
   const detailUV=detailCoordinates(c.model,body,surface);
@@ -62,8 +62,12 @@ export async function makeAthlete(raw, profile, portrait) {
     }
     parts.push({piece:7,image,mesh:meshBuffers(mesh,pos)});
   }
-  let radius=0;
-  for(let i=0;i<positions.length;i+=3) radius=Math.max(radius,Math.hypot(positions[i],positions[i+2]-3));
+  let outer=0;
+  for(let i=0;i<positions.length;i+=3) {
+    const x=positions[i],z=positions[i+2]-3;
+    outer=Math.max(outer,x*x+z*z);
+  }
+  const radius=Math.sqrt(outer);
   return {c,parts,transform,sizes,face,amount:head.amount,detail,natural,facialHair,radius,crown};
 }
 

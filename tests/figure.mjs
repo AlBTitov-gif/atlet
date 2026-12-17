@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { characterOptions, characterSettings, figureFields } from '../js/character.js';
 import { comparisonCamera, makeAthlete, studioCamera } from '../js/character/scene.js';
 import { studioPalette, vertexFloats } from '../js/character/palette.js';
-import { characterBinary, characterImageUrl } from '../js/character/assets.js';
+import { characterBinary, characterGeometry, characterImageUrl } from '../js/character/assets.js';
 import { runFaceGraph } from '../js/character/face-network.js';
 import { hairFrame,readHairLibrary,rankHairModels } from '../js/character/hair-match.js';
 import { chooseFace } from '../js/character/portrait.js';
@@ -168,6 +168,8 @@ const cases=[
   {build:'fit',values:{height:193,weight:70,chest:92,waist:78,calf:35}},
 ];
 for(const model of ['m','f']) {
+  const body=await characterGeometry('body-'+model);
+  for(const shape of Object.values(body.info)) assert.deepEqual(shape.eye,body.info.regular.eye);
   const scenarios=[...Object.keys(characterOptions.build).map(build=>({build})),...cases];
   for(let i=0;i<Math.max(haircuts.length,scenarios.length);i++) {
     const {build,values}=scenarios[i]||{build:'regular'};
@@ -294,6 +296,24 @@ for(const model of ['m','f']) {
   }
   const noTransfer=await makeAthlete({...pose,likeness:0},{},portrait);
   assert.equal(noTransfer.amount,0);
+  // The editor may reuse a face projection. Compare actual vertex and UV
+  // buffers after edits against an independent reconstruction of each look.
+  const memo={};
+  const other={...portrait,points:Array.from(new Float32Array(await characterBinary('look-'+(model==='m'?6:7))))};
+  for(const [options,values,photo] of [
+    [fixed,{height,weight},portrait],
+    [{...fixed,features:{cheeks:26,chin:45,faceWidth:21}},{height,weight:weight+23},portrait],
+    [{...fixed,likeness:32},{height,weight},portrait],
+    [{...fixed,likeness:32},{height,weight},other],
+    [{...fixed,likeness:32,model:model==='m'?'f':'m'},{height,weight},other],
+    [fixed,{height:height+12,weight},null],
+    [fixed,{height,weight},null],
+  ]) {
+    const warm=await makeAthlete(options,{values},photo,memo);
+    const cold=await makeAthlete(options,{values},photo);
+    const bytes=s=>Buffer.from(s.parts[0].mesh.attributes.buffer);
+    assert.ok(bytes(warm).equals(bytes(cold)),'edited face differs from a fresh build');
+  }
   const bob={...pose,hair:'shoulder',hairReveal:85,hairVolume:70,hairLength:64};
   const haircut=async patch=>(await makeAthlete({...bob,...patch})).parts[4].mesh.attributes;
   const left=await haircut({}),right=await haircut({mirrorHair:true}),short=await haircut({hairLength:0});

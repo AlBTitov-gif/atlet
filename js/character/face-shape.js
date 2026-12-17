@@ -70,7 +70,7 @@ function faceMask(x,y,z,outline) {
   return soft(-.24,1.41,d)*soft(-5,-1.7,z);
 }
 
-export async function prepareHead(c,face,transform) {
+export async function prepareHead(c,face,transform,memo) {
   const ref = new Float32Array(await characterBinary('head-'+c.model));
   const projection = face && alignFace(face.points,ref);
   const amount=face?.preset ? .89 : c.likeness/100;
@@ -83,8 +83,26 @@ export async function prepareHead(c,face,transform) {
   const centerY=height+(joints.eye[1]-base)*headScale;
   const centerZ=joints.eye[2]*height/base;
 
+  // The editor reuses the same portrait during a drag. The weighted
+  // projection for a vertex only depends on its head-local coordinates,
+  // the reference mesh, the source landmarks and the likeness setting.
+  // Store those three coordinates plus UV, mask and XYZ displacement.
+  // Cheek volume and every manual face control still run on each frame.
+  function projectionBuffer(length) {
+    if(!memo || !projection) return null;
+    const points=face.preset?face.points.buffer:face.points;
+    if(memo.points!==points || memo.model!==c.model || memo.strength!==strength || memo.field?.length!==length*3) {
+      memo.points=points;
+      memo.model=c.model;
+      memo.strength=strength;
+      if(memo.field?.length!==length*3) memo.field=new Float64Array(length*3);
+      memo.field.fill(NaN);
+    }
+    return memo.field;
+  }
   function applyHead(positions,part) {
     const photo=new Float32Array(positions.length);
+    const field=part===0?projectionBuffer(positions.length):null;
     for(let i=0;i<positions.length;i+=3) {
       const y=(positions[i+1]-centerY)/headScale;
       if(y < -15 || y>10.9) continue;
@@ -111,7 +129,15 @@ export async function prepareHead(c,face,transform) {
         dy-=round*.38+underChin*.36;
         dz+=round*.48-underChin*.09;
       }
-      if (projection && front>.001 && ax<8.5) {
+      const q=i*3;
+      if (field && field[q]===x && field[q+1]===y && field[q+2]===z) {
+        photo[i]=field[q+3];
+        photo[i+1]=field[q+4];
+        photo[i+2]=field[q+5];
+        dx+=field[q+6];
+        dy+=field[q+7];
+        dz+=field[q+8];
+      } else if (projection && front>.001 && ax<8.5) {
         const {landmarks,unit,cos,sin,ox,oy}=projection;
         let du=0,dv=0,uWeight=0,gx=0,gy=0,gz=0,gWeight=0;
         // Two smooth deformation fields. Fine alignment for the texture and
@@ -130,9 +156,15 @@ export async function prepareHead(c,face,transform) {
           photo[i+1]=oy+u*sin-v*cos;
           photo[i+2]=faceMask(x,y,z,landmarks);
           const effect=strength*soft(-7.5,-2,z);
-          dx+=effect*gx/gWeight;
-          dy+=effect*gy/gWeight;
-          dz+=effect*.57*gz/gWeight;
+          const fx=effect*gx/gWeight, fy=effect*gy/gWeight, fz=effect*.57*gz/gWeight;
+          if(field) {
+            field[q]=x; field[q+1]=y; field[q+2]=z;
+            field[q+3]=photo[i]; field[q+4]=photo[i+1]; field[q+5]=photo[i+2];
+            field[q+6]=fx; field[q+7]=fy; field[q+8]=fz;
+          }
+          dx+=fx;
+          dy+=fy;
+          dz+=fz;
         }
       }
       const k=headScale*front*(part===4?.58:1);
