@@ -1,3 +1,4 @@
+import { previewSidePhoto } from './character-side.js';
 import { applyFigurePreset,bodyComposition,characterSettings,editFigureSize,faceStyle,figureFields,figureHistoryDates,figureMeasurements,reshapeHeight,reshapeWeight,resolvedCharacter } from '../character.js';
 import { characterImageUrl } from '../character/assets.js';
 import { createFigureView,ownerMeasurements,portraitSlot,positionFigureFloor } from '../character/viewer.js';
@@ -47,6 +48,7 @@ function studioLayout() {
       <small class="look-limit" role="status" hidden></small>
     </div>
     <input type="file" accept="image/*" hidden data-local-photo>
+    <input type="file" accept="image/*" hidden data-local-side>
     <input type="file" accept="image/*" capture="user" hidden data-selfie>`;
 }
 
@@ -125,6 +127,9 @@ export async function openCharacter() {
     find('[data-view-name]').textContent=studioViews[Math.round(angle/45)%8];
     find('[data-front] span').textContent=(Math.round(angle)%360)+'°';
     stage.dataset.zoom=zoom;
+    for(const button of controls.querySelectorAll('[data-face-angle]')) {
+      button.setAttribute('aria-pressed',String(zoom==='face' && Math.round(Math.min(angle,360-angle))===Number(button.dataset.faceAngle)));
+    }
     stage.classList.toggle('is-zoomed',lens.scale>1);
     const zoomBtn=find('button[data-zoom]');
     zoomBtn.textContent=paired?'Одна фигура':lens.scale>1?'Сбросить ×'+fmt(lens.scale):{body:'Ближе',torso:'Лицо',face:'В рост'}[zoom];
@@ -431,6 +436,22 @@ export async function openCharacter() {
     updateProfile();
     switchTab('sizes');
   }
+  const sideInput=find('[data-local-side]');
+  sideInput.onchange=()=>{
+    const file=sideInput.files?.[0];
+    sideInput.value='';
+    if(!file || pending || !draft.record) return;
+    previewSidePhoto(file,draft.c,profile,draft.record,(record,rotation)=>{
+      if(!sh.el.isConnected) return;
+      recordChange();
+      draft.record=record;
+      draft.c.likeness=100;
+      angle=rotation;
+      lens=defaultLens;
+      zoom='face';
+      render(true);
+    });
+  };
   const input=find('[data-local-photo]');
   const selfie=find('[data-selfie]');
   input.onchange=selfie.onchange=e=>{
@@ -476,6 +497,13 @@ export async function openCharacter() {
     }
     if('compare' in d) {paired=!paired;zoom='body';lens=defaultLens;return render();}
     if('retry' in d) {status.textContent='Загружаем модель…'; return redraw();}
+    if('faceAngle' in d) {
+      zoom='face';
+      lens=defaultLens;
+      angle=Number(d.faceAngle);
+      return updateCamera();
+    }
+    if('sideFile' in d) return sideInput.click();
     if('file' in d) return input.click();
     if('camera' in d) return selfie.click();
     if('gallery' in d) return chooseProgressPortrait(state.photos,openPhoto);
@@ -504,6 +532,14 @@ export async function openCharacter() {
       zoom='body';
       lens=defaultLens;
       angle=0;
+    } else if('shapeOnly' in d) {
+      c.shapeOnly=!c.shapeOnly;
+      button.setAttribute('aria-pressed',String(c.shapeOnly));
+      return redraw();
+    } else if('clearSide' in d && draft.record) {
+      const fit={...draft.record.fit};
+      delete fit.side;
+      draft.record={...draft.record,fit};
     } else if('clearFace' in d) {
       draft.record=null;
       draft.clear=true;

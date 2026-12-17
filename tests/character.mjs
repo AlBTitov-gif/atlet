@@ -201,6 +201,8 @@ const face='data:image/jpeg;base64,QUJD';
 const input=readFileSync(new URL('assets/character/look-1.bin',root));
 const fit={points:Array.from(new Float32Array(input.buffer.slice(input.byteOffset,input.byteOffset+input.length))),tone:'#efb080'};
 assert.equal(validPortraitFit(fit),true);
+assert.equal(validPortraitFit({...fit,side:[.1,.22,.33,.15,.13,.07,.39,.69]}),true);
+assert.equal(validPortraitFit({...fit,side:[.1,.22,.33,.15,.13,NaN,.39,.69]}),false);
 assert.equal(validPortraitFit({...fit,tone:['#888888']}),false);
 assert.equal(validPortraitFit({...fit,points:new Array(1434)}),false);
 for (const slot of ['portrait','freePortrait']) {
@@ -209,7 +211,7 @@ for (const slot of ['portrait','freePortrait']) {
   backup[slot].fit=fit;
   assert.deepEqual(migrate(inspectBackup(JSON.stringify(backup)))[slot],{id:'face_1'});
   for(const item of [{data:'https://invalid.example/photo'},{data:'data:image/svg+xml;base64,PHN2Zy8+'},
-      {fit:{...fit,points:[0,1]}},{fit:{...fit,tone:'bad'}},{fit:{...fit,points:fit.points.with(25,2)}}]) {
+      {fit:{...fit,side:'.2'}},{fit:{...fit,points:[0,1]}},{fit:{...fit,tone:'bad'}},{fit:{...fit,points:fit.points.with(25,2)}}]) {
     assert.throws(()=>inspectBackup(JSON.stringify({...backup,[slot]:{...backup[slot],...item}})),/портрет/);
   }
   backup[slot]=null;

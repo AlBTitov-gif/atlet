@@ -23,9 +23,11 @@ export const characterColors = {
   shorts: ['#272b38','#505663','#244065','#40544c','#593a51','#a24542','#d2d7e3'],
 };
 export const faceFeatures = {
-  faceWidth:'Ширина лица', cheeks:'Объём щёк', jaw:'Челюсть', chin:'Подбородок',
-  eyeSize:'Размер глаз', spacing:'Расстояние между глазами',
-  noseWidth:'Ширина носа', noseDepth:'Профиль носа', mouth:'Ширина губ',
+  faceWidth:'Ширина лица', cheeks:'Объём щёк', jaw:'Челюсть', chin:'Длина подбородка',
+  chinDepth:'Выступ подбородка', eyeSize:'Размер глаз', eyeOpening:'Раскрытие глаз',
+  eyeDepth:'Посадка глаз', spacing:'Расстояние между глазами',
+  noseWidth:'Ширина носа', noseDepth:'Выступ носа', noseBridge:'Высота переносицы',
+  noseTip:'Наклон кончика носа', mouth:'Ширина губ', lipFullness:'Полнота губ', lipDepth:'Выступ губ',
 };
 
 // Keep the editor and its offline thumbnail generator in the same order.
@@ -119,7 +121,7 @@ export function characterSettings(raw, gender = 'm') {
     tintEyes:raw?.tintEyes===true, autoBuild:raw?.source!=='free' && raw?.autoBuild===true,
     followWeight:raw?.source==='free' && raw?.followWeight===true,
     hairVolume:50,hairLength:50,hairReveal:86,mirrorHair:raw?.mirrorHair===true,
-    dimensions:{}, linked:[], estimated:[], features:{}, likeness:100, faceType:'standard', usePortrait:raw?.usePortrait!==false };
+    dimensions:{}, linked:[], estimated:[], features:{}, likeness:100, shapeOnly:raw?.shapeOnly===true, faceType:'standard', usePortrait:raw?.usePortrait!==false };
   for (const [key, choices] of Object.entries(characterOptions)) {
     if (typeof raw?.[key] === 'string' && Object.hasOwn(choices, raw[key])) result[key] = raw[key];
   }

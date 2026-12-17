@@ -109,5 +109,8 @@ export function comparisonCamera(canvas,first,second,view) {
 }
 
 export function paintAthlete(target,scene,view={},camera=studioCamera(target,scene,view)) {
+  if(scene.c.shapeOnly && scene.face && !scene.face.preset) {
+    return drawAthlete(target,{...scene,face:null,amount:0},camera);
+  }
   return drawAthlete(target,scene,camera);
 }

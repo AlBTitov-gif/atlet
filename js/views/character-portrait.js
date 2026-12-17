@@ -64,6 +64,10 @@ export function previewPortrait(input,c,profile,previous,accept) {
       <p>Поместите лицо в овал, глаза — на пунктир. Двигайте снимок одним пальцем, меняйте масштаб и наклон двумя.</p>
     </div>
     <div class="portrait-options" hidden>
+      <div class="portrait-tools" role="group" aria-label="Ракурс модели">
+        <button data-portrait-angle="0">Анфас</button><button data-portrait-angle="45">Три четверти</button>
+        <button data-portrait-angle="90">Профиль</button>
+      </div>
       <button class="look-link" data-adjust-crop>${icon('edit',15)} Изменить область</button>
       <label><input type="checkbox" data-copy="face" checked> Форма и черты лица</label>
       <label><input type="checkbox" data-copy="skin" checked> Цвет кожи <i data-sample="skin"></i></label>
@@ -71,7 +75,7 @@ export function previewPortrait(input,c,profile,previous,accept) {
       <button class="look-row portrait-match" data-match-hair><span>Подобрать причёску по фото</span>${icon('sparkles',16)}</button>
       <label class="look-date" data-style-picker hidden>Причёска<select data-style-choice></select></label>
       <p data-style-message role="status"></p>
-      <p>Потяните за модель, чтобы повернуть её. В редакторе можно изменить причёску и форму тела.</p>
+      <p>Потяните за модель, чтобы повернуть её. После применения можно добавить фото сбоку для уточнения профиля.</p>
     </div>
     <p>${icon('lock',14)} Фрагмент лица и параметры попадут в хранилище и резервную копию только после сохранения персонажа.</p>`,
     foot:'<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-apply disabled>Применить</button>',
@@ -154,7 +158,7 @@ export function previewPortrait(input,c,profile,previous,accept) {
       if(checked(key) && result.colors[key]) changes[key]=result.colors[key];
     }
     const record=checked('face')?{data:result.data,fit:result.fit}:null;
-    if(record) Object.assign(changes,{usePortrait:true,features:{},likeness:100,tintEyes:false,glasses:'none',beard:'none'});
+    if(record) Object.assign(changes,{usePortrait:true,features:{},shapeOnly:false,likeness:100,tintEyes:false,glasses:'none',beard:'none'});
     const style=result.haircuts?.[styleChoice.value];
     if(style) Object.assign(changes,style);
     return {changes,record};
@@ -266,6 +270,10 @@ export function previewPortrait(input,c,profile,previous,accept) {
     }
   }
   let drag,angle=0;
+  for(const button of sh.el.querySelectorAll('[data-portrait-angle]')) button.onclick=()=>{
+    angle=Number(button.dataset.portraitAngle);
+    view?.update({angle});
+  };
   model.onpointerdown=e=>{
     drag={left:e.clientX,angle};
     model.setPointerCapture(e.pointerId);
