@@ -427,13 +427,14 @@ function sportNameSafe(ex) {
 }
 
 /** Статистика по мышцам с учётом интенсивности */
-export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 0 } = {}) {
+export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 0, bins = null } = {}) {
   const best = bestE1rmMap();
   const out = {};
   for (const m of MUSCLES) {
     out[m] = {
       muscle: m, sessions: 0, sessionsEff: 0, sets: 0, volume: 0,
       score: 0, lastDate: '', ex: {},
+      series: bins?.map(bin => ({ ...bin, sets: 0, volume: 0, load: 0 })),
     };
   }
   const list = finishedWorkouts().filter((w) => {
@@ -442,6 +443,7 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decay
   });
   for (const w of list) {
     const d = w.date || isoDate(w.startedAt);
+    const index = bins?.findIndex(bin => bin.from <= d && d <= bin.to);
     const perMuscle = {};
     for (const it of w.items || []) {
       const ex = exerciseById(it.exerciseId);
@@ -464,6 +466,11 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decay
         if (contribution <= 0) continue;
         row.sets += done.length;
         row.volume += vol;
+        const point = row.series?.[index];
+        if (point) {
+          point.sets += done.length;
+          point.volume += vol;
+        }
         row.score += contribution;
         const pm = perMuscle[m] || (perMuscle[m] = 0);
         perMuscle[m] = pm + contribution;
@@ -480,7 +487,10 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decay
       const freshness = decayDays > 0 ? clamp(1 - ageDays / decayDays, 0, 1) : 1;
       // В недельной шкале одна тренировка даёт не более одной полной
       // тренировки мышцы: сверхнагрузка не создаёт запас, скрывающий спад.
-      out[m].sessionsEff += clamp(sc / 3, 0.25, decayDays > 0 ? 1 : 1.6) * freshness;
+      const load = clamp(sc / 3, 0.25, decayDays > 0 ? 1 : 1.6);
+      out[m].sessionsEff += load * freshness;
+      const point = out[m].series?.[index];
+      if (point) point.load += load;
       if (d > out[m].lastDate) out[m].lastDate = d;
     }
   }
@@ -491,6 +501,7 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decay
       muscle: m, sessions: r.sessions, sessionsEff: Math.round(r.sessionsEff * 10000) / 10000,
       sets: r.sets, volume: r.volume, score: Math.round(r.score * 10) / 10,
       lastDate: r.lastDate, top,
+      ...(bins ? { series: r.series } : {}),
     };
   });
 }

@@ -857,3 +857,70 @@
   .health-content .btn { padding-inline: 6px; }
   .health-item .health-plot { width: 48px; }
 }
+
+.muscle-trend {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.muscle-trend .segmented button {
+  padding: 0 4px;
+  font-size: 13px;
+}
+.trend-reading, .trend-dates, .trend-scale {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 12px var(--font-num);
+  color: var(--text-2);
+}
+.trend-reading {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.trend-reading strong {
+  color: var(--accent);
+  font-size: 21px;
+}
+.trend-graph {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 136px auto;
+  gap: 10px 6px;
+  margin: 18px 0 12px;
+}
+.trend-scale {
+  flex-direction: column;
+  align-items: end;
+  margin: -7px 0;
+  font-size: 11px;
+}
+.trend-dates {
+  grid-column: 2;
+  font-size: 11px;
+}
+.trend-bars {
+  display: flex;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+  border-block: 1px solid var(--line-strong);
+}
+.trend-bars button {
+  flex: 1;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+}
+.trend-bars button span {
+  width: 70%;
+  max-width: 40px;
+  background: var(--accent);
+  opacity: .46;
+  border-radius: 5px 5px 0 0;
+}
+.trend-bars button[aria-pressed=true] {
+  background: var(--accent-soft);
+}
+.trend-bars button[aria-pressed=true] span {
+  opacity: 1;
+}

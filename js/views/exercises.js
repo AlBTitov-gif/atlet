@@ -3,6 +3,7 @@
    ============================================================ */
 import { state } from '../store.js';
 import { formatSet, setMinutes } from '../activity.js';
+import { restButton } from './exercise-rest.js';
 import { icon } from '../icons.js';
 import { escapeHtml, fmtDate, fmtDuration, haptic } from '../utils.js';
 import {
@@ -143,6 +144,8 @@ export function renderExerciseDetail(params) {
         </div>
       </div>
 
+      ${restButton({ exerciseId: ex.id }, 'exercise')}
+
       ${
         recs.sessions && !ex.time && !ex.sport
           ? `<div class="metrics" style="margin-top:14px">
@@ -205,6 +208,7 @@ export function renderExerciseDetail(params) {
     html:
       topbar({
         title: 'Упражнение',
+        cls: 'top--sub',
         back: 'go-back',
         actions: `<button class="btn btn--soft btn--sm" data-action="open-exercise-pick-for-detail">${icon('switch', 16)} Заменить</button>`,
       }) + `<div class="view">${body}</div>`,

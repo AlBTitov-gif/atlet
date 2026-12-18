@@ -656,6 +656,40 @@ input[type="number"] {
 .chip--static {
   pointer-events: none;
 }
+.chip.exercise-rest {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.exercise-rest strong {
+  color: var(--accent);
+  font-family: var(--font-num);
+}
+.ex-body .exercise-rest {
+  margin-bottom: 8px;
+}
+.ex-hero + .exercise-rest {
+  margin-top: 10px;
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  font-size: 15px;
+}
+.rest-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 16px 0;
+}
+.rest-options .chip {
+  justify-content: center;
+  min-height: 40px;
+  font-variant-numeric: tabular-nums;
+}
+.rest-modes {
+  margin-top: 14px;
+}
 .chip-row {
   display: flex;
   flex-wrap: wrap;
@@ -2288,7 +2322,8 @@ html.timer-alert .rest-pill {
   padding-top: 8px;
 }
 .day-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 5px 0;
@@ -2328,11 +2363,29 @@ html.timer-alert .rest-pill {
   margin-top: 2px;
 }
 .edit-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 7px;
   padding: 5px 0;
   font-size: 13.5px;
+}
+.day-item__name {
+  overflow-wrap: anywhere;
+}
+.day-item .exercise-rest {
+  grid-column: 2 / 4;
+}
+.edit-item .day-item__name {
+  grid-column: 1 / 4;
+}
+.edit-item [data-action="remove-day-item"] {
+  grid-column: 4;
+  grid-row: 1;
+  justify-self: end;
+}
+.edit-item + .edit-item, .day-item + .day-item {
+  border-top: 1px solid var(--line);
 }
 .mini-input {
   width: 42px;
@@ -2350,6 +2403,9 @@ html.timer-alert .rest-pill {
 }
 .mini-input:focus {
   border-color: var(--accent-line);
+}
+.program-actions {
+  flex-wrap: wrap;
 }
 
 /* css/journal.css */
@@ -3541,6 +3597,73 @@ html.timer-alert .rest-pill {
   .health-tile { padding: 9px; }
   .health-content .btn { padding-inline: 6px; }
   .health-item .health-plot { width: 48px; }
+}
+
+.muscle-trend {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.muscle-trend .segmented button {
+  padding: 0 4px;
+  font-size: 13px;
+}
+.trend-reading, .trend-dates, .trend-scale {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 12px var(--font-num);
+  color: var(--text-2);
+}
+.trend-reading {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.trend-reading strong {
+  color: var(--accent);
+  font-size: 21px;
+}
+.trend-graph {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 136px auto;
+  gap: 10px 6px;
+  margin: 18px 0 12px;
+}
+.trend-scale {
+  flex-direction: column;
+  align-items: end;
+  margin: -7px 0;
+  font-size: 11px;
+}
+.trend-dates {
+  grid-column: 2;
+  font-size: 11px;
+}
+.trend-bars {
+  display: flex;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+  border-block: 1px solid var(--line-strong);
+}
+.trend-bars button {
+  flex: 1;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+}
+.trend-bars button span {
+  width: 70%;
+  max-width: 40px;
+  background: var(--accent);
+  opacity: .46;
+  border-radius: 5px 5px 0 0;
+}
+.trend-bars button[aria-pressed=true] {
+  background: var(--accent-soft);
+}
+.trend-bars button[aria-pressed=true] span {
+  opacity: 1;
 }
 
 /* css/character.css */
@@ -7361,13 +7484,14 @@ function sportNameSafe(ex) {
 }
 
 /** Статистика по мышцам с учётом интенсивности */
-function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 0 } = {}) {
+function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 0, bins = null } = {}) {
   const best = bestE1rmMap();
   const out = {};
   for (const m of MUSCLES) {
     out[m] = {
       muscle: m, sessions: 0, sessionsEff: 0, sets: 0, volume: 0,
       score: 0, lastDate: '', ex: {},
+      series: bins?.map(bin => ({ ...bin, sets: 0, volume: 0, load: 0 })),
     };
   }
   const list = finishedWorkouts().filter((w) => {
@@ -7376,6 +7500,7 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 
   });
   for (const w of list) {
     const d = w.date || isoDate(w.startedAt);
+    const index = bins?.findIndex(bin => bin.from <= d && d <= bin.to);
     const perMuscle = {};
     for (const it of w.items || []) {
       const ex = exerciseById(it.exerciseId);
@@ -7398,6 +7523,11 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 
         if (contribution <= 0) continue;
         row.sets += done.length;
         row.volume += vol;
+        const point = row.series?.[index];
+        if (point) {
+          point.sets += done.length;
+          point.volume += vol;
+        }
         row.score += contribution;
         const pm = perMuscle[m] || (perMuscle[m] = 0);
         perMuscle[m] = pm + contribution;
@@ -7414,7 +7544,10 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 
       const freshness = decayDays > 0 ? clamp$1(1 - ageDays / decayDays, 0, 1) : 1;
       // В недельной шкале одна тренировка даёт не более одной полной
       // тренировки мышцы: сверхнагрузка не создаёт запас, скрывающий спад.
-      out[m].sessionsEff += clamp$1(sc / 3, 0.25, decayDays > 0 ? 1 : 1.6) * freshness;
+      const load = clamp$1(sc / 3, 0.25, decayDays > 0 ? 1 : 1.6);
+      out[m].sessionsEff += load * freshness;
+      const point = out[m].series?.[index];
+      if (point) point.load += load;
       if (d > out[m].lastDate) out[m].lastDate = d;
     }
   }
@@ -7425,6 +7558,7 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 
       muscle: m, sessions: r.sessions, sessionsEff: Math.round(r.sessionsEff * 10000) / 10000,
       sets: r.sets, volume: r.volume, score: Math.round(r.score * 10) / 10,
       lastDate: r.lastDate, top,
+      ...(bins ? { series: r.series } : {}),
     };
   });
 }
@@ -7677,11 +7811,25 @@ function daysSinceLastWorkout() {
   return daysBetween(parseDate(ws[0].date || isoDate(ws[0].startedAt)), new Date());
 }
 
+/* ===== js\exercise-rest.js ===== */
+// null наследует интервал. В старых программах ноль также означал общий таймер.
+function restValue(value) {
+  if (value === 'off') return value;
+  const seconds = Number(value);
+  return Number.isInteger(seconds) && seconds >= 5 && seconds <= 900 ? seconds : null;
+}
+
+function restFor(item, profile, defaultSec = profile.restSec) {
+  return restValue(item.sessionRest) ?? restValue(item.rest)
+    ?? restValue(profile.exerciseRest?.[item.exerciseId]) ?? restValue(defaultSec) ?? 90;
+}
+
 /* ===== js\templates.js ===== */
 /* ============================================================
    Готовые программы тренировок (аналоги платных в Fitness Online,
    но у нас бесплатно и редактируемо)
    ============================================================ */
+
 
 
 
@@ -8040,7 +8188,7 @@ function normalizeProgram(p) {
         exerciseId: it.exerciseId || it.id,
         sets: Math.max(1, Number(it.sets) || 3),
         reps: String(it.reps || '8-12'),
-        rest: Number.isFinite(Number(it.rest)) ? Number(it.rest) : 90,
+        rest: restValue(it.rest),
         note: it.note || '',
         time: !!it.time,
       })),
@@ -8857,10 +9005,115 @@ function deltaHtml(cur, prev, unit = '') {
   return `<span class="delta ${up ? 'delta--up' : 'delta--down'}">${icon(up ? 'arrowUpRight' : 'arrowDownRight', 12)}${Math.abs(d) < 10 ? d.toFixed(1).replace('.0', '') : Math.round(Math.abs(d))}${unit}</span>`;
 }
 
+/* ===== js\views\exercise-rest.js ===== */
+
+
+
+
+
+
+
+function restLabel(value) {
+  return value === 'off' ? 'Выкл.' : fmtDuration(value);
+}
+
+function restButton(item, scope, position = '') {
+  const name = escapeHtml(exerciseName(item.exerciseId));
+  const value = restLabel(restFor(item, state.settings));
+  return `<button class="chip exercise-rest" data-action="exercise-rest" data-scope="${scope}"
+    data-position="${escapeHtml(position)}" aria-label="Таймер отдыха · ${name} · ${value}">
+    ${icon('timer', 15)} ${scope === 'exercise' ? 'Таймер отдыха' : 'Отдых'} <strong>${value}</strong>
+  </button>`;
+}
+
+function editExerciseRest(button) {
+  const { scope, position } = button.dataset;
+  const [di, ii] = position.split(':').map(Number);
+  const item = scope === 'session'
+    ? state.session?.workout.items.find(it => it.id === position)
+    : scope === 'program'
+      ? state.programs.find(p => p.id === ui.params.id)?.days[di]?.items[ii]
+      : { exerciseId: ui.params.id };
+  if (!item) return;
+  const profile = state.settings;
+  const id = item.exerciseId;
+  const library = scope === 'exercise';
+  const field = scope === 'session' ? 'sessionRest' : 'rest';
+  const current = restValue(library ? profile.exerciseRest?.[id] : item[field]);
+  const inherited = library ? restFor(item, { restSec: profile.restSec })
+    : restFor({ ...item, [field]: null }, profile);
+  const source = library ? 'Как в профиле'
+    : scope === 'session' && restValue(item.rest) !== null ? 'Как в программе' : 'Как в упражнении';
+  const hint = {
+    exercise: 'Для свободных тренировок и программ, где выбран отдых «Как в упражнении».',
+    program: 'Только для этого упражнения в выбранном дне программы.',
+    session: 'Только в текущей тренировке, начиная со следующего подхода.',
+  }[scope];
+  const presets = [30, 45, 60, 90, 120, 180];
+  const active = restFor(item, profile);
+  const dialog = sheet({
+    title: 'Таймер отдыха',
+    sub: exerciseName(id),
+    body: `<p class="sub">${hint}</p>
+      ${profile.autoTimer === false ? '<p class="hint-box">Автостарт таймера выключен в профиле.</p>' : ''}
+      <div class="rest-options">
+        ${presets.map(sec => `<button class="chip" data-rest-choice="${sec}">${fmtDuration(sec)}</button>`).join('')}
+      </div>
+      <label class="field"><span class="field__label">Своё время, от 10 до 900 секунд</span>
+        <input class="input" type="number" inputmode="numeric" min="10" max="900" step="1"
+          data-rest-seconds value="${active === 'off' ? '' : active}"></label>
+      <div class="chip-row rest-modes">
+        <button class="chip" data-rest-choice="inherit">${source} · ${restLabel(inherited)}</button>
+        <button class="chip" data-rest-choice="off">Без таймера</button>
+      </div>`,
+    foot: '<button class="btn btn--soft" data-close>Отмена</button><button class="btn btn--primary" data-save-rest>Сохранить</button>',
+  });
+  const input = dialog.el.querySelector('[data-rest-seconds]');
+  const choices = dialog.el.querySelectorAll('[data-rest-choice]');
+  let selected;
+  function selectRest(choice) {
+    selected = choice;
+    for (const chip of choices) {
+      const on = chip.dataset.restChoice === choice;
+      chip.classList.toggle('is-on', on);
+      chip.setAttribute('aria-pressed', String(on));
+    }
+  }
+  selectRest(String(current ?? 'inherit'));
+  for (const chip of choices) chip.addEventListener('click', () => {
+    const choice = chip.dataset.restChoice;
+    selectRest(choice);
+    const value = choice === 'inherit' ? inherited : choice;
+    input.value = value === 'off' ? '' : value;
+  });
+  input.addEventListener('input', () => selectRest(input.value));
+  dialog.el.querySelector('[data-save-rest]').addEventListener('click', () => {
+    const value = selected === 'inherit' ? null : selected === 'off' ? 'off' : input.valueAsNumber;
+    if (typeof value === 'number' && (!Number.isInteger(value) || value < 10 || value > 900)) {
+      input.required = true;
+      input.reportValidity();
+      return;
+    }
+    const previous = profile.exerciseRest;
+    if (library) {
+      profile.exerciseRest = { ...previous, [id]: value };
+      if (value === null) delete profile.exerciseRest[id];
+    } else item[field] = value;
+    if (!save({ immediate: true })) {
+      if (library) profile.exerciseRest = previous;
+      else item[field] = current;
+      return;
+    }
+    dialog.close('save');
+    button.outerHTML = restButton(item, scope, position);
+  });
+}
+
 /* ===== js\session.js ===== */
 /* ============================================================
    Активная тренировка: старт, подходы, отдых, завершение
    ============================================================ */
+
 
 
 
@@ -9065,8 +9318,8 @@ function completeSet(itemId, setId, { startRest = true } = {}) {
 
   let nextItem = null;
   let restStarted = false;
-  if (startRest && settings.autoTimer) {
-    const rest = it.rest || settings.restSec || 90;
+  const rest = restFor(it, state.settings, settings.restSec);
+  if (startRest && settings.autoTimer && rest !== 'off') {
     restStarted = restTimer.start(rest, {
       label: exerciseById(it.exerciseId)?.name || '',
       title: `${it.sets.filter((x) => x.done).length} подход готов`,
@@ -9141,6 +9394,7 @@ function finishSession() {
   // оставляем только выполненные подходы + пустые упражнения убираем
   w.items = w.items.filter((it) => it.sets.some((set) => set.done));
   for (const it of w.items) {
+    delete it.sessionRest;
     it.plannedSets = it.sets.length;
     it.sets = it.sets.filter((set) => set.done);
   }
@@ -10240,6 +10494,7 @@ function showWorkoutSummary(w) {
 
 
 
+
 let clockTimer = null;
 let restUnsub = null;
 let restSheetOpen = false;
@@ -10376,6 +10631,7 @@ function itemCard(it, idx, count) {
               : last.sets.map((x) => formatSet(x, ex)).join(', ')}</span></div>`
           : `<div class="ex-prev">${icon('info', 13)} <span>Новое упражнение — запишите свой первый подход</span></div>`
       }
+      ${restButton(it, 'session', it.id)}
       <div class="ex-plan">${escape(it.plan?.text || fallbackPlan?.text || '')}</div>
       <div class="setrow setrow--head">
         <div class="setrow__n">#</div>
@@ -10662,6 +10918,7 @@ async function itemMenu(itemId) {
 
 
 
+
 let goalFilter = 'all';
 
 function renderPrograms() {
@@ -10711,7 +10968,7 @@ function renderPrograms() {
       <button class="btn btn--outline btn--block" data-action="create-program">${icon('plus', 18)} Создать свою программу</button>
       <div class="hint-box" style="margin-top:14px">
         ${icon('sparkles', 16)}
-        <span>Все программы можно менять под себя: упражнения, подходы, повторения. Без подписки.</span>
+        <span>Все программы можно менять под себя: упражнения, подходы, повторения и отдых. Без подписки.</span>
       </div>
     </div>`;
 
@@ -10790,7 +11047,7 @@ function renderProgramDetail(params) {
 
       ${p.description ? `<div class="card card--pad" style="margin-top:12px"><p style="font-size:14.5px;color:var(--text-2);line-height:1.55">${escapeHtml(p.description)}</p></div>` : ''}
 
-      <div class="btn-row" style="margin-top:14px">
+      <div class="btn-row program-actions" style="margin-top:14px">
         ${
           isActive
             ? `<button class="btn btn--primary" data-action="continue-program">${icon('play', 17)} Следующая тренировка</button>`
@@ -10815,13 +11072,14 @@ function renderProgramDetail(params) {
           </div>
           <div class="day-card__items">
             ${d.items
-              .map((it) => {
+              .map((it, ii) => {
                 const ex = exerciseById(it.exerciseId);
                 const g = ex ? GROUPS[ex.group] : GROUPS.chest;
                 return `<div class="day-item">
                   <span class="day-item__dot" style="background:${g.color}"></span>
-                  <span class="grow ellipsis">${escapeHtml(ex?.name || it.exerciseId)}</span>
+                  <span class="day-item__name">${escapeHtml(ex?.name || it.exerciseId)}</span>
                   <span class="day-item__sets num">${it.sets}×${escapeHtml(String(it.reps))}${it.time ? 'с' : ''}</span>
+                  ${restButton(it, 'program', i + ':' + ii)}
                 </div>`;
               })
               .join('')}
@@ -10926,10 +11184,11 @@ function renderProgramEdit(params) {
               ? d.items
                   .map(
                     (it, ii) => `<div class="edit-item">
-              <span class="grow ellipsis">${escapeHtml(exerciseName(it.exerciseId))}</span>
+              <span class="day-item__name">${escapeHtml(exerciseName(it.exerciseId))}</span>
+              ${restButton(it, 'program', di + ':' + ii)}
               <input class="mini-input" type="number" min="1" max="10" value="${it.sets}" data-sets="${di}:${ii}" aria-label="Подходы"> ×
               <input class="mini-input" value="${escapeHtml(String(it.reps))}" data-reps="${di}:${ii}" aria-label="Повторения">
-              <button class="btn btn--icon btn--ghost" data-action="remove-day-item" data-di="${di}" data-ii="${ii}">${icon('x', 15)}</button>
+              <button class="btn btn--icon btn--ghost" aria-label="Удалить упражнение" data-action="remove-day-item" data-di="${di}" data-ii="${ii}">${icon('x', 15)}</button>
             </div>`
                   )
                   .join('')
@@ -17035,6 +17294,117 @@ function openOriginalMale(load) {
   });
 }
 
+/* ===== js\views\muscle-chart.js ===== */
+
+
+
+const chartMetrics = { goal: 'Цель, %', sets: 'Подходы', volume: 'Объём, кг' };
+let selectedGroup = '';
+let selectedMetric = 'goal';
+
+// За неделю каждый столбец соответствует одному дню. Для остальных
+// периодов нагрузка накапливается без убывания, цель едина для всей оси.
+function musclePoints(series, target, weekly) {
+  return series.map((bin, i) => {
+    let effective = 0;
+    for (let j = 0; j <= i; j++) {
+      effective += series[j].load * (weekly ? 1 - (i - j) / 7 : 1);
+    }
+    const goal = Math.round(effective * 10000) / 10000 / target * 100;
+    return { ...bin, goal };
+  });
+}
+
+function pointDate(iso) {
+  return iso.slice(2).split('-').reverse().join('.');
+}
+
+function pointLabel(bin, metric) {
+  const end = pointDate(bin.to);
+  const date = metric === 'goal' || bin.from === bin.to ? end : pointDate(bin.from) + ' – ' + end;
+  const amount = metric === 'goal' ? fmt(bin.goal, bin.goal < 1 ? 2 : 1) + '%'
+    : metric === 'sets' ? fmt(bin.sets) + ' ' + plural(bin.sets, 'подход', 'подхода', 'подходов')
+      : fmt(bin.volume, 2) + ' кг';
+  return { date, amount };
+}
+
+function chartPlot(row, target, weekly, metric) {
+  if (!row.sessions) return '<p class="hint-box">За выбранный период нет нагрузки на эту группу мышц.</p>';
+  const points = musclePoints(row.series, target, weekly);
+  const max = Math.max(...points.map(p => p[metric]));
+  if (!max) return '<p class="hint-box">За этот период нет объёма с отягощением. Посмотрите подходы или выполнение цели.</p>';
+  const scale = metric === 'goal' && max >= 50 ? 100 : Math.pow(10, Math.floor(Math.log10(max)));
+  const ceiling = Math.ceil(max / scale) * scale;
+  const last = points.length - 1;
+  const active = metric === 'goal' ? last : points.findLastIndex(p => p[metric] > 0);
+  const label = pointLabel(points[active], metric);
+  const axis = value => value >= 10000 ? fmt(value / 1000, 1) + ' тыс.' : fmt(value, 2);
+  const ticks = [ceiling, ceiling / 2, 0];
+  const note = metric === 'goal'
+    ? 'Доля цели на конец каждого интервала. Можно превысить 100%.' + (weekly ? ' Вклад тренировки уменьшается на 1/7 в день.' : '')
+    : metric === 'sets' ? 'Выполненные подходы за каждый интервал.'
+      : 'Вес × повторения за каждый интервал. Учитывается весь объём упражнений с участием группы.';
+  return `<div class="trend-reading" aria-live="polite">
+      <strong>${label.amount}</strong><span>${label.date}</span>
+    </div>
+    <div class="trend-graph">
+      <div class="trend-scale" aria-hidden="true">${ticks.map(n => `<span>${axis(n)}</span>`).join('')}</div>
+      <div class="trend-bars">
+        ${points.map((point, i) => {
+          const info = pointLabel(point, metric);
+          return `<button data-point="${i}" aria-pressed="${i === active}" aria-label="${info.date} · ${info.amount}">
+            <span style="height:${point[metric] / ceiling * 100}%"></span>
+          </button>`;
+        }).join('')}
+      </div>
+      <div class="trend-dates">${[...new Set([0, Math.floor(last / 2), last])].map(i =>
+        `<span>${pointDate(points[i].to)}</span>`).join('')}</div>
+    </div>
+    <p class="tiny">${note} Нажмите на столбец, чтобы увидеть значение.</p>`;
+}
+
+function muscleChart(rows, target, weekly) {
+  const row = rows.find(r => r.muscle === selectedGroup) || rows.reduce((a, b) => b.sessionsEff > a.sessionsEff ? b : a);
+  return `<div class="h3">Динамика нагрузки</div>
+    ${rows.length > 1 ? `<select class="select" aria-label="Группа мышц" data-trend-group>${rows.map(r =>
+      `<option value="${r.muscle}" ${r === row ? 'selected' : ''}>${MUSCLE_LABEL[r.muscle]}</option>`).join('')}</select>` : ''}
+    <div class="segmented">${Object.entries(chartMetrics).map(([id, title]) =>
+      `<button data-trend-metric="${id}" class="${id === selectedMetric ? 'is-on' : ''}" aria-pressed="${id === selectedMetric}">${title}</button>`).join('')}
+    </div>
+    <div data-trend-plot>${chartPlot(row, target, weekly, selectedMetric)}</div>`;
+}
+
+function mountMuscleChart(root, rows, target, weekly) {
+  if (!root) return;
+  const select = root.querySelector('[data-trend-group]');
+  const plot = root.querySelector('[data-trend-plot]');
+  const current = () => rows.find(r => r.muscle === select?.value) || rows[0];
+  let metric = selectedMetric;
+  select?.addEventListener('change', () => {
+    selectedGroup = select.value;
+    plot.innerHTML = chartPlot(current(), target, weekly, metric);
+  });
+  const buttons = root.querySelectorAll('[data-trend-metric]');
+  for (const button of buttons) button.addEventListener('click', () => {
+    metric = button.dataset.trendMetric;
+    if (select) selectedMetric = metric;
+    for (const b of buttons) {
+      b.setAttribute('aria-pressed', String(b === button));
+      b.classList.toggle('is-on', b === button);
+    }
+    plot.innerHTML = chartPlot(current(), target, weekly, metric);
+  });
+  plot.addEventListener('click', event => {
+    const button = event.target.closest('[data-point]');
+    if (!button) return;
+    const points = musclePoints(current().series, target, weekly);
+    const label = pointLabel(points[Number(button.dataset.point)], metric);
+    for (const b of plot.querySelectorAll('[data-point]')) b.setAttribute('aria-pressed', String(b === button));
+    plot.querySelector('.trend-reading strong').textContent = label.amount;
+    plot.querySelector('.trend-reading span').textContent = label.date;
+  });
+}
+
 /* ===== js\views\health.js ===== */
 
 
@@ -17328,6 +17698,7 @@ function importHealthSheet(from) {
 
 
 
+
 let period = 'month';
 const progressPanels = new Set();
 let stepsDaysLimit = 30;
@@ -17348,7 +17719,7 @@ function renderProgress() {
   const lastM = measurements[measurements.length - 1];
   const isWeek = period === 'week';
   const mTarget = muscleTarget(period, periodDays);
-  const mStats = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).map((s) => {
+  const mStats = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10) }).map((s) => {
     return {
       ...s,
       ...muscleProgress(s.sessionsEff, period, periodDays),
@@ -17483,8 +17854,9 @@ function renderProgress() {
             .join("")}
         </div>
         <div class="hint-box" style="margin-top:10px">Цель периода — ${fmt(mTarget, 2)} ${plural(mTarget, 'взвешенная тренировка', 'взвешенные тренировки', 'взвешенных тренировок')} мышцы = 100%. ${isWeek ? 'Одна тренировка даёт до 1. Её вклад уменьшается на 1/7 в день и исчезает через 7 дней.' : 'Вклад зависит от выполненных подходов и интенсивности.'} Это оценка нагрузки; историю тренировок уменьшение не меняет.</div>
-        <div class="f360__hint" style="margin-top:6px">Нажмите на мышцу — подробности</div>
+        <div class="f360__hint" style="margin-top:6px">Нажмите на группу мышц, чтобы посмотреть диаграмму и упражнения</div>
       </div>
+      <div class="card card--pad muscle-trend">${muscleChart(mStats, mTarget, isWeek)}</div>
       ${ws.length === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
     </div>
 
@@ -17620,6 +17992,7 @@ function renderProgress() {
       }) + `<div class="view">${body}</div>`,
     mount() {
       health.mount();
+      mountMuscleChart(document.querySelector('.muscle-trend'), mStats, mTarget, isWeek);
       document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalMale(mMap));
       mountAnatomy360(document,mMap,'goal',original,openMuscleSheet);
       for (const button of document.querySelectorAll('[data-figure]')) {
@@ -17752,7 +18125,7 @@ function openMuscleSheet(muscle) {
   const prevTo = isoDate(addDays(parseDate(from), -1));
   const prevFrom = isoDate(addDays(parseDate(from), -days));
 
-  const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
+  const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10) }).find((x) => x.muscle === muscle);
   const prev = period==='all' ? null :
     muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
@@ -17809,6 +18182,7 @@ function openMuscleSheet(muscle) {
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
+      <div class="muscle-trend">${muscleChart([cur], target, isWeek)}</div>
       ${original?muscleComparison(muscle,periods,target):''}
       <div class="section-title" style="margin-top:16px"><h2>Цель выбранного периода</h2></div>
       <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${fmt(avgIntensity, 2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
@@ -17820,6 +18194,7 @@ function openMuscleSheet(muscle) {
       <div class="card mprog__exercises">${topRows}</div>
     `,
   });
+  mountMuscleChart(sh.el.querySelector('.muscle-trend'), [cur], target, isWeek);
   if(original) mountMuscleComparison(sh.el,original,muscle,periods);
   return sh;
 }
@@ -19247,7 +19622,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.16.1 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.0 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -19413,7 +19788,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.16.1',
+    sub: 'Дневник тренировок v2.17.0',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -21066,6 +21441,7 @@ async function openCharacter() {
 
 
 
+
 let filterGroup = 'all';
 let query = '';
 
@@ -21197,6 +21573,8 @@ function renderExerciseDetail(params) {
         </div>
       </div>
 
+      ${restButton({ exerciseId: ex.id }, 'exercise')}
+
       ${
         recs.sessions && !ex.time && !ex.sport
           ? `<div class="metrics" style="margin-top:14px">
@@ -21259,6 +21637,7 @@ function renderExerciseDetail(params) {
     html:
       topbar({
         title: 'Упражнение',
+        cls: 'top--sub',
         back: 'go-back',
         actions: `<button class="btn btn--soft btn--sm" data-action="open-exercise-pick-for-detail">${icon('switch', 16)} Заменить</button>`,
       }) + `<div class="view">${body}</div>`,
@@ -22297,6 +22676,7 @@ function addSportToSession(sport) {
 
 
 
+
 /* ---------- хранилище навигации ---------- */
 const history = [];
 
@@ -22453,6 +22833,7 @@ action('open-workout', (el) => navigate('workout', { id: el.dataset.id }));
 action('open-exercise', (el) => navigate('exercise', { id: el.dataset.id }));
 
 /* таймер */
+action('exercise-rest', editExerciseRest);
 action('open-timer', () => openRestSheet(null));
 action('open-rest', () => {
   const sheetEl = document.getElementById('rest-sheet');
@@ -22988,7 +23369,7 @@ action('add-day-item', (el) => {
         exerciseId: ex.id,
         sets: 3,
         reps: '8-12',
-        rest: 90,
+        rest: null,
         note: '',
       });
       save({ immediate: true });

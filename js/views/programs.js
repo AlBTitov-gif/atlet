@@ -2,6 +2,7 @@
    Программы: готовые планы, конструктор, детали
    ============================================================ */
 import { state } from '../store.js';
+import { restButton } from './exercise-rest.js';
 import { icon } from '../icons.js';
 import { escapeHtml, uid, plural, fmtDuration, haptic } from '../utils.js';
 import { exerciseById, exerciseName, countInProgram, lastWorkoutForProgram, nextProgramDay } from '../analytics.js';
@@ -60,7 +61,7 @@ export default function renderPrograms() {
       <button class="btn btn--outline btn--block" data-action="create-program">${icon('plus', 18)} Создать свою программу</button>
       <div class="hint-box" style="margin-top:14px">
         ${icon('sparkles', 16)}
-        <span>Все программы можно менять под себя: упражнения, подходы, повторения. Без подписки.</span>
+        <span>Все программы можно менять под себя: упражнения, подходы, повторения и отдых. Без подписки.</span>
       </div>
     </div>`;
 
@@ -139,7 +140,7 @@ export function renderProgramDetail(params) {
 
       ${p.description ? `<div class="card card--pad" style="margin-top:12px"><p style="font-size:14.5px;color:var(--text-2);line-height:1.55">${escapeHtml(p.description)}</p></div>` : ''}
 
-      <div class="btn-row" style="margin-top:14px">
+      <div class="btn-row program-actions" style="margin-top:14px">
         ${
           isActive
             ? `<button class="btn btn--primary" data-action="continue-program">${icon('play', 17)} Следующая тренировка</button>`
@@ -164,13 +165,14 @@ export function renderProgramDetail(params) {
           </div>
           <div class="day-card__items">
             ${d.items
-              .map((it) => {
+              .map((it, ii) => {
                 const ex = exerciseById(it.exerciseId);
                 const g = ex ? GROUPS[ex.group] : GROUPS.chest;
                 return `<div class="day-item">
                   <span class="day-item__dot" style="background:${g.color}"></span>
-                  <span class="grow ellipsis">${escapeHtml(ex?.name || it.exerciseId)}</span>
+                  <span class="day-item__name">${escapeHtml(ex?.name || it.exerciseId)}</span>
                   <span class="day-item__sets num">${it.sets}×${escapeHtml(String(it.reps))}${it.time ? 'с' : ''}</span>
+                  ${restButton(it, 'program', i + ':' + ii)}
                 </div>`;
               })
               .join('')}
@@ -275,10 +277,11 @@ export function renderProgramEdit(params) {
               ? d.items
                   .map(
                     (it, ii) => `<div class="edit-item">
-              <span class="grow ellipsis">${escapeHtml(exerciseName(it.exerciseId))}</span>
+              <span class="day-item__name">${escapeHtml(exerciseName(it.exerciseId))}</span>
+              ${restButton(it, 'program', di + ':' + ii)}
               <input class="mini-input" type="number" min="1" max="10" value="${it.sets}" data-sets="${di}:${ii}" aria-label="Подходы"> ×
               <input class="mini-input" value="${escapeHtml(String(it.reps))}" data-reps="${di}:${ii}" aria-label="Повторения">
-              <button class="btn btn--icon btn--ghost" data-action="remove-day-item" data-di="${di}" data-ii="${ii}">${icon('x', 15)}</button>
+              <button class="btn btn--icon btn--ghost" aria-label="Удалить упражнение" data-action="remove-day-item" data-di="${di}" data-ii="${ii}">${icon('x', 15)}</button>
             </div>`
                   )
                   .join('')
