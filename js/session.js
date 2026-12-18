@@ -5,6 +5,7 @@ import { state, save, offerUndo } from './store.js';
 import { durationUnit, alignSportDuration } from './activity.js';
 import { uid, isoDate, num, e1rm, haptic } from './utils.js';
 import { exerciseById, exerciseGroup, workoutVolume, workoutSets, lastPerformance, suggestionFor } from './analytics.js';
+import { restFor } from './exercise-rest.js';
 import { restTimer, settings, applySettings } from './timer.js';
 
 export function activeSession() {
@@ -205,8 +206,8 @@ export function completeSet(itemId, setId, { startRest = true } = {}) {
 
   let nextItem = null;
   let restStarted = false;
-  if (startRest && settings.autoTimer) {
-    const rest = it.rest || settings.restSec || 90;
+  const rest = restFor(it, state.settings, settings.restSec);
+  if (startRest && settings.autoTimer && rest !== 'off') {
     restStarted = restTimer.start(rest, {
       label: exerciseById(it.exerciseId)?.name || '',
       title: `${it.sets.filter((x) => x.done).length} подход готов`,
@@ -281,6 +282,7 @@ export function finishSession() {
   // оставляем только выполненные подходы + пустые упражнения убираем
   w.items = w.items.filter((it) => it.sets.some((set) => set.done));
   for (const it of w.items) {
+    delete it.sessionRest;
     it.plannedSets = it.sets.length;
     it.sets = it.sets.filter((set) => set.done);
   }

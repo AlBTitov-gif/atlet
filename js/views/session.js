@@ -3,6 +3,7 @@
    ============================================================ */
 import { state, save } from '../store.js';
 import { durationUnit, formatSet } from '../activity.js';
+import { restButton } from './exercise-rest.js';
 import { icon } from '../icons.js';
 import { fmtDuration, fmtVolume, num, fmtDateFull, plural, haptic, fmtWeight, fmtDate, isoDate } from '../utils.js';
 import {
@@ -155,6 +156,7 @@ function itemCard(it, idx, count) {
               : last.sets.map((x) => formatSet(x, ex)).join(', ')}</span></div>`
           : `<div class="ex-prev">${icon('info', 13)} <span>Новое упражнение — запишите свой первый подход</span></div>`
       }
+      ${restButton(it, 'session', it.id)}
       <div class="ex-plan">${escape(it.plan?.text || fallbackPlan?.text || '')}</div>
       <div class="setrow setrow--head">
         <div class="setrow__n">#</div>
