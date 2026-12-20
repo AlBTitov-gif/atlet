@@ -3,6 +3,7 @@
    но у нас бесплатно и редактируемо)
    ============================================================ */
 
+import { restValue } from './exercise-rest.js';
 import { baseExercises } from './exercises.js';
 
 export const GOALS = {
@@ -360,7 +361,7 @@ export function normalizeProgram(p) {
         exerciseId: it.exerciseId || it.id,
         sets: Math.max(1, Number(it.sets) || 3),
         reps: String(it.reps || '8-12'),
-        rest: Number.isFinite(Number(it.rest)) ? Number(it.rest) : 90,
+        rest: restValue(it.rest),
         note: it.note || '',
         time: !!it.time,
       })),

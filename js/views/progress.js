@@ -28,6 +28,7 @@ import { stepsTarget, enduranceTarget, historyStart, comparePeriods } from '../a
 import { photoSource } from '../photos.js';
 import { PROGRESS_PERIODS, progressRange, periodBins } from '../periods.js';
 import { openOriginalEditor,savedOriginal } from './original-figure.js';
+import { muscleChart, mountMuscleChart } from './muscle-chart.js';
 import { renderHealth } from './health.js';
 
 let period = 'month';
@@ -50,7 +51,7 @@ export default function renderProgress() {
   const lastM = measurements[measurements.length - 1];
   const isWeek = period === 'week';
   const mTarget = muscleTarget(period, periodDays);
-  const mStats = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).map((s) => {
+  const mStats = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10) }).map((s) => {
     return {
       ...s,
       ...muscleProgress(s.sessionsEff, period, periodDays),
@@ -185,8 +186,9 @@ export default function renderProgress() {
             .join("")}
         </div>
         <div class="hint-box" style="margin-top:10px">Цель периода — ${fmt(mTarget, 2)} ${plural(mTarget, 'взвешенная тренировка', 'взвешенные тренировки', 'взвешенных тренировок')} мышцы = 100%. ${isWeek ? 'Одна тренировка даёт до 1. Её вклад уменьшается на 1/7 в день и исчезает через 7 дней.' : 'Вклад зависит от выполненных подходов и интенсивности.'} Это оценка нагрузки; историю тренировок уменьшение не меняет.</div>
-        <div class="f360__hint" style="margin-top:6px">Нажмите на мышцу — подробности</div>
+        <div class="f360__hint" style="margin-top:6px">Нажмите на группу мышц, чтобы посмотреть диаграмму и упражнения</div>
       </div>
+      <div class="card card--pad muscle-trend">${muscleChart(mStats, mTarget, isWeek)}</div>
       ${ws.length === 0 ? '<div class="hint-box" style="margin-top:10px">Нет данных за период — проведите тренировку или добавьте спорт.</div>' : ""}
     </div>
 
@@ -322,6 +324,7 @@ export default function renderProgress() {
       }) + `<div class="view">${body}</div>`,
     mount() {
       health.mount();
+      mountMuscleChart(document.querySelector('.muscle-trend'), mStats, mTarget, isWeek);
       document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalEditor(original.model,mMap));
       mountAnatomy360(document,mMap,'goal',original,openMuscleSheet);
       for (const button of document.querySelectorAll('[data-figure]')) {
@@ -454,7 +457,7 @@ export function openMuscleSheet(muscle) {
   const prevTo = isoDate(addDays(parseDate(from), -1));
   const prevFrom = isoDate(addDays(parseDate(from), -days));
 
-  const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
+  const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10) }).find((x) => x.muscle === muscle);
   const prev = period==='all' ? null :
     muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
@@ -511,6 +514,7 @@ export function openMuscleSheet(muscle) {
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
+      <div class="muscle-trend">${muscleChart([cur], target, isWeek)}</div>
       ${original?muscleComparison(muscle,periods,target,original.model):''}
       <div class="section-title" style="margin-top:16px"><h2>Цель выбранного периода</h2></div>
       <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${fmt(avgIntensity, 2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
@@ -522,6 +526,7 @@ export function openMuscleSheet(muscle) {
       <div class="card mprog__exercises">${topRows}</div>
     `,
   });
+  mountMuscleChart(sh.el.querySelector('.muscle-trend'), [cur], target, isWeek);
   if(original) mountMuscleComparison(sh.el,original,muscle,periods);
   return sh;
 }

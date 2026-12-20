@@ -11,6 +11,7 @@ import {
 } from './analytics.js';
 import { presetPrograms, normalizeProgram, programExerciseCount, GOALS } from './templates.js';
 import { restTimer, applySettings } from './timer.js';
+import { editExerciseRest } from './views/exercise-rest.js';
 import { preferredRestEngine } from './system-timer.js';
 import {
   registerView, setRenderer, mountTabbar, initActions, go, refresh, ui, action, toast,
@@ -205,6 +206,7 @@ action('open-workout', (el) => navigate('workout', { id: el.dataset.id }));
 action('open-exercise', (el) => navigate('exercise', { id: el.dataset.id }));
 
 /* таймер */
+action('exercise-rest', editExerciseRest);
 action('open-timer', () => openRestSheet(null));
 action('open-rest', () => {
   const sheetEl = document.getElementById('rest-sheet');
@@ -741,7 +743,7 @@ action('add-day-item', (el) => {
         exerciseId: ex.id,
         sets: 3,
         reps: '8-12',
-        rest: 90,
+        rest: null,
         note: '',
       });
       save({ immediate: true });
