@@ -276,6 +276,8 @@ async function checkWomen(p,button,saved) {
       [0,118,311,'forearms'],[0,240,288,'core'],[0,197,492,'quads'],
       [0,176,623,'calves'],[0,179,711,'calves'],[4,240,192,'back'],
       [4,207,388,'glutes'],[4,182,505,'hamstrings'],[4,156,217,'triceps'],
+      [4,207,411,'glutes'],[4,207,425,'hamstrings'],[4,273,425,'hamstrings'],
+      [3,211,409,'glutes'],[3,211,427,'hamstrings'],[5,268,427,'hamstrings'],
       [2,255,301,'forearms'],[2,245,404,null],[6,224,301,'forearms'],
       [6,234,404,null],[0,59,411,null],[0,240,761,null],[0,240,95,null]
     ];
@@ -324,14 +326,16 @@ async function checkWomen(p,button,saved) {
   await choose('[data-tone=skin][data-shade=tan]');
   assert.notDeepEqual(await px(frame,146,209),arm);
   await choose('[data-look-tab=kit]');
-  const shorts=await px(frame,198,394);
+  assert.equal(await editor.locator('[data-row=shorts]').getAttribute('aria-label'),'Цвет танга');
+  const bottom=await px(frame,240,375),thigh=await px(frame,198,394);
   await choose('[data-tone=top][data-shade=mint]');
   const shirt=await px(frame,240,226);
   assert.ok(shirt[1]>shirt[0]);
-  assert.deepEqual(await px(frame,198,394),shorts);
+  assert.deepEqual(await px(frame,240,375),bottom);
   await choose('[data-tone=shorts][data-shade=plum]');
   assert.deepEqual(await px(frame,240,226),shirt);
-  assert.notDeepEqual(await px(frame,198,394),shorts);
+  assert.notDeepEqual(await px(frame,240,375),bottom);
+  assert.deepEqual(await px(frame,198,394),thigh);
   await choose('[data-look-tab=extras]');
   await choose('[data-option=clear]');
   await choose('[data-option=band]');

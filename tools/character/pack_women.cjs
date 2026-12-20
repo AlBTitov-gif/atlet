@@ -1,4 +1,4 @@
-// Authoring only. Run with Node and sharp on the three transparent PNG
+// Authoring only. Run with Node and sharp on the transparent PNG
 // turnaround sheets. The editor needs only the finished WebP assets.
 const sharp=require('sharp');
 const path=require('node:path');
@@ -42,6 +42,14 @@ function lipWeight(view,x,y) {
 }
 const chest=1,back=2,shoulder=3,biceps=4,triceps=5,forearm=6,core=7,
   glutes=8,quads=9,hamstrings=10,calves=11;
+// Top of each hamstring follows the actual gluteal fold rather than
+// the hem. Separate traces for the two legs and the oblique view.
+const fold=[
+  null,null,
+  [774,533,800,550,818,548,842,529],
+  [985,519,1013,529,1042,543,1069,549,1091,548,1105,538,1121,544,1151,548,1170,545,1202,528],
+  [1140,518,1178,537,1207,544,1225,545,1241,542,1259,532,1275,542,1295,545,1317,544,1339,539,1374,519]
+];
 function muscle(v,x,y,cloth) {
   if(y<158 || y>950+7*Math.cos(x/23))return 0;
   const dx=Math.abs(x-centers[v]);
@@ -49,7 +57,7 @@ function muscle(v,x,y,cloth) {
   const side=v===2;
   const arm=side?x>=l&&x<=r&&!cloth:x<l||x>r;
   if(arm && y<610) {
-    // At 90 degrees the near hand overlaps the shorts. It is never leg.
+    // At 90 degrees the near hand lies in front of the upper thigh.
     const wrist=side?480-.11*(x-776):490-.56*(dx-(v===1||v===3?192:208));
     if(y>=wrist)return 0;
     const edge=side?x<779:x<l;
@@ -70,14 +78,15 @@ function muscle(v,x,y,cloth) {
     if(v===0||v===1)return chest;
     return back;
   }
-  if(y<curve(dx,[0,449,32,445,72,432,120,420]))return v<3?core:back;
-  if(y<curve(dx,[0,561,56,555,105,528]) && (v>=3||side&&x>774))return glutes;
-  const kneeX=side?759:centers[v]+(x<centers[v]?-1:1)*(v===0?63:69);
-  const knee=(v<2?720:732)+13*Math.cos(Math.min(3,Math.abs(x-kneeX)/16));
+  const belt=v>=3?curve(dx,[0,434,35,430,72,421,120,411]):curve(dx,[0,449,32,445,72,432,120,420]);
+  if(y<belt)return v<3?core:back;
+  if((v>=3||side&&x>774) && y<curve(x,fold[v]))return glutes;
+  const kneeX=side?759:v===3?(x<1100?1041:1152):centers[v]+(x<centers[v]?-1:1)*(v===0?63:69);
+  const knee=(v<2?720:732)+(v>=3?8:13)*Math.cos(Math.min(3,Math.abs(x-kneeX)/16));
   if(y>=knee)return calves;
   if(side)return x<curve(y,[461,777,520,766,612,762,730,768])?quads:hamstrings;
   if(v===1 && x>curve(y,[435,506,566,524,723,519]))return hamstrings;
-  if(v===3 && x<curve(y,[430,1032,542,1017,729,1052]))return quads;
+  if(v===3 && x<curve(y,[430,1032,542,1017,569,1012,596,1013,634,1022,677,1030,735,1039]))return quads;
   return v<3?quads:hamstrings;
 }
 async function source(name) {
@@ -85,14 +94,44 @@ async function source(name) {
   if(info.width!==1536||info.height!==1024)throw Error('Unexpected size for '+name);
   return data;
 }
+// The generated kit sheets have the same standing pose but slightly
+// different horizontal offsets. Keep the original head, limbs and feet.
+// Only the waist-to-thigh strip, including the occluding profile hand,
+// comes from the fitted kit. Blend alpha as well as colour at both joins.
+const kitOffset=[0,47,32,55,60];
+function fitKit(raw,kit,v) {
+  const centre=centers[v],exposure=[.105,.085,.066];
+  for(let y=362;y<665;y++) {
+    const fade=clamp(Math.min((y-362)/32,(665-y)/51));
+    const weight=fade*fade*(3-2*fade);
+    const half=curve(y,[362,85,408,98,462,120,515,131]);
+    const shift=kitOffset[v];
+    const left=v===1?curve(y,[362,359,422,344,515,319]):
+      v===3?curve(y,[362,1016,417,1002,515,977]):centre-half;
+    for(let x=Math.round(left);x<=centre+half;x++) {
+      const k=(y*1536+x)*4,j=k-shift*4;
+      const a=raw[k+3]*(1-weight),b=kit[j+3]*weight;
+      raw[k+3]=Math.round(a+b);
+      if(!raw[k+3])continue;
+      // Match the source exposure in skin without darkening the fabric.
+      const warm=clamp((kit[j]-kit[j+2]-18)/50);
+      for(let c=0;c<3;c++) {
+        const sample=kit[j+c]*(1-warm*exposure[c]);
+        raw[k+c]=Math.round((a*raw[k+c]+b*sample)/(a+b));
+      }
+    }
+  }
+}
 // The lossless RGB index stores muscle, material and local tint weight.
 // Colour and hit testing share one outline, including the mirrored views.
 async function packPlates() {
   const base=await source('womanBase'),turns=await source('womanTurns');
+  const kit=[await source('womanTangaBase'),await source('womanTangaTurns')];
   const width=480,height=800;
   for(let v=0;v<=4;v++) {
     const src=v%2?turns:base,[left,right]=bounds[v];
     const raw=Buffer.from(src);
+    fitKit(raw,kit[v%2],v);
     for(let i=0;i<raw.length;i+=4) {
       const x=i/4%1536;
       raw[i+3]=x<left||x>=right?0:Math.round(255*clamp((raw[i+3]-38)/205));
@@ -109,7 +148,8 @@ async function packPlates() {
       const k=i*4;
       if(!rgb[k+3])continue;
       const warm=rgb[k]-rgb[k+2];
-      const garment=y>158 && y<628 && Math.abs(x-centers[v])<135?clamp((28-warm)/30):0;
+      const kitArea=y>158 && (y<377 || (y>=405 && y<548)) && Math.abs(x-centers[v])<135;
+      const garment=kitArea?clamp((28-warm)/30):0;
       const hair=y<139?clamp((curve(x,roots[v])-y+4)/9)*clamp((68-warm)/29):0;
       const lip=lipWeight(v,x,y);
       const part=lip?5:hair?4:garment?(y<377?2:3):1;

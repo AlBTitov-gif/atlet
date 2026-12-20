@@ -123,7 +123,7 @@ export function mountOriginalEditor(root,options={}) {
   const female=options.model==='f',model=female?'f':'m';
   const config=female?{
     female,styles:womenStyles,tones:womenTones,tabs:{...plateTabs,kit:'Форма'},
-    labels:{...plateLabels,shorts:'Цвет шорт',top:'Цвет топа',lips:'Оттенок губ'}
+    labels:{...plateLabels,shorts:'Цвет танга',top:'Цвет топа',lips:'Оттенок губ'}
   }:{styles:originalStyles,tones:plateColors,tabs:plateTabs,labels:plateLabels};
   root.innerHTML=plateMarkup(options.load,config);
   const one=sel=>root.querySelector(sel);

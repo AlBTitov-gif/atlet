@@ -48,7 +48,8 @@ function paintWoman(ctx,source,view,look,heat) {
   const image=ctx.createImageData(480,800),out=image.data;
   const lips=look?.lips?womenTones.lips[look.lips][1].slice(1).match(/../g).map(h=>parseInt(h,16)):null;
   const tones=toneFormula('skin',look?.skin);
-  const top=kitDye(look?.top),shorts=kitDye(look?.shorts);
+  // Keep the stored shorts colour for the new tanga cut.
+  const top=kitDye(look?.top),bottom=kitDye(look?.shorts);
   const hair=look?.hair?hairPalette(look.hair):null;
   const palette=womenKeys.map(key=>{
     const tint=heat?.[key];
@@ -59,7 +60,7 @@ function paintWoman(ctx,source,view,look,heat) {
     const zone=mask[k],kind=mask[k+1],amount=mask[k+2]/255;
     const tint=palette[zone];
     const lum=Math.round(.3*pixels[k]+.59*pixels[k+1]+.11*pixels[k+2]);
-    const cloth=kind===2?top:kind===3?shorts:null;
+    const cloth=kind===2?top:kind===3?bottom:null;
     const fabric=kind===2||kind===3;
     let eye=1;
     if(tones && k>=480*60*4 && k<480*70*4) {
@@ -78,7 +79,7 @@ function paintWoman(ctx,source,view,look,heat) {
       if(hair && kind===4)value+=(hair[3*lum+c]-input)*amount;
       if(tint) {
         // Under load use neutral garment lighting. A white top, dark
-        // shorts or different skin must never hide an active group.
+        // bottoms or different skin must never hide an active group.
         const level=fabric?lum/93:lum/178;
         const light=level<1?level:1+(level-1)*(1-tint[c]/255);
         value=(1-tint[3])*value+tint[3]*tint[c]*light;
