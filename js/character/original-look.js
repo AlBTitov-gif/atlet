@@ -21,10 +21,24 @@ export const originalFabric={
 };
 const styleChoices={...originalTones,...originalStyles,fabric:originalFabric};
 
-export function originalLook(raw) {
+export const womenStyles={
+  style:{source:'Пучок',pixie:'Пикси',bob:'Каре',pony:'Хвост'},
+  glasses:originalStyles.glasses,hat:originalStyles.hat
+};
+const sportswear={...originalTones.shorts,source:['Графит','#5e5e6d'],
+  plum:['Сливовый','#744060'],mint:['Мята','#65b6ad']};
+export const womenTones={
+  skin:originalTones.skin,hair:originalTones.hair,top:sportswear,shorts:sportswear,
+  lips:{source:['Естественный','#b77a72'],rose:['Роза','#b65668'],berry:['Ягодный','#903652'],
+    coral:['Коралловый','#ca5d50'],nude:['Бежевый','#a97964'],wine:['Вишня','#71243e']},
+  fabric:originalFabric
+};
+const womenChoices={...womenTones,...womenStyles};
+
+export function originalLook(raw,model='m') {
   if(!raw || typeof raw!=='object' || Array.isArray(raw)) return undefined;
   const look={};
-  for(const [part,choices] of Object.entries(styleChoices)) {
+  for(const [part,choices] of Object.entries(model==='f'?womenChoices:styleChoices)) {
     const name=Object.hasOwn(raw,part)?raw[part]:undefined;
     if(typeof name==='string' && name!=='source' && Object.hasOwn(choices,name)) look[part]=name;
   }
@@ -32,8 +46,8 @@ export function originalLook(raw) {
 }
 
 // Older drafts may contain body presets or a link to the diary.
-// Only the cosmetic choices belong to this fixed male model.
-export function originalSettings(raw) {
-  const look=originalLook(raw?.look);
-  return look?{model:'m',look}:{model:'m'};
+// Only the cosmetic choices belong to this fixed model.
+export function originalSettings(raw,model='m') {
+  const look=originalLook(raw?.look,model);
+  return look?{model,look}:{model};
 }

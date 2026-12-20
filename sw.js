@@ -1,7 +1,7 @@
 /* ============================================================
    Service worker: офлайн-работа приложения
    ============================================================ */
-const VERSION = 'atlet-v2.16.3';
+const VERSION = 'atlet-v2.16.4';
 const CORE = [
   './',
   './index.html',
@@ -77,6 +77,17 @@ const CORE = [
   './assets/character/head-m.bin',
   './assets/character/grooming.webp',
   './assets/character/headwear.webp',
+  './assets/character/woman-0.webp',
+  './assets/character/woman-1.webp',
+  './assets/character/woman-2.webp',
+  './assets/character/woman-3.webp',
+  './assets/character/woman-4.webp',
+  './assets/character/woman-hair.webp',
+  './assets/character/woman-zones-0.webp',
+  './assets/character/woman-zones-1.webp',
+  './assets/character/woman-zones-2.webp',
+  './assets/character/woman-zones-3.webp',
+  './assets/character/woman-zones-4.webp',
   './assets/character/high.webp',
   './assets/character/landmarks.bin',
   './assets/character/lash.bin',
@@ -120,6 +131,7 @@ const CORE = [
   './js/views/character.js',
   './js/views/original-figure.js',
   './js/character/original-look.js',
+  './js/character/women.js',
   './js/character/original.js',
   './js/character/original-editor.js',
   './js/character/original-contours.js',
@@ -128,7 +140,7 @@ const CORE = [
   './js/character/original-canvas.js',
   './js/character/original-gestures.js',
   './js/main.js',
-  './js/app-update.js?v=2.16.3',
+  './js/app-update.js?v=2.16.4',
   './js/utils.js',
   './js/store.js',
   './js/photos.js',

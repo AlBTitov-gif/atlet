@@ -70,7 +70,7 @@ export function characterSession() {
       Object.assign(state,next);
       const alternate=source==='profile'?'free':'profile';
       state.settings={...previous,character:characterSettings(drafts[source].c),
-        altCharacter:characterSettings(drafts[alternate].c),classicMap:false,useOriginalMale:false};
+        altCharacter:characterSettings(drafts[alternate].c),classicMap:false,useOriginalMale:false,figureMode:'studio'};
       success=save({immediate:true});
       if(!success) Object.assign(state,old,{settings:previous});
       return success;

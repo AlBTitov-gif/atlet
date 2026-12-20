@@ -27,7 +27,7 @@ import { stepsSyncStatus, autoSyncSteps } from '../stepsync.js';
 import { stepsTarget, enduranceTarget, historyStart, comparePeriods } from '../analytics.js';
 import { photoSource } from '../photos.js';
 import { PROGRESS_PERIODS, progressRange, periodBins } from '../periods.js';
-import { openOriginalMale,savedOriginal } from './original-figure.js';
+import { openOriginalEditor,savedOriginal } from './original-figure.js';
 import { renderHealth } from './health.js';
 
 let period = 'month';
@@ -322,7 +322,7 @@ export default function renderProgress() {
       }) + `<div class="view">${body}</div>`,
     mount() {
       health.mount();
-      document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalMale(mMap));
+      document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalEditor(original.model,mMap));
       mountAnatomy360(document,mMap,'goal',original,openMuscleSheet);
       for (const button of document.querySelectorAll('[data-figure]')) {
         button.addEventListener('click', () => {
@@ -380,8 +380,8 @@ function musclePercent(pct) {
 
 // Display the same saved build twice. Only the chosen muscle's colour
 // changes between adjacent periods. A change in load is not a tape reading.
-function muscleComparison(muscle,periods,target) {
-  const clothed=muscle==='glutes';
+function muscleComparison(muscle,periods,target,model) {
+  const clothed=muscle==='glutes' && model!=='f';
   const date=d=>d.slice(2).split('-').reverse().join('.');
   const figures=periods.map(({from,to,pct,title,eff},index)=>{
     const percent=musclePercent(pct)+'%';
@@ -406,8 +406,8 @@ function muscleComparison(muscle,periods,target) {
 
 function mountMuscleComparison(root,original,muscle,periods) {
   const details=root.querySelector('.mprog__compare');
-  if(!details || muscle==='glutes') return;
-  const frame=({back:4,triceps:3,hamstrings:4,calves:4})[muscle] || 0;
+  if(!details || (muscle==='glutes' && original.model!=='f')) return;
+  const frame=({back:4,glutes:4,triceps:3,hamstrings:4,calves:4})[muscle] || 0;
   const retry=details.querySelector('[data-load-retry]');
   const views=[...details.querySelectorAll('[data-load-view]')];
   let pending=false,done=false;
@@ -511,7 +511,7 @@ export function openMuscleSheet(muscle) {
         <div class="metric"><div class="metric__v">${fmtVolume(cur.volume)}</div><div class="metric__l">Объём</div></div>
       </div>
 
-      ${original?muscleComparison(muscle,periods,target):''}
+      ${original?muscleComparison(muscle,periods,target,original.model):''}
       <div class="section-title" style="margin-top:16px"><h2>Цель выбранного периода</h2></div>
       <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${fmt(avgIntensity, 2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
 

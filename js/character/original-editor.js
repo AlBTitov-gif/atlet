@@ -1,4 +1,4 @@
-import { originalTones,originalLook,originalSettings,originalStyles,originalFabric } from './original-look.js';
+import { originalTones,originalLook,originalSettings,originalStyles,originalFabric,womenTones,womenStyles } from './original-look.js';
 import { muscleHeat } from '../anatomy360.js';
 import { MUSCLES } from '../muscles.js';
 import { drawOriginal } from './original-canvas.js';
@@ -13,9 +13,9 @@ const plateTabs={hair:'Волосы',face:'Лицо',extras:'Аксессуар�
 const plateSamples={chest:92,back:76,shoulders:35,biceps:82,triceps:47,forearms:22,
   core:52,glutes:67,quads:100,hamstrings:58,calves:18};
 
-function styleRow(part) {
-  const label=plateLabels[part],colors=plateColors[part];
-  const choices=Object.entries(colors||originalStyles[part]);
+function styleRow(part,config) {
+  const label=config.labels[part],colors=config.tones[part];
+  const choices=Object.entries(colors||config.styles[part]);
   return `<div class="oc-row" data-row="${part}" role="group" aria-label="${label}">
     <div class="oc-title">${label}<span data-title="${part}"></span></div>
     <div class="${colors?'oc-tones':'oc-cards'}" style="--count:${choices.length}">
@@ -29,26 +29,30 @@ function styleRow(part) {
 
 // Static thumbnails preview one change in isolation. Only the large
 // preview uses the combined draft. Reuse one full-size drawing surface.
-async function styleCards(root) {
+async function styleCards(root,model) {
   const plate=document.createElement('canvas'),temp=document.createElement('canvas');
   temp.width=480;temp.height=800;
   const ctx=temp.getContext('2d');
   for(const angle of [0,1]) {
-    await drawOriginal(plate,null,angle);
+    await drawOriginal(plate,{model},angle);
     for(const button of root.querySelectorAll('[data-choice]')) {
       if(!root.isConnected) return;
       const {choice,option}=button.dataset;
-      if((choice==='hat')!==(angle===1)) continue;
+      const angled=choice==='hat'||(model==='f' && choice==='style');
+      if(angled!==(angle===1)) continue;
       ctx.drawImage(plate,0,0);
       const card=button.querySelector('canvas');
       if(option!=='source') {
-        try {await drawHeadwear(ctx,angle,{[choice]:option});}
+        try {
+          if(model==='f')await drawOriginal(temp,{model,look:{[choice]:option}},angle);
+          else await drawHeadwear(ctx,angle,{[choice]:option});
+        }
         catch {card.hidden=true;continue;}
       }
       card.hidden=false;
       const c=card.getContext('2d');
       c.imageSmoothingQuality='high';
-      const [x,y,w]={
+      const [x,y,w]=model==='f'?{style:[247,0,158],hat:[234,0,144],glasses:[240,28,102]}[choice]:{
         style:[238,0,116],hat:[244,0,136],glasses:[238,25,94],beard:[238,36,102]
       }[choice];
       c.drawImage(temp,x-w/2,y,w,w*card.height/card.width,0,0,card.width,card.height);
@@ -56,7 +60,8 @@ async function styleCards(root) {
   }
 }
 
-function plateMarkup(load) {
+function plateMarkup(load,config) {
+  const row=part=>styleRow(part,config);
   const undo=`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M8 5 3 10l5 5 M4 10h10a6 6 0 0 1 6 6v2"/></svg>`;
@@ -93,15 +98,15 @@ function plateMarkup(load) {
     </div>
     <div class="oc-controls">
       <div class="oc-tabs" role="group" aria-label="Настройка внешности">
-        ${Object.entries(plateTabs).map(([id,title])=>`<button type="button" data-look-tab="${id}">${title}</button>`).join('')}
+        ${Object.entries(config.tabs).map(([id,title])=>`<button type="button" data-look-tab="${id}">${title}</button>`).join('')}
       </div>
       <div class="oc-options">
-        <section data-look-panel="hair">${styleRow('style')}${styleRow('hair')}
+        <section data-look-panel="hair">${row('style')}${row('hair')}
           <button type="button" data-uncover hidden>Снять головной убор</button>
         </section>
-        <section data-look-panel="face">${styleRow('skin')}${styleRow('beard')}</section>
-        <section data-look-panel="extras">${styleRow('glasses')}${styleRow('hat')}${styleRow('fabric')}</section>
-        <section data-look-panel="kit">${styleRow('shorts')}</section>
+        <section data-look-panel="face">${row('skin')}${row(config.female?'lips':'beard')}</section>
+        <section data-look-panel="extras">${row('glasses')}${row('hat')}${row('fabric')}</section>
+        <section data-look-panel="kit">${config.female?row('top'):''}${row('shorts')}</section>
       </div>
       <div class="oc-actions">
         <button type="button" data-undo-fit aria-label="Отменить изменение" title="Отменить">${undo}</button>
@@ -115,13 +120,18 @@ function plateMarkup(load) {
 }
 
 export function mountOriginalEditor(root,options={}) {
-  root.innerHTML=plateMarkup(options.load);
+  const female=options.model==='f',model=female?'f':'m';
+  const config=female?{
+    female,styles:womenStyles,tones:womenTones,tabs:{...plateTabs,kit:'Форма'},
+    labels:{...plateLabels,shorts:'Цвет шорт',top:'Цвет топа',lips:'Оттенок губ'}
+  }:{styles:originalStyles,tones:plateColors,tabs:plateTabs,labels:plateLabels};
+  root.innerHTML=plateMarkup(options.load,config);
   const one=sel=>root.querySelector(sel);
-  const stage=one('.oc-stage'),canvas=one('[data-figure-out]'),model=one('.oc-model');
+  const stage=one('.oc-stage'),canvas=one('[data-figure-out]'),stagePanel=one('.oc-model');
   const recovery=one('.oc-recovery');
   const dialog=one('.oc-inspect'),expand=one('[data-expand]');
   const past=[],future=[];
-  let look=originalLook(options.saved?.look),frame=0,serial=0;
+  let look=originalLook(options.saved?.look,model),frame=0,serial=0;
   let tab='hair',mode='body',sample='groups';
   const checked=(selector,test)=>{
     for(const b of root.querySelectorAll(selector)) b.setAttribute('aria-pressed',String(test(b.dataset)));
@@ -133,7 +143,7 @@ export function mountOriginalEditor(root,options={}) {
     checked('[data-tone]',d=>(look?.[d.tone]||'source')===d.shade);
     checked('[data-look-tab]',d=>d.lookTab===tab);
     for(const panel of root.querySelectorAll('[data-look-panel]')) panel.hidden=panel.dataset.lookPanel!==tab;
-    for(const [key,palette] of Object.entries(plateColors)) {
+    for(const [key,palette] of Object.entries(config.tones)) {
       one('[data-title="'+key+'"]').textContent=palette[look?.[key]||'source'][0];
     }
     one('[data-row=fabric]').hidden=!look?.hat;
@@ -147,14 +157,14 @@ export function mountOriginalEditor(root,options={}) {
     checked('[data-view]',d=>Number(d.view)===frame);
     checked('[data-mode-view]',d=>d.modeView===mode);
     checked('[data-sample]',d=>d.sample===sample);
-    model.dataset.focus=mode;
+    stagePanel.dataset.focus=mode;
     one('.oc-light').hidden=mode!=='map';
     const values=sample==='groups'?options.load||plateSamples:Object.fromEntries(MUSCLES.map(k=>[k,Number(sample)]));
     const heat=mode==='map'?muscleHeat(values,'goal'):null;
     canvas.setAttribute('aria-busy','true');
     recovery.hidden=true;
     if(options.apply) options.apply.disabled=true;
-    const ok=await drawOriginal(canvas,{look},frame,heat).catch(()=>false);
+    const ok=await drawOriginal(canvas,{model,look},frame,heat).catch(()=>false);
     if(id!==serial) return;
     canvas.hidden=!ok;
     recovery.hidden=ok;
@@ -167,7 +177,7 @@ export function mountOriginalEditor(root,options={}) {
   function rotate(next) {frame=next;render();}
   originalGestures(stage,canvas,{current:()=>frame,rotate});
   function edit(next) {
-    const normalized=originalLook(next);
+    const normalized=originalLook(next,model);
     if(JSON.stringify(normalized)!==JSON.stringify(look)) {
       past.push(look);
       if(past.length>40) past.shift();
@@ -183,7 +193,7 @@ export function mountOriginalEditor(root,options={}) {
   }
   function randomStyle() {
     const draft={};
-    for(const [part,palette] of Object.entries({...plateColors,...originalStyles})) {
+    for(const [part,palette] of Object.entries({...config.tones,...config.styles})) {
       const keys=Object.keys(palette);
       draft[part]=keys[Math.floor(Math.random()*keys.length)];
     }
@@ -192,13 +202,13 @@ export function mountOriginalEditor(root,options={}) {
   expand.hidden=typeof dialog.showModal!=='function';
   expand.addEventListener('click',()=>{
     if(dialog.open) {dialog.close();return;}
-    dialog.append(model);
+    dialog.append(stagePanel);
     dialog.showModal();
     expand.setAttribute('aria-label','Вернуться к настройкам');
     expand.focus({preventScroll:true});
   });
   dialog.addEventListener('close',()=>{
-    one('.oc-layout').prepend(model);
+    one('.oc-layout').prepend(stagePanel);
     expand.setAttribute('aria-label','Увеличить');
     expand.focus({preventScroll:true});
   });
@@ -219,7 +229,7 @@ export function mountOriginalEditor(root,options={}) {
       sync();
     } else if(d.tone || d.choice) {
       const key=d.tone||d.choice;
-      if(key==='shorts' && mode==='face') mode='body';
+      if((key==='shorts'||key==='top') && mode==='face') mode='body';
       if(key==='skin' && mode==='map') mode='body';
       return edit({...look,[key]:d.option||d.shade});
     } else if(d.modeView) mode=d.modeView;
@@ -229,10 +239,10 @@ export function mountOriginalEditor(root,options={}) {
     else return;
     render();
   });
-  options.apply?.addEventListener('click',()=>options.save(originalSettings({look})));
+  options.apply?.addEventListener('click',()=>options.save(originalSettings({look},model)));
   function loadCards() {
     // Keep every text option accessible on a partial asset download.
-    styleCards(root).catch(()=>root.querySelectorAll('.oc-cards canvas').forEach(c=>c.hidden=true));
+    styleCards(root,model).catch(()=>root.querySelectorAll('.oc-cards canvas').forEach(c=>c.hidden=true));
   }
   sync();render();loadCards();
 }
