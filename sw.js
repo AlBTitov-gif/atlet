@@ -1,7 +1,7 @@
 /* ============================================================
    Service worker: офлайн-работа приложения
    ============================================================ */
-const VERSION = 'atlet-v2.16.1';
+const VERSION = 'atlet-v2.16.2';
 const CORE = [
   './',
   './index.html',
@@ -75,6 +75,7 @@ const CORE = [
   './assets/character/hair-refs.bin',
   './assets/character/head-f.bin',
   './assets/character/head-m.bin',
+  './assets/character/headwear.webp',
   './assets/character/high.webp',
   './assets/character/landmarks.bin',
   './assets/character/lash.bin',
@@ -126,7 +127,7 @@ const CORE = [
   './js/character/original-canvas.js',
   './js/character/original-gestures.js',
   './js/main.js',
-  './js/app-update.js?v=2.16.1',
+  './js/app-update.js?v=2.16.2',
   './js/utils.js',
   './js/store.js',
   './js/photos.js',
