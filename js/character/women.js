@@ -15,7 +15,7 @@ function womenCanvas(width=480,height=800) {
 }
 async function loadWoman(view) {
   if(womenPlates.has(view))return womenPlates.get(view);
-  const pending=Promise.all([characterTexture('woman-'+view),characterTexture('woman-zones-'+view)])
+  const pending=Promise.all([characterTexture('woman-tanga-'+view),characterTexture('woman-tanga-zones-'+view)])
     .then(([body,index])=>{
       // Decode lossless material and muscle IDs only once per view.
       const ctx=womenCanvas();
@@ -163,7 +163,7 @@ export async function womanView(frame,look,heat) {
   if(heat || styled) {
     const source=await loadWoman(view);
     paintWoman(ctx,source,view,look,heat);
-  } else ctx.drawImage(await characterTexture('woman-'+view),0,0);
+  } else ctx.drawImage(await characterTexture('woman-tanga-'+view),0,0);
   ctx.globalCompositeOperation='destination-over';
   ctx.fillStyle='#0a0c10';ctx.fillRect(0,0,480,800);
   ctx.globalCompositeOperation='source-over';

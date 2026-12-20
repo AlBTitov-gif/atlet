@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync,readdirSync } from 'node:fs';
 import { state,migrate } from '../js/store.js';
 import { originalSettings,originalLook,womenStyles,womenTones } from '../js/character/original-look.js';
 import { savedOriginal } from '../js/views/original-figure.js';
@@ -37,11 +37,18 @@ state.settings.figureMode='studio';
 assert.equal(savedOriginal(),null);
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 assert.ok(sw.includes('./js/character/women.js'));
-for(const name of ['hair',0,1,2,3,4,...[0,1,2,3,4].map(v=>'zones-'+v)]) {
+// Older offline previews used the same URL for several different cuts.
+// Both the plain figure and the heat map must use the current plates.
+const cuts=[0,1,2,3,4].flatMap(v=>['tanga-'+v,'tanga-zones-'+v]);
+const files=readdirSync(new URL('../assets/character/',import.meta.url));
+const legacy=/^woman-(zones-)?\d+\.webp$/;
+assert.deepEqual(files.filter(name=>legacy.test(name)),[]);
+assert.doesNotMatch(sw,/woman-(zones-)?\d+\.webp/);
+for(const name of ['hair',...cuts]) {
   const file='./assets/character/woman-'+name+'.webp';
   assert.ok(sw.includes(file),file);
   const bytes=readFileSync(new URL('.'+file,import.meta.url));
   assert.equal(bytes.toString('ascii',8,12),'WEBP');
-  if(String(name).startsWith('zones-'))assert.equal(bytes.toString('ascii',12,16),'VP8L');
+  if(name.startsWith('tanga-zones-'))assert.equal(bytes.toString('ascii',12,16),'VP8L');
 }
 console.log('PASS: independent female and male looks, preserved measurements and older studio, offline plate indexes');

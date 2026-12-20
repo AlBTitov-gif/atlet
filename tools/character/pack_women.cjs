@@ -157,8 +157,8 @@ async function packPlates() {
       map[3*i+1]=part;
       map[3*i+2]=Math.round(255*(lip||hair||garment||1));
     }
-    await sharp(rgb,{raw:{width,height,channels:4}}).webp({quality:95,alphaQuality:96,effort:5}).toFile(output(v));
-    await sharp(map,{raw:{width,height,channels:3}}).webp({lossless:true,effort:5}).toFile(output('zones-'+v));
+    await sharp(rgb,{raw:{width,height,channels:4}}).webp({quality:95,alphaQuality:96,effort:5}).toFile(output('tanga-'+v));
+    await sharp(map,{raw:{width,height,channels:3}}).webp({lossless:true,effort:5}).toFile(output('tanga-zones-'+v));
   }
 }
 
