@@ -3,6 +3,7 @@ import { muscleHeat } from '../anatomy360.js';
 import { MUSCLES } from '../muscles.js';
 import { drawOriginal } from './original-canvas.js';
 import { drawHeadwear } from './original-style.js';
+import { womanAccessoryCard } from './women.js';
 import { originalGestures } from './original-gestures.js';
 
 const plateViews=['Спереди','Спереди слева','Слева','Сзади слева','Сзади','Сзади справа','Справа','Спереди справа'];
@@ -42,6 +43,11 @@ async function styleCards(root,model) {
       if(angled!==(angle===1)) continue;
       ctx.drawImage(plate,0,0);
       const card=button.querySelector('canvas');
+      if(model==='f' && choice!=='style') {
+        try {await womanAccessoryCard(card,choice,option);card.hidden=false;}
+        catch {card.hidden=true;}
+        continue;
+      }
       if(option!=='source') {
         try {
           if(model==='f')await drawOriginal(temp,{model,look:{[choice]:option}},angle);
@@ -52,7 +58,7 @@ async function styleCards(root,model) {
       card.hidden=false;
       const c=card.getContext('2d');
       c.imageSmoothingQuality='high';
-      const [x,y,w]=model==='f'?{style:[247,0,158],hat:[234,0,144],glasses:[240,28,102]}[choice]:{
+      const [x,y,w]=model==='f'?[247,0,158]:{
         style:[238,0,116],hat:[244,0,136],glasses:[238,25,94],beard:[238,36,102]
       }[choice];
       c.drawImage(temp,x-w/2,y,w,w*card.height/card.width,0,0,card.width,card.height);
@@ -62,6 +68,8 @@ async function styleCards(root,model) {
 
 function plateMarkup(load,config) {
   const row=part=>styleRow(part,config);
+  const extras=config.female?row('earrings')+row('necklace'):row('hat')+row('fabric');
+  const uncover=config.female?'':'<button type="button" data-uncover hidden>Снять головной убор</button>';
   const undo=`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M8 5 3 10l5 5 M4 10h10a6 6 0 0 1 6 6v2"/></svg>`;
@@ -101,11 +109,9 @@ function plateMarkup(load,config) {
         ${Object.entries(config.tabs).map(([id,title])=>`<button type="button" data-look-tab="${id}">${title}</button>`).join('')}
       </div>
       <div class="oc-options">
-        <section data-look-panel="hair">${row('style')}${row('hair')}
-          <button type="button" data-uncover hidden>Снять головной убор</button>
-        </section>
+        <section data-look-panel="hair">${row('style')}${row('hair')}${uncover}</section>
         <section data-look-panel="face">${row('skin')}${row(config.female?'lips':'beard')}</section>
-        <section data-look-panel="extras">${row('glasses')}${row('hat')}${row('fabric')}</section>
+        <section data-look-panel="extras">${row('glasses')}${extras}</section>
         <section data-look-panel="kit">${config.female?row('top'):''}${row('shorts')}</section>
       </div>
       <div class="oc-actions">
@@ -123,7 +129,8 @@ export function mountOriginalEditor(root,options={}) {
   const female=options.model==='f',model=female?'f':'m';
   const config=female?{
     female,styles:womenStyles,tones:womenTones,tabs:{...plateTabs,kit:'Форма'},
-    labels:{...plateLabels,shorts:'Цвет танга',top:'Цвет топа',lips:'Оттенок губ'}
+    labels:{...plateLabels,shorts:'Цвет танга',top:'Цвет топа',lips:'Оттенок губ',
+      earrings:'Серьги',necklace:'Подвеска'}
   }:{styles:originalStyles,tones:plateColors,tabs:plateTabs,labels:plateLabels};
   root.innerHTML=plateMarkup(options.load,config);
   const one=sel=>root.querySelector(sel);
@@ -146,8 +153,10 @@ export function mountOriginalEditor(root,options={}) {
     for(const [key,palette] of Object.entries(config.tones)) {
       one('[data-title="'+key+'"]').textContent=palette[look?.[key]||'source'][0];
     }
-    one('[data-row=fabric]').hidden=!look?.hat;
-    one('[data-uncover]').hidden=!look?.hat;
+    if(!female) {
+      one('[data-row=fabric]').hidden=!look?.hat;
+      one('[data-uncover]').hidden=!look?.hat;
+    }
     one('[data-undo-fit]').disabled=!past.length;
     one('[data-redo-fit]').disabled=!future.length;
     one('[data-reset]').disabled=!look;
@@ -164,7 +173,7 @@ export function mountOriginalEditor(root,options={}) {
     canvas.setAttribute('aria-busy','true');
     recovery.hidden=true;
     if(options.apply) options.apply.disabled=true;
-    const ok=await drawOriginal(canvas,{model,look},frame,heat).catch(()=>false);
+    const ok=await drawOriginal(canvas,{model,look},frame,heat,female && mode==='face').catch(()=>false);
     if(id!==serial) return;
     canvas.hidden=!ok;
     recovery.hidden=ok;
@@ -225,12 +234,14 @@ export function mountOriginalEditor(root,options={}) {
     if(d.lookTab) {
       tab=d.lookTab;
       if(tab==='kit') mode='body';
+      if(female && tab==='extras')mode='face';
       one('.oc-options').scrollTop=0;
       sync();
     } else if(d.tone || d.choice) {
       const key=d.tone||d.choice;
       if((key==='shorts'||key==='top') && mode==='face') mode='body';
       if(key==='skin' && mode==='map') mode='body';
+      if(female && tab==='extras' && frame>=3 && frame<=5 && d.option!=='source')frame=0;
       return edit({...look,[key]:d.option||d.shade});
     } else if(d.modeView) mode=d.modeView;
     else if(d.sample) sample=d.sample;

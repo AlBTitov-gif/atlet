@@ -83,6 +83,7 @@ const CORE = [
   './assets/character/woman-tanga-3.webp',
   './assets/character/woman-tanga-4.webp',
   './assets/character/woman-hair.webp',
+  './assets/character/woman-accessories.webp',
   './assets/character/woman-tanga-zones-0.webp',
   './assets/character/woman-tanga-zones-1.webp',
   './assets/character/woman-tanga-zones-2.webp',

@@ -4,10 +4,19 @@ import { state,migrate } from '../js/store.js';
 import { originalSettings,originalLook,womenStyles,womenTones } from '../js/character/original-look.js';
 import { savedOriginal } from '../js/views/original-figure.js';
 
-const look={style:'pony',hat:'cap',glasses:'sport',top:'mint',shorts:'plum',hair:'copper',lips:'rose',fabric:'ice',skin:'tan'};
+const look={style:'pony',glasses:'oval',earrings:'hoops',necklace:'crystal',top:'mint',shorts:'plum',hair:'copper',lips:'rose',skin:'tan'};
 const measurements=[{date:'2025-01-30',weight:60,waist:74}];
 const male={model:'m',look:{style:'crew',beard:'trim'}};
 const female={model:'f',look};
+for(const [old,current] of Object.entries({clear:'oval',sport:'catEye',sun:'butterfly'})) {
+  const prior={glasses:old,style:'bob',hat:'cap',fabric:'ruby'};
+  const previous={settings:{originalMale:{look:prior},originalFemale:{look:prior}}};
+  const {settings}=migrate(previous);
+  assert.deepEqual(settings.originalFemale.look,{style:'bob',glasses:current});
+  assert.deepEqual(settings.originalMale.look,{glasses:old,hat:'cap',fabric:'ruby'});
+}
+assert.equal(originalLook({hat:'band',fabric:'navy'},'f'),undefined);
+assert.equal(originalLook({earrings:'pearl',necklace:'heart',glasses:'catEye'},'m'),undefined);
 for(const [part,options] of Object.entries({...womenStyles,...womenTones})) {
   for(const name of Object.keys(options)) {
     assert.deepEqual(originalLook({[part]:name},'f'),name==='source'?undefined:{[part]:name});
@@ -44,7 +53,7 @@ const files=readdirSync(new URL('../assets/character/',import.meta.url));
 const legacy=/^woman-(zones-)?\d+\.webp$/;
 assert.deepEqual(files.filter(name=>legacy.test(name)),[]);
 assert.doesNotMatch(sw,/woman-(zones-)?\d+\.webp/);
-for(const name of ['hair',...cuts]) {
+for(const name of ['hair','accessories',...cuts]) {
   const file='./assets/character/woman-'+name+'.webp';
   assert.ok(sw.includes(file),file);
   const bytes=readFileSync(new URL('.'+file,import.meta.url));

@@ -143,3 +143,19 @@
 @media(max-width:379px) {
   #original-female-editor [data-look-panel=kit] .oc-tones {grid-template-columns:repeat(5,minmax(0,1fr))}
 }
+
+/* Female portraits include the neck and are rendered at 4x resolution. */
+#original-female-editor .oc-model[data-focus=face] canvas {
+  width:100%;height:100%;inset:0;transform:none;object-fit:contain;
+}
+#original-female-editor [data-look-panel=extras] .oc-cards button {
+  display:flex;flex-direction:column;justify-content:space-between;align-items:center;
+}
+#original-female-editor [data-look-panel=extras] .oc-cards span {
+  display:grid;place-items:center;min-height:2.5em;padding:3px 0;line-height:1.12;
+}
+#original-female-editor [data-look-panel=extras] .oc-cards canvas {height:clamp(42px,8dvh,78px)}
+@media(max-width:760px) {
+  #original-female-editor [data-look-panel=extras] .oc-cards canvas {height:clamp(30px,5.3dvh,54px)}
+  #original-female-editor [data-look-panel=extras] .oc-title {margin:8px 0 4px}
+}

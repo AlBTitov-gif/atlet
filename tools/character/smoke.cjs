@@ -295,6 +295,30 @@ async function checkWomen(p,button,saved) {
       return out;
     },probes);
     assert.deepEqual(picked,probes.map(row=>row[3]));
+    // Inspect the bend on both sides. A temple should reach the ear
+    // ridge but leave the visible ear below it untouched.
+    const misplaced=await p.evaluate(async()=>{
+      const {womanView}=await import('./js/character/women.js');
+      const failures=[];
+      for(const [angle,x,y] of [[1,265,62],[2,244,61],[3,204,64]]) {
+        for(const i of [angle,8-angle]) {
+          const read=async glasses=>{
+            const c=await womanView(i,{glasses},null,true);
+            const left=i>4?320-x:x-160;
+            const ctx=c.getContext('2d');
+            return [y-3,y+5].map(top=>Array.from(ctx.getImageData(4*left-4,4*top,8,24).data));
+          };
+          const base=await read();
+          for(const name of ['oval','catEye','butterfly']){
+            const current=await read(name);
+            const diffs=current.map((a,j)=>a.reduce((sum,v,k)=>sum+Math.abs(v-base[j][k]),0));
+            if(diffs[0]<150||diffs[1]>20)failures.push({i,name,diffs});
+          }
+        }
+      }
+      return failures;
+    });
+    assert.deepEqual(misplaced,[]);
   }
   const prior=await saved();
   const editor=p.locator('#original-female-editor [data-original-editor]');
@@ -337,16 +361,27 @@ async function checkWomen(p,button,saved) {
   assert.notDeepEqual(await px(frame,240,375),bottom);
   assert.deepEqual(await px(frame,198,394),thigh);
   await choose('[data-look-tab=extras]');
-  await choose('[data-option=clear]');
-  await choose('[data-option=band]');
-  await choose('[data-tone=fabric][data-shade=ruby]');
-  const head=await px(frame,240,47);
-  assert.ok(head[0]>head[1]*1.5);
+  assert.equal(await editor.locator('[data-row=hat],[data-row=fabric],[data-uncover]').count(),0);
+  assert.equal(await editor.locator('[data-mode-view=face]').getAttribute('aria-pressed'),'true');
+  const area=(x,y,w,h)=>frame.evaluate((c,a)=>{
+    const data=c.getContext('2d').getImageData(...a).data;
+    return Array.from(data).reduce((sum,v)=>sum+v,0);
+  },[x,y,w,h]);
+  const checkPiece=async(selector,rect)=>{
+    const before=await area(...rect);
+    await choose(selector);
+    assert.notEqual(await area(...rect),before,selector);
+  };
+  await checkPiece('[data-option=catEye]',[196,213,250,104]);
+  await checkPiece('[data-option=hoops]',[184,316,34,72]);
+  await checkPiece('[data-option=heart]',[300,570,40,52]);
+  await choose('[data-mode-view=body]');
+  const head=await px(frame,240,65);
   await choose('[data-mode-view=map]');
   await choose('[data-sample="100"]');
   const red=await px(frame,240,226);
   assert.ok(red[0]>2*red[2]);
-  assert.deepEqual(await px(frame,240,47),head);
+  assert.deepEqual(await px(frame,240,65),head);
   for(let i=0;i<8;i++) {
     await choose('[data-view="'+i+'"]');
     assert.equal(await frame.getAttribute('data-original-view'),String(i*45));
@@ -357,7 +392,7 @@ async function checkWomen(p,button,saved) {
   await p.reload();
   const after=await saved();
   assert.deepEqual(after.settings.originalFemale,{model:'f',look:{
-    style:'pony',hair:'chestnut',skin:'tan',lips:'rose',top:'mint',shorts:'plum',glasses:'clear',hat:'band',fabric:'ruby'
+    style:'pony',hair:'chestnut',skin:'tan',lips:'rose',top:'mint',shorts:'plum',glasses:'catEye',earrings:'hoops',necklace:'heart'
   }});
   assert.equal(after.settings.gender,prior.settings.gender);
   assert.deepEqual(after.settings.originalMale,prior.settings.originalMale);
@@ -365,7 +400,7 @@ async function checkWomen(p,button,saved) {
   await button('[data-tab=progress]');
   const plate=p.locator('.f360-original[aria-busy=false]');
   await plate.waitFor();
-  assert.deepEqual(await px(plate,240,47),head);
+  assert.deepEqual(await px(plate,240,65),head);
   await button('[data-goto="4"]');
   await p.locator('.f360-original[data-original-view="180"][aria-busy=false]').waitFor();
   await plate.evaluate(c=>c.scrollIntoView({block:'center',behavior:'instant'}));

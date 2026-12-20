@@ -250,10 +250,11 @@ function originalTint(source,map,heat,bare,customSkin) {
 }
 
 // Only appearance and lighting vary. No diary or body data enters rendering.
-export async function drawOriginal(canvas,settings,frame,heat=null) {
+export async function drawOriginal(canvas,settings,frame,heat=null,portrait=false) {
   const model=settings?.model==='f'?'f':'m';
   const look=originalLook(settings?.look,model);
-  const styleKey=JSON.stringify([model,look]);
+  const closeup=portrait && model==='f';
+  const styleKey=JSON.stringify([model,look,closeup]);
   let job=plateJobs.get(canvas);
   if(!job || job.styleKey!==styleKey) {
     job={styleKey,views:new Map(),sequence:0};
@@ -268,7 +269,7 @@ export async function drawOriginal(canvas,settings,frame,heat=null) {
   else {
     try {
       if(model==='f') {
-        view=await womanView(frame,look,heat);
+        view=await womanView(frame,look,heat,closeup);
         if(stale())return false;
       } else {
         const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),heat?originalMap(angle,number):null]);
@@ -293,8 +294,9 @@ export async function drawOriginal(canvas,settings,frame,heat=null) {
   }
   job.views.set(key,view);
   if(job.views.size>8) job.views.delete(job.views.keys().next().value);
-  if(canvas.width!==originalW) canvas.width=originalW;
-  if(canvas.height!==originalH) canvas.height=originalH;
+  const width=closeup?view.width:originalW,height=closeup?view.height:originalH;
+  if(canvas.width!==width) canvas.width=width;
+  if(canvas.height!==height) canvas.height=height;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   if(view instanceof ImageData) ctx.putImageData(view,0,0);
   else ctx.drawImage(view,0,0);
