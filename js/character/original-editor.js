@@ -40,8 +40,11 @@ async function styleCards(root) {
       const {choice,option}=button.dataset;
       if((choice==='hat')!==(angle===1)) continue;
       ctx.drawImage(plate,0,0);
-      if(option!=='source') drawHeadwear(ctx,angle,{[choice]:option});
       const card=button.querySelector('canvas');
+      if(option!=='source') {
+        try {await drawHeadwear(ctx,angle,{[choice]:option});}
+        catch {card.hidden=true;continue;}
+      }
       card.hidden=false;
       const c=card.getContext('2d');
       c.imageSmoothingQuality='high';

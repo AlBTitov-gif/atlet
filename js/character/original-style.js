@@ -1,15 +1,17 @@
+import { characterTexture } from './assets.js';
 import { originalTones,originalFabric } from './original-look.js';
 
 // The plates are mirrored past the back view. All coordinates refer to
 // the unscaled artwork. Draw only the top 116 rows, at triple resolution
 // for the fine rims, seams and hair. A fixed seed keeps texture stable.
 const detailLayers=new Map();
-export function drawHeadwear(ctx,frame,look) {
+export async function drawHeadwear(ctx,frame,look) {
   // Clothing and muscle colours never affect the hair or face.
   const key=JSON.stringify([frame,look.style,look.hair,look.skin,look.beard,look.glasses,look.hat,look.fabric]);
   let layer=detailLayers.get(key);
   if(!layer) {
-    layer=headLayer(ctx.canvas,frame,look);
+    const atlas=look.hat?await characterTexture('headwear'):null;
+    layer=headLayer(ctx.canvas,frame,look,atlas);
     if(detailLayers.size>=24) detailLayers.delete(detailLayers.keys().next().value);
   }
   detailLayers.set(key,layer);
@@ -19,7 +21,7 @@ export function drawHeadwear(ctx,frame,look) {
   ctx.restore();
 }
 
-function headLayer(plate,frame,look) {
+function headLayer(plate,frame,look,atlas) {
   const tile=document.createElement('canvas');
   tile.width=144*3;tile.height=116*3;
   const g=tile.getContext('2d',{willReadFrequently:true});
@@ -54,7 +56,6 @@ function headLayer(plate,frame,look) {
   }
   const hair=tone(originalTones.hair[look.hair||'source'][1]);
   const skin=tone(originalTones.skin[look.skin||'source'][1]);
-  const fabric=tone(originalFabric[look.fabric||'source'][1]);
   // Batch tiny strokes by shade to avoid thousands of colour changes.
   function grain(count,palette,point) {
     const dots=palette.map(()=>[]);
@@ -72,17 +73,15 @@ function headLayer(plate,frame,look) {
       }
     });
   }
-  const tools={plate,grain,mirror:frame>4,g,view,hair,skin,fabric,fill,line,inside,ellipse,gradient,random};
+  const tools={plate,grain,mirror:frame>4,g,view,hair,skin,fill,line,inside,ellipse,gradient,random};
   if(look.style) styleHair(tools,look.style,look.hat);
   seed=541+view;
   if(look.beard && view<4) styleBeard(tools,look.beard==='trim');
   if(look.glasses && view<4) styleGlasses(tools,look.glasses);
-  seed=47+view;
-  if(look.hat==='cap') styleCap(tools);
-  if(look.hat==='band') styleBand(tools,look.style);
+  if(atlas) styleHeadwear(tools,look,atlas);
   const layer=document.createElement('canvas');
   layer.width=144;layer.height=116;
-  const out=layer.getContext('2d');
+  const out=layer.getContext('2d',{willReadFrequently:true});
   out.imageSmoothingQuality='high';
   out.drawImage(tile,0,0,144,116);
   return layer;
@@ -158,7 +157,7 @@ function styleHair({plate,grain,mirror,g,view:v,hair,skin,fill,line,inside,ellip
   // Keep the original highlights and direction on top of the faded sides.
   const crest=document.createElement('canvas');
   crest.width=144*3;crest.height=44*3;
-  const q=crest.getContext('2d');
+  const q=crest.getContext('2d',{willReadFrequently:true});
   q.scale(3,3);
   const center=(mirror?480-x:x)-166;
   q.translate(center,0);q.scale(.89,1);q.translate(-center,0);
@@ -255,98 +254,67 @@ function styleGlasses({g,view,inside,fill,line,gradient},kind) {
   }
 }
 
-// Crown, panel stitching, visor and adjustable rear strap. The bill
-// passes behind the crown in the rear three-quarter views.
-const capProfiles=[
-  {x:238,left:197,right:279,
-    crown:'M197 53Q191 4 238 4Q285 4 279 53Q239 39 197 53Z',
-    seams:'M238 5L238 44M235 5Q207 14 206 47M241 5Q269 14 270 47',
-    bill:'M201 48Q237 36 275 48L278 54Q270 56 262 52Q237 46 214 52Q200 58 198 54Z',
-    trim:'M200 53Q238 40 276 53',holes:[[205,28],[221,20],[255,20],[271,28]]},
-  {x:251,left:208,right:300,
-    crown:'M208 45Q207 3 251 4Q301 4 299 55Q245 42 208 45Z',
-    seams:'M251 5Q223 9 220 43M251 5Q259 15 256 46M253 5Q282 13 287 51',
-    bill:'M208 42Q229 38 257 46L244 51Q211 46 191 53Q183 54 187 50Z',
-    trim:'M188 51Q210 43 245 49',holes:[[237,19],[270,20],[289,26]]},
-  {x:252,left:202,right:302,
-    crown:'M202 44Q198 2 252 4Q305 5 302 54Q258 49 202 44Z',
-    seams:'M252 5Q229 12 225 46M252 5Q259 16 259 49M254 5Q290 18 293 51',
-    bill:'M202 41L228 45Q217 48 204 48L174 52Q169 52 173 49Z',
-    trim:'M174 50L206 46L222 46',holes:[[214,25],[243,20],[277,21]]},
-  {x:241,left:199,right:287,
-    crown:'M199 50Q193 5 241 4Q291 6 287 57Q274 59 264 59Q229 57 199 50Z M253 57C253 37 279 36 279 57Z',
-    seams:'M241 5Q215 11 209 51M241 5Q235 12 237 54M241 5Q261 11 265 41M243 5Q280 13 284 55',
-    bill:'M180 49L211 44L218 49L179 52Q172 52 180 49Z',
-    trim:'M179 51L204 48',holes:[[223,23],[250,19],[273,23]],strap:[252,280,54]},
-  {x:240,left:199,right:281,
-    crown:'M199 55Q192 5 240 4Q288 5 281 55Q240 61 199 55Z M224 57C224 34 256 34 256 57Z',
-    seams:'M240 4L240 39M239 5Q212 12 210 55M241 5Q268 12 270 55',
-    holes:[[208,27],[224,21],[256,21],[272,27]],strap:[223,257,54]}
-];
-
-function styleCap({g,grain,view,fabric,ellipse,gradient,fill,line,inside,random}) {
-  const {x,left,right,crown,seams,bill,trim,holes,strap}=capProfiles[view];
-  function visor() {
-    fill(bill,gradient([0,40,0,55],fabric(1.25),fabric(.85),fabric(.39)));
-    line(bill,fabric(.49),.9);
-    line(trim,fabric(1,.75,30),.64);
-  }
-  if(view===3) visor();
-  const light=gradient([x-10,17,2,x,31,(right-left)*.54],
-    fabric(1.11,1,23),fabric(1.04,1,8),fabric(.88),fabric(.6),fabric(.32));
-  fill(crown,light);
-  inside(crown,()=>{
-    grain(2100,['#ffffff0c','#00000015'],()=>[
-      left+(right-left)*random(),4+random()*54,.53,.27,-.4,Math.floor(random()*2)
-    ]);
-    line(seams,fabric(.5,.54),1.65);
-    g.setLineDash([1,1.3]);
-    g.save();g.translate(-1,0);line(seams,'#ffffff59',.51);g.restore();
-    line(crown,fabric(1.36,.6,24),.67);
-    for(const [x,y] of holes) {
-      fill(ellipse(x,y,1.54,1.61),fabric(1.1,.86,16));
-      fill(ellipse(x,y,1,1),fabric(.34));
+// Use a single transfer curve per fabric. Keep the dark folds and
+// let the raised threads pick up a neutral reflection from above.
+const fabricPalettes=new Map();
+function fabricPalette(name) {
+  if(fabricPalettes.has(name))return fabricPalettes.get(name);
+  const dye=originalFabric[name][1].slice(1).match(/../g).map(x=>parseInt(x,16));
+  const table=new Uint8ClampedArray(256*3);
+  for(let i=0;i<256;i++) {
+    const light=i/154;
+    const gloss=Math.max(0,light-1)*48;
+    const value=light**1.32;
+    for(let k=0;k<3;k++) {
+      const t=dye[k];
+      const intensity=value<=1?value:1+(value-1)*(1-(t/255)**2);
+      table[i*3+k]=t*intensity+gloss*(1-t/255);
     }
-  });
-  line(crown,fabric(.53),.64);
-  fill(ellipse(x,4.1,4,1.86),fabric(.9,1,13));
-  if(strap) {
-    const [a,b,y]=strap;
-    const d='M'+a+' '+y+'h'+(b-a)+'v5h'+(a-b)+'Z';
-    fill(d,fabric(.92));line(d,fabric(.55),.68);
-    for(let x=a+5;x<b-6;x+=3.6) fill(ellipse(x,y+2.5,.87,.87),fabric(.22));
-    fill('M'+(b-6)+' '+(y-.6)+'h4v6h-4Z','#908e8d');
   }
-  if(view<3) {
-    const shadow=[
-      'M208 46Q238 40 268 46L264 58Q237 50 212 58Z',
-      'M214 44L259 44L257 56Q228 51 213 55Z',
-      'M204 43L224 44L228 55L202 54Z'
-    ][view];
-    fill(shadow,gradient([0,45,0,56],'#190f0ba0','#180a0200'));
-    visor();
-  }
+  fabricPalettes.set(name,table);
+  return table;
 }
 
-function styleBand({view,fabric,gradient,fill,line,inside},style) {
-  // A close crop narrows the crown, especially behind the ear.
-  const cropped=style==='crew' || style==='waves';
-  const [a,b,p]=(cropped?[
-    [202,274,'M203 37Q238 29 272 37Q275 42 274 52Q238 45 201.5 52Q201 43 203 37Z'],
-    [213,294,'M215 34Q255 29 292 42Q295 48 294 56Q250 44 213 49Z'],
-    [202,292,'M207 33L290 42Q293 49 292 56L202 48Z'],
-    [201,281,'M205 37Q250 44 278 41Q281 48 280 56Q240 58 201 52Z'],
-    [205,275,'M206 40Q240 45 273 40Q275 48 275 55Q240 60 205 55Q204 47 206 40Z']
-  ]:[
-    [199,277,'M199 37Q238 29 277 37Q278 45 275 52Q238 45 200 52Q198 44 199 37Z'],
-    [211,298,'M211 34Q255 29 297 42Q299 50 297 56Q250 44 213 49Z'],
-    [203,300,'M204 33L300 42Q301 49 299 56L202 48Z'],
-    [201,285,'M201 37Q250 44 284 41Q286 48 284 56Q240 58 200 52Z'],
-    [201,279,'M201 40Q240 45 279 40Q280 46 277 55Q240 60 203 55Z']
-  ])[view];
-  fill(p,gradient([a,0,b,0],fabric(.47),fabric(.99),fabric(1.12,1,10),fabric(.88),fabric(.45)));
-  inside(p,()=>{
-    line(p,fabric(.55,.62),2.4);
-    for(let x=a+1;x<b;x+=1.19) line('M'+x+' 31l-1 29','#0000002e',.58);
-  });
+// The atlas contains one cap and one terry band per angle. The artwork
+// is mirrored with the head. All colours share the same light and folds.
+function styleHeadwear({g,view,fill,gradient},look,atlas) {
+  const cap=look.hat==='cap';
+  const low=look.style==='crew'||look.style==='waves';
+  // Shorter cuts have less volume at the temples. Anchor the band
+  // at the forehead in profile so it still rests just above the ear.
+  const [offset,scale]=cap||!low?[0,1]:[
+    [238,.918],[251,.937],[206,.916],[216,.937],[240,.914]
+  ][view];
+  const cloth=document.createElement('canvas');
+  cloth.width=432;cloth.height=192;
+  const c=cloth.getContext('2d',{willReadFrequently:true});
+  c.drawImage(atlas,view*432,cap?0:192,432,192,0,0,432,192);
+  const pixels=c.getImageData(0,0,432,192),rgba=pixels.data;
+  const dye=fabricPalette(look.fabric||'source');
+  for(let i=0;i<rgba.length;i+=4) {
+    if(!rgba[i+3])continue;
+    const value=rgba[i]*3;
+    rgba[i]=dye[value];rgba[i+1]=dye[value+1];rgba[i+2]=dye[value+2];
+  }
+  c.putImageData(pixels,0,0);
+  // Hide the original raised forelock under the fitted crown. Leave
+  // enough hair at the back to show through the strap opening.
+  if(cap)fill(view===4?'M190 0H305V30H190Z':'M190 0H305V34H232L215 41H190Z','#0a0c10');
+  // A soft shadow under the brim falls across the forehead and fades
+  // at eye level. At the back only the contact shadow is visible.
+  if(cap&&view<3) {
+    const path=[
+      'M207 39H269L267 64H209Z',
+      'M215 36L274 40L263 64H211Z',
+      'M206 36L245 41L236 64H200Z'
+    ][view];
+    fill(path,gradient([0,41,0,64],'#211309ae','#23150d70','#25170d32','#24160b00'));
+  }
+  g.save();
+  g.translate(offset,0);g.scale(scale,1);g.translate(-offset,0);
+  g.shadowColor=cap?'#0c0604a6':'#140b059e';
+  g.shadowOffsetY=cap?6:4;
+  g.shadowBlur=cap?7:4;
+  g.drawImage(cloth,166,0,144,64);
+  g.restore();
 }

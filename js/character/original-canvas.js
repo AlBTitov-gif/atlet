@@ -275,7 +275,8 @@ export async function drawOriginal(canvas,settings,frame,heat=null) {
         const ctx=originalCanvas().getContext('2d',{willReadFrequently:true});
         if(view instanceof ImageData) ctx.putImageData(view,0,0);
         else ctx.drawImage(view,0,0);
-        drawHeadwear(ctx,frame,look);
+        await drawHeadwear(ctx,frame,look);
+        if(stale()) return false;
         view=ctx.canvas;
       }
     } catch(error) {
