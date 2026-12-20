@@ -176,6 +176,40 @@
 .chip--static {
   pointer-events: none;
 }
+.chip.exercise-rest {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.exercise-rest strong {
+  color: var(--accent);
+  font-family: var(--font-num);
+}
+.ex-body .exercise-rest {
+  margin-bottom: 8px;
+}
+.ex-hero + .exercise-rest {
+  margin-top: 10px;
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  font-size: 15px;
+}
+.rest-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 16px 0;
+}
+.rest-options .chip {
+  justify-content: center;
+  min-height: 40px;
+  font-variant-numeric: tabular-nums;
+}
+.rest-modes {
+  margin-top: 14px;
+}
 .chip-row {
   display: flex;
   flex-wrap: wrap;
