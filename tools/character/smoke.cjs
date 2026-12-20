@@ -146,10 +146,45 @@ async function checkOriginal(p,button,saved) {
     return window.plainBody.every((v,i)=>v===d[i]);
   });
   assert.ok(await sampleBody());
+  // A cut must not leak into the cheek in either side view. Preserve
+  // the mouth under both beards and the eyes behind optical glass.
+  const profileCheeks=[];
+  for(const [angle,x] of [[2,210],[6,269]]) {
+    await rotate(angle);
+    profileCheeks.push(await sample(output,x,91));
+  }
+  await rotate(0);
+  const lip=await sample(output,238,88),eye=await sample(output,224,59);
   await panel('hair');
-  await change('[data-option=waves]');
+  const crowns=new Set();
+  for(const style of ['crew','curls','waves']) {
+    await change('[data-option='+style+']');
+    crowns.add((await sample(output,236,21)).join());
+    assert.ok(await sampleBody());
+    for(const [i,angle] of [2,6].entries()) {
+      await rotate(angle);
+      assert.deepEqual(await sample(output,i?269:210,91),profileCheeks[i]);
+    }
+    await rotate(0);
+  }
+  assert.equal(crowns.size,3,'Missing haircut');
   await panel('face');
+  await change('[data-option=stubble]');
+  const stubble=await sample(output,253,97);
+  assert.deepEqual(await sample(output,238,88),lip);
   await change('[data-option=trim]');
+  assert.deepEqual(await sample(output,238,88),lip);
+  assert.notDeepEqual(await sample(output,253,97),stubble);
+  await panel('extras');
+  await change('[data-option=clear]');
+  const clear=await sample(output,224,59);
+  assert.ok(clear.slice(0,3).every((v,i)=>Math.abs(v-eye[i])<32),'Opaque clear lens');
+  await change('[data-option=sport]');
+  const sport=await sample(output,224,59);
+  assert.ok(sport[2]>sport[0]+45,'No blue reflection');
+  await change('[data-choice=glasses][data-option=source]');
+  assert.deepEqual(await sample(output,224,59),eye);
+  assert.ok(await sampleBody());
   const jaw=()=>output.evaluate(c=>Array.from(c.getContext('2d').getImageData(205,78,67,36).data));
   const beard=await jaw();
   await panel('extras');
