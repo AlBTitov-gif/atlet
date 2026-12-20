@@ -146,18 +146,81 @@ async function checkOriginal(p,button,saved) {
     return window.plainBody.every((v,i)=>v===d[i]);
   });
   assert.ok(await sampleBody());
+  // A cut must not leak into the cheek in either side view. Preserve
+  // the mouth under both beards and the eyes behind optical glass.
+  const profileCheeks=[];
+  for(const [angle,x] of [[2,210],[6,269]]) {
+    await rotate(angle);
+    profileCheeks.push(await sample(output,x,91));
+  }
+  await rotate(0);
+  const lip=await sample(output,238,88),eye=await sample(output,224,59);
+  await panel('hair');
+  const crowns=new Set();
+  for(const style of ['crew','curls','waves']) {
+    await change('[data-option='+style+']');
+    crowns.add((await sample(output,236,21)).join());
+    assert.ok(await sampleBody());
+    for(const [i,angle] of [2,6].entries()) {
+      await rotate(angle);
+      assert.deepEqual(await sample(output,i?269:210,91),profileCheeks[i]);
+    }
+    await rotate(0);
+  }
+  assert.equal(crowns.size,3,'Missing haircut');
+  await panel('face');
+  await change('[data-option=stubble]');
+  const stubble=await sample(output,253,97);
+  assert.deepEqual(await sample(output,238,88),lip);
+  await change('[data-option=trim]');
+  assert.deepEqual(await sample(output,238,88),lip);
+  assert.notDeepEqual(await sample(output,253,97),stubble);
+  await panel('extras');
+  await change('[data-option=clear]');
+  const clear=await sample(output,224,59);
+  assert.ok(clear.slice(0,3).every((v,i)=>Math.abs(v-eye[i])<32),'Opaque clear lens');
+  await change('[data-option=sport]');
+  const sport=await sample(output,224,59);
+  assert.ok(sport[2]>sport[0]+45,'No blue reflection');
+  await change('[data-choice=glasses][data-option=source]');
+  assert.deepEqual(await sample(output,224,59),eye);
+  assert.ok(await sampleBody());
+  const jaw=()=>output.evaluate(c=>Array.from(c.getContext('2d').getImageData(205,78,67,36).data));
+  const beard=await jaw();
+  await panel('extras');
+  await change('[data-option=cap]');
+  assert.deepEqual(await jaw(),beard,'Putting on a cap changed the beard');
+  await change('[data-reset]');
   await panel('hair');
   await change('[data-option=curls]');
   await change('[data-tone=hair][data-shade=chestnut]');
   await panel('face');
   await change('[data-option=trim]');
   await panel('extras');
+  // A band must not replace the hair above it. Check the folded
+  // material follows the head, including both mirrored profiles.
+  await change('[data-option=band]');
+  await change('[data-tone=fabric][data-shade=ruby]');
+  for(let i=0;i<8;i++) {
+    await rotate(i);
+    const [r,g]=await sample(output,[238,246,225,230,240,249,254,233][i],[38,39,42,46,49,46,42,39][i]);
+    assert.ok(r>1.5*g,'Headband missing at '+i*45);
+  }
+  await rotate(0);
+  assert.ok(await sampleBody());
+  await change('[data-tone=fabric][data-shade=source]');
   await change('[data-option=sun]');
   await change('[data-option=cap]');
   await change('[data-tone=fabric][data-shade=ruby]');
   assert.ok(await sampleBody());
   const red=await sample(output,228,30);
   assert.ok(red[0]>red[1]*1.5);
+  for(const [angle,x] of [[2,190],[6,289]]) {
+    await rotate(angle);
+    const [r,g]=await sample(output,x,45);
+    assert.ok(r>1.5*g,'Missing visor at '+angle*45);
+  }
+  await rotate(0);
   await change('[data-undo-fit]');
   assert.notDeepEqual(await sample(output,228,30),red);
   await change('[data-redo-fit]');

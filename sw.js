@@ -75,6 +75,8 @@ const CORE = [
   './assets/character/hair-refs.bin',
   './assets/character/head-f.bin',
   './assets/character/head-m.bin',
+  './assets/character/grooming.webp',
+  './assets/character/headwear.webp',
   './assets/character/high.webp',
   './assets/character/landmarks.bin',
   './assets/character/lash.bin',
