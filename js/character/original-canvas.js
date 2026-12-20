@@ -1,3 +1,4 @@
+import { womanView,womanPick } from './women.js';
 import { anatomyImage,muscleLayers,MASK_PRIORITY } from '../anatomy-regions.js';
 import { profileArmCoverage } from './original.js';
 import { drawHeadwear } from './original-style.js';
@@ -249,9 +250,11 @@ function originalTint(source,map,heat,bare,customSkin) {
 }
 
 // Only appearance and lighting vary. No diary or body data enters rendering.
-export async function drawOriginal(canvas,settings,frame,heat=null) {
-  const look=originalLook(settings?.look);
-  const styleKey=JSON.stringify(look);
+export async function drawOriginal(canvas,settings,frame,heat=null,portrait=false) {
+  const model=settings?.model==='f'?'f':'m';
+  const look=originalLook(settings?.look,model);
+  const closeup=portrait && model==='f';
+  const styleKey=JSON.stringify([model,look,closeup]);
   let job=plateJobs.get(canvas);
   if(!job || job.styleKey!==styleKey) {
     job={styleKey,views:new Map(),sequence:0};
@@ -265,19 +268,24 @@ export async function drawOriginal(canvas,settings,frame,heat=null) {
   if(view) job.views.delete(key);
   else {
     try {
-      const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),heat?originalMap(angle,number):null]);
-      if(stale()) return false;
-      const source=originalSource(image);
-      const styled=originalAppearance(source,source,frame,look,map,heat);
-      const pixels=map?originalTint(styled,map,heat,source,look?.skin):styled;
-      view=pixels===source?image:new ImageData(pixels,originalW,originalH);
-      if(look?.style || look?.glasses || look?.hat || look?.beard) {
-        const ctx=originalCanvas().getContext('2d',{willReadFrequently:true});
-        if(view instanceof ImageData) ctx.putImageData(view,0,0);
-        else ctx.drawImage(view,0,0);
-        await drawHeadwear(ctx,frame,look);
+      if(model==='f') {
+        view=await womanView(frame,look,heat,closeup);
+        if(stale())return false;
+      } else {
+        const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),heat?originalMap(angle,number):null]);
         if(stale()) return false;
-        view=ctx.canvas;
+        const source=originalSource(image);
+        const styled=originalAppearance(source,source,frame,look,map,heat);
+        const pixels=map?originalTint(styled,map,heat,source,look?.skin):styled;
+        view=pixels===source?image:new ImageData(pixels,originalW,originalH);
+        if(look?.style || look?.glasses || look?.hat || look?.beard) {
+          const ctx=originalCanvas().getContext('2d',{willReadFrequently:true});
+          if(view instanceof ImageData) ctx.putImageData(view,0,0);
+          else ctx.drawImage(view,0,0);
+          await drawHeadwear(ctx,frame,look);
+          if(stale()) return false;
+          view=ctx.canvas;
+        }
       }
     } catch(error) {
       if(stale()) return false;
@@ -286,12 +294,13 @@ export async function drawOriginal(canvas,settings,frame,heat=null) {
   }
   job.views.set(key,view);
   if(job.views.size>8) job.views.delete(job.views.keys().next().value);
-  if(canvas.width!==originalW) canvas.width=originalW;
-  if(canvas.height!==originalH) canvas.height=originalH;
+  const width=closeup?view.width:originalW,height=closeup?view.height:originalH;
+  if(canvas.width!==width) canvas.width=width;
+  if(canvas.height!==height) canvas.height=height;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   if(view instanceof ImageData) ctx.putImageData(view,0,0);
   else ctx.drawImage(view,0,0);
-  job.visible={frame};
+  job.visible={frame,model};
   canvas.dataset.originalView=String(angle);
   return true;
 }
@@ -304,10 +313,15 @@ export async function originalHit(canvas,clientX,clientY) {
   if(!scale) return null;
   const x=Math.floor(originalW/2+(clientX-box.left-box.width/2)/scale);
   const y=Math.floor(originalH/2+(clientY-box.top-box.height/2)/scale);
-  if(x<0 || x>=originalW || y<114 || y>705) return null;
+  if(x<0 || x>=originalW || y<0 || y>=originalH) return null;
   const view=plateJobs.get(canvas)?.visible;
   if(!view) return null;
-  const {frame}=view;
+  const {frame,model}=view;
+  if(model==='f') {
+    if(!view.pick)view.pick=await womanPick(frame);
+    return view===plateJobs.get(canvas)?.visible?view.pick(x,y):null;
+  }
+  if(y<114 || y>705)return null;
   const angle=45*frame,number=String(angle).padStart(3,'0');
   if(!view.pick) {
     const [image,map]=await Promise.all([loadPlateAsset(number+'-body.webp'),originalMap(angle,number)]);

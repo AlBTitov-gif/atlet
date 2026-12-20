@@ -32,7 +32,7 @@ import renderPrograms, {
 import renderJournal, { renderWorkoutDetail } from './views/journal.js';
 import renderProgress from './views/progress.js';
 import { openCharacter } from './views/character.js';
-import { openOriginalMale } from './views/original-figure.js';
+import { openOriginalEditor } from './views/original-figure.js';
 import renderProfile, {
   editProfileSheet, weeklyGoalSheet, restDefaultSheet, installHelpSheet, aboutSheet,
   doExport, doImport, doReset, doExportPrograms, doImportPrograms, themeSheet, applyTheme,
@@ -627,7 +627,8 @@ action('all-photos', el => viewAllPhotos({ from: el.dataset.from, to: el.dataset
 /* профиль */
 action('edit-profile', () => editProfileSheet());
 action('character', () => openCharacter());
-action('original-male', () => openOriginalMale());
+action('original-male', () => openOriginalEditor('m'));
+action('original-female', () => openOriginalEditor('f'));
 action('weekly-goal', () => weeklyGoalSheet());
 action('rest-default', () => restDefaultSheet());
 action('toggle-auto-timer', () => {
@@ -900,7 +901,7 @@ window.addEventListener('atlet-before-update', e => {
   restTimer.save();
   // Keep the user's unsaved fitting or portrait until the editor closes.
   // An automatic update must neither commit it nor reload over the draft.
-  if(document.getElementById('character-studio') || document.getElementById('original-male-editor')) {
+  if(document.getElementById('character-studio') || document.querySelector('[data-original-editor]')) {
     e.preventDefault(); return;
   }
   reloadingForUpdate = true;

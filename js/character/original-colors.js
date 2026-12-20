@@ -15,7 +15,7 @@ function toneRamp(a,b,n) {
   return x*x*(3-2*x);
 }
 const toneTable=new Map();
-function toneFormula(group,name) {
+export function toneFormula(group,name) {
   if(!name) return null;
   const key=group+':'+name;
   if(toneTable.has(key)) return toneTable.get(key);

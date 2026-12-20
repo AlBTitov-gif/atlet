@@ -120,11 +120,12 @@ export function migrate(data) {
       typeof original.eyes==='string' && /^#[a-f0-9]{6}$/i.test(original.eyes)) c.tintEyes=true;
     next.settings.character=c;
   }
-  if (next.settings.originalMale) {
-    const saved=next.settings.originalMale;
-    if(typeof saved==='object' && !Array.isArray(saved)) next.settings.originalMale=originalSettings(saved);
-    else delete next.settings.originalMale;
+  for(const [key,model] of [['originalMale','m'],['originalFemale','f']]) {
+    const saved=next.settings[key];
+    if(saved && typeof saved==='object' && !Array.isArray(saved))next.settings[key]=originalSettings(saved,model);
+    else delete next.settings[key];
   }
+  if(!['male','female','studio'].includes(next.settings.figureMode))delete next.settings.figureMode;
   if (next.settings.altCharacter) next.settings.altCharacter = characterSettings(next.settings.altCharacter);
   for (const slot of portraitSlots) {
     const id = data[slot]?.id;

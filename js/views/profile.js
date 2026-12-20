@@ -4,9 +4,8 @@
 import { state, save, setSettings, exportJSON, importJSON, inspectBackup, inspectProgramList, resetAll } from '../store.js';
 import { loadPhotos, readImportBackup } from '../photos.js';
 import { saveProfileFields } from '../measurements.js';
-import { malePlateAvailable, savedOriginal } from './original-figure.js';
+import { savedOriginal } from './original-figure.js';
 import { drawOriginal } from '../character/original-canvas.js';
-import { anatomyImage } from '../anatomy-regions.js';
 import { mountSavedFigure } from '../character/viewer.js';
 import { stepsTarget, enduranceTarget, muscleTarget } from '../analytics.js';
 import { icon } from '../icons.js';
@@ -25,7 +24,15 @@ let installOpen = false;
 
 export default function renderProfile() {
   const s = state.settings;
-  const original = malePlateAvailable();
+  const original=savedOriginal();
+  const female=original?.model==='f';
+  const action=original?(female?'original-female':'original-male'):'character';
+  const hasLook=original?(female?s.originalFemale:s.originalMale):s.character;
+  const alternatives=[
+    ['original-male','Мужской персонаж'],
+    ['original-female','Женский персонаж'],
+    ['character','Женская 3D-модель по замерам']
+  ].filter(([key])=>key!==action);
   const stats = totalStats();
   const streak = currentStreak();
   const program = (state.programs || []).find((p) => p.id === state.activeProgramId);
@@ -35,23 +42,22 @@ export default function renderProfile() {
     <div class="pad" style="margin-top:4px">
       <div class="card card--pad profile-head">
         <div class="row">
-          <button class="avatar character-avatar" data-action="${original?'original-male':'character'}" aria-label="Настроить персонажа">${original && s.originalMale?
-            s.originalMale.look?'<canvas class="oc-avatar" width="480" height="800" aria-hidden="true"></canvas>':
-            `<img class="oc-avatar" src="${anatomyImage('000-body.webp')}" alt="">`:
-            !original && s.character ? '<canvas aria-hidden="true"></canvas>' : escapeHtml(initialsOf(s.name))}</button>
+          <button class="avatar character-avatar" data-action="${action}" aria-label="Настроить персонажа">${original?
+            '<canvas class="oc-avatar" width="480" height="800" aria-hidden="true"></canvas>':
+            s.character?'<canvas aria-hidden="true"></canvas>':escapeHtml(initialsOf(s.name))}</button>
           <div class="grow" style="min-width:0">
             <div class="h2 ellipsis">${escapeHtml(s.name || 'Без имени')}</div>
             <div class="muted">${weight ? fmt(weight, 1) + ' кг · ' : ''}${stats.workouts} ${plural(stats.workouts, 'тренировка', 'тренировки', 'тренировок')}</div>
           </div>
           <button class="btn btn--icon btn--soft" data-action="edit-profile" aria-label="Изменить профиль">${icon('edit', 18)}</button>
         </div>
-        <button class="character-link${original?' oc-link':''}" data-action="${original?'original-male':'character'}">
-          ${icon('sparkles',19)}<span class="grow">${original?'Внешность персонажа':'Мой персонаж'}</span>
-          <small>${(original?s.originalMale:s.character)?'Изменить':'Настроить'}</small>${icon('chevronRight',15)}
+        <button class="character-link${original?' oc-link':''}" data-action="${action}">
+          ${icon('sparkles',19)}<span class="grow">${original?'Внешность персонажа':'Женская 3D-модель по замерам'}</span>
+          <small>${hasLook?'Изменить':'Настроить'}</small>${icon('chevronRight',15)}
         </button>
-        <button class="character-link oc-secondary" data-action="${original?'character':'original-male'}">
-          ${icon('user',19)}<span class="grow">${original?'Женский персонаж':'Мужской персонаж'}</span>${icon('chevronRight',15)}
-        </button>
+        ${alternatives.map(([key,label])=>`<button class="character-link oc-secondary" data-action="${key}">
+          ${icon('user',19)}<span class="grow">${label}</span>${icon('chevronRight',15)}
+        </button>`).join('')}
         <div class="metrics" style="margin-top:14px">
           <div class="metric metric--accent"><div class="metric__v">${streak}</div><div class="metric__l">Дней подряд</div></div>
           <div class="metric"><div class="metric__v">${fmtVolume(stats.volume)}</div><div class="metric__l">Всего объём</div></div>
@@ -239,7 +245,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.0 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.1 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -405,7 +411,7 @@ export function installHelpSheet() {
 export function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.0',
+    sub: 'Дневник тренировок v2.17.1',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>

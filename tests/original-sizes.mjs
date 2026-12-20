@@ -36,7 +36,7 @@ assert.equal(originalLook(Object.create(look)),undefined);
 assert.equal(originalLook({photo:'ignore',weight:90,build:'full'}),undefined);
 const female={model:'f',source:'free',dimensions:{weight:90}};
 state.settings.character=female;
-assert.equal(savedOriginal(),null);
+assert.deepEqual(savedOriginal(),{model:'f'});
 state.settings.useOriginalMale=true;
 assert.deepEqual(savedOriginal(),{model:'m',look});
 assert.equal(state.settings.character,female);

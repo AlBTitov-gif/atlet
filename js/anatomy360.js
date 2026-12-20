@@ -122,7 +122,7 @@ export function anatomy360Html(pct = {}, mode = 'goal', character = null, origin
     `<button class="f360__dot ${k === 0 ? 'is-on' : ''}" data-goto="${k}" aria-pressed="${k===0}" aria-label="${VIEW_NAME[k * 45]}"></button>`
   ).join('');
   return `<div class="f360 ${character?'f360--model':''}" data-angle="0">${definitions}
-    <div class="f360__stage" data-stage${original?' tabindex="0" role="group" aria-label="Ракурс мужской фигуры"':''}>
+    <div class="f360__stage" data-stage${original?' tabindex="0" role="group" aria-label="Ракурс персонажа"':''}>
       ${frames}
       <span class="f360__badge" data-badge>Спереди</span>
     </div>

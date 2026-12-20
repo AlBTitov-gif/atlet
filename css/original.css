@@ -1,5 +1,5 @@
-#original-male-editor .sheet__panel {width:min(100%,1030px);max-width:100%;height:min(94dvh,870px)}
-#original-male-editor .sheet__body {padding:0;overflow:hidden;flex:1;min-height:0;background:#0e1116}
+:is(#original-male-editor,#original-female-editor) .sheet__panel {width:min(100%,1030px);max-width:100%;height:min(94dvh,870px)}
+:is(#original-male-editor,#original-female-editor) .sheet__body {padding:0;overflow:hidden;flex:1;min-height:0;background:#0e1116}
 [data-original-editor] {height:100%;min-height:0}
 .oc-apply {background:var(--accent);color:#161d0b;border-radius:12px;min-height:36px;
   font-size:14px;font-weight:700;padding:6px 14px;cursor:pointer}
@@ -104,8 +104,8 @@
  .oc-bar button {font-size:12px;padding:6px 8px;min-height:32px}
 }
 @media(max-width:370px),(max-height:540px) {
- #original-male-editor .sheet__head {padding-inline:9px;gap:6px}
- #original-male-editor .sheet__title {font-size:16px}
+ :is(#original-male-editor,#original-female-editor) .sheet__head {padding-inline:9px;gap:6px}
+ :is(#original-male-editor,#original-female-editor) .sheet__title {font-size:16px}
  .oc-apply {font-size:13px;padding-inline:10px}
  .oc-layout {padding:4px;gap:4px}
  .oc-actions,.oc-tabs {gap:3px;padding:3px}
@@ -135,4 +135,27 @@
  .oc-tabs button {padding-block:6px}
  .oc-cards span {padding:3px 0}
  .oc-model[data-focus=map] .oc-light button {min-height:26px;padding-block:4px}
+}
+
+@media(max-width:760px) and (orientation:portrait), (max-width:549px) {
+  #original-female-editor .oc-layout[data-section=kit] {grid-template-rows:minmax(0,1fr) min(49dvh,286px)}
+}
+@media(max-width:379px) {
+  #original-female-editor [data-look-panel=kit] .oc-tones {grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+
+/* Female portraits include the neck and are rendered at 4x resolution. */
+#original-female-editor .oc-model[data-focus=face] canvas {
+  width:100%;height:100%;inset:0;transform:none;object-fit:contain;
+}
+#original-female-editor [data-look-panel=extras] .oc-cards button {
+  display:flex;flex-direction:column;justify-content:space-between;align-items:center;
+}
+#original-female-editor [data-look-panel=extras] .oc-cards span {
+  display:grid;place-items:center;min-height:2.5em;padding:3px 0;line-height:1.12;
+}
+#original-female-editor [data-look-panel=extras] .oc-cards canvas {height:clamp(42px,8dvh,78px)}
+@media(max-width:760px) {
+  #original-female-editor [data-look-panel=extras] .oc-cards canvas {height:clamp(30px,5.3dvh,54px)}
+  #original-female-editor [data-look-panel=extras] .oc-title {margin:8px 0 4px}
 }

@@ -6,7 +6,7 @@ import { originalTones,originalFabric } from './original-look.js';
 const detailLayers=new Map();
 export async function drawHeadwear(ctx,frame,look) {
   const view=Math.min(frame,8-frame);
-  const key=JSON.stringify([view,look.style,look.hair,look.beard,look.glasses,look.hat,look.fabric]);
+  const key=JSON.stringify([view,look.style,look.hair,look.beard,look.glasses,look.hat,look.fabric,look.fittedHair]);
   let layer=detailLayers.get(key);
   if(!layer) {
     const [grooming,cloth]=await Promise.all([
@@ -90,7 +90,7 @@ function headLayer(view,look,atlas,cloth) {
 }
 
 const hairPalettes=new Map();
-function hairPalette(name) {
+export function hairPalette(name) {
   if(hairPalettes.has(name))return hairPalettes.get(name);
   const rgb=originalTones.hair[name][1].slice(1).match(/../g).map(h=>parseInt(h,16));
   const table=new Uint8ClampedArray(256*3);
@@ -151,7 +151,7 @@ function styleHeadwear({g,view,fill,gradient},look,atlas) {
   c.putImageData(pixels,0,0);
   // Hide the original raised forelock under the fitted crown. Leave
   // enough hair at the back to show through the strap opening.
-  if(cap)fill(view>=3?'M190 0H305V25H190Z':'M190 0H305V34H232L215 41H190Z','#0a0c10');
+  if(cap && !look.fittedHair)fill(view>=3?'M190 0H305V25H190Z':'M190 0H305V34H232L215 41H190Z','#0a0c10');
   // A soft shadow under the brim falls across the forehead and fades
   // at eye level. At the back only the contact shadow is visible.
   if(cap&&view<3) {
