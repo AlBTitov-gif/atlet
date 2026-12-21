@@ -8,7 +8,6 @@ import { mountOriginalEditor } from '../character/original-editor.js';
 export function savedOriginal() {
   const s=state.settings;
   if(s.useOriginalMale===true || s.figureMode==='male')return originalSettings(s.originalMale);
-  if(s.figureMode==='studio' && s.character?.model==='f')return null;
   if(s.figureMode==='female' || (s.character?.model||s.gender)==='f')
     return originalSettings(s.originalFemale,'f');
   return originalSettings(s.originalMale);

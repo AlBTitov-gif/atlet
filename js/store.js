@@ -125,7 +125,13 @@ export function migrate(data) {
     if(saved && typeof saved==='object' && !Array.isArray(saved))next.settings[key]=originalSettings(saved,model);
     else delete next.settings[key];
   }
-  if(!['male','female','studio'].includes(next.settings.figureMode))delete next.settings.figureMode;
+  // Legacy studio backups retain their measurements and portraits. Select
+  // the matching standard figure without overwriting either saved appearance.
+  if(next.settings.figureMode==='studio') {
+    const model=next.settings.character?.model || next.settings.gender;
+    next.settings.figureMode=next.settings.useOriginalMale!==true && model==='f'?'female':'male';
+  }
+  if(!['male','female'].includes(next.settings.figureMode))delete next.settings.figureMode;
   if (next.settings.altCharacter) next.settings.altCharacter = characterSettings(next.settings.altCharacter);
   for (const slot of portraitSlots) {
     const id = data[slot]?.id;

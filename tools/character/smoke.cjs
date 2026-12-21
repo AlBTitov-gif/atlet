@@ -1,5 +1,5 @@
 // Optional browser QA. Run after building, with the preview server on loopback.
-// The test uses new contexts, two fictional dates, and the bundled face atlas.
+// The test uses new contexts, two fictional dates and both standard characters.
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {readFileSync}=require('node:fs');
@@ -439,144 +439,46 @@ async function run(browser,start,width,height) {
     p.on('pageerror',e=>errors.push(e.message));
     p.on('response',r=>{if(r.status()>=400) errors.push(r.status()+' '+r.url());});
     const button=s=>p.locator(s).first().click();
-    const ready=(id='data-figure-preview')=>p.locator('['+id+'][data-ready=true][aria-busy=false]').waitFor();
-    const tab=async key=>{await button('.character-tabs [data-character-tab='+key+']');await ready();};
-    const open=async()=>{await button('[data-tab=profile]');await button('.character-link[data-action=character]');await ready();};
-    const save=async()=>{await button('[data-save-character]');await p.locator('#character-studio').waitFor({state:'detached'});};
     const saved=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('atlet.state.v1')));
     await p.goto(start.href);
     await checkOriginal(p,button,saved);
     await checkWomen(p,button,saved);
-    await open();
-    await tab('sizes');
-    await button('[data-mark=waist]');
-    await p.locator('[data-until]').selectOption('2025-03-03');
-    await ready();
-    assert.match(await p.locator('[data-earlier-size]').textContent(),/112 см/);
-    assert.match(await p.locator('[data-now-size]').textContent(),/81 см/);
-    await button('[data-mode=free]');
-    await tab('body');
-    assert.equal(await p.locator('[data-key=model]').count(),0);
-    await button('[data-compare-free]');
-    await ready();
-    const left=p.locator('[data-earlier-size]'),right=p.locator('[data-now-size]');
-    const before=await left.textContent();
-    assert.equal(await right.textContent(),before);
-    // Neighbouring pixels can differ by one level from GPU dithering.
-    // Compare mean absolute RGBA errors instead of requiring a bitwise hash.
-    const halves=(save,reference)=>p.locator('[data-figure-preview]').evaluate((canvas,[store,ref])=>{
-      const w=Math.floor(canvas.width/2),h=canvas.height,ctx=canvas.getContext('2d');
-      const pixels=[0,w].map(x=>ctx.getImageData(x,0,w,h).data);
-      const difference=(a,b)=>{
-        let sum=0;
-        for(let i=0;i<a.length;i++) sum+=Math.abs(a[i]-b[i]);
-        return sum/a.length;
-      };
-      const frames=window.studioTestFrames??={};
-      if(store) frames[store]=pixels;
-      return {between:difference(...pixels),change:ref?pixels.map((a,i)=>difference(a,frames[ref][i])):[]};
-    },[save,reference]);
-    assert.ok((await halves('first')).between<.1);
-    await button('[data-key=build][data-choice=full]');
-    await ready();
-    const mixed=await halves('mixed','first');
-    assert.ok(mixed.change[0]<.1 && mixed.change[1]>.5 && mixed.between>.5);
-    await button('[data-turn="1"]');
-    await ready();
-    assert.ok((await halves(null,'mixed')).change.every(n=>n>.5));
-    await button('[data-front]');
-    await ready();
-    assert.ok((await halves(null,'mixed')).change.every(n=>n<.1));
-    await button('[data-undo]');
-    await ready();
-    assert.ok((await halves(null,'first')).change.every(n=>n<.1));
-    await p.locator('[data-reshape]').fill('92');
-    await ready();
-    const adjusted=await halves(null,'first');
-    assert.ok(adjusted.change[0]<.1 && adjusted.change[1]>.5);
-    assert.equal(await left.textContent(),before);
-    assert.match(await right.textContent(),/92 кг/);
-    await button('[data-compare-free]');
-    await ready();
-    assert.equal(await p.locator('[data-figure-info]').textContent(),before);
-    await button('[data-undo]');
-    await tab('sizes');
-    const waist=p.locator('[data-size=waist]');
-    await waist.focus();
-    await ready();
-    const estimate=p.locator('[data-dimension=waist] [data-estimate]');
-    assert.ok(await estimate.isVisible());
-    const n=Number(await waist.inputValue());
-    await p.locator('[data-grip]').press('PageUp');
-    await ready();
-    assert.equal(Number(await waist.inputValue()),n+1);
-    assert.ok(!await estimate.isVisible());
-    await tab('photo');
-    await p.locator('[data-local-photo]').setInputFiles(path.join(root,'assets/character/look-1.webp'));
-    await ready('data-result');
-    await button('[data-apply]');
-    await ready();
-    const renderer=await p.locator('[data-figure-preview]').getAttribute('data-renderer');
-    assert.ok(['webgl','canvas'].includes(renderer));
-    // Use this fictional head as the profile photo. The editor must place
-    // all seven landmarks before the first pointer or keyboard correction.
-    await button('[data-face-angle="90"]');
-    await ready();
-    const png=await p.locator('[data-figure-preview]').evaluate(source=>{
-      const c=document.createElement('canvas');
-      c.width=source.width;c.height=source.height;
-      const ctx=c.getContext('2d');
-      ctx.fillStyle='#283244';ctx.fillRect(0,0,c.width,c.height);
-      ctx.drawImage(source,0,0);
-      return c.toDataURL().split(',')[1];
-    });
-    await p.locator('[data-local-side]').setInputFiles({name:'profile.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
-    await p.locator('[data-side-image]').waitFor();
-    assert.match(await p.locator('[data-side-note]').textContent(),/7 точек/);
-    const restore=p.locator('[data-side-auto]');
-    assert.ok(await restore.isDisabled());
-    await button('[data-side-next]');
-    await ready('data-side-model');
-    await button('[data-side-edit]');
-    await p.locator('[data-side-focus] select').selectOption('1');
-    await p.locator('[data-side-image]').press('ArrowRight');
-    assert.ok(await restore.isEnabled());
-    await button('[data-side-back]');
-    assert.ok(await restore.isDisabled());
-    await button('[data-side-next]');
-    await ready('data-side-model');
-    await button('[data-side-next]');
-    await ready();
-    await save();
+    // Reopen a 2.17.1 diary with the discontinued studio selected. Neither
+    // the avatar nor the progress map should bring that editor back.
     const state=await saved();
-    assert.equal(state.settings.character.source,'free');
-    assert.equal(state.settings.character.model,'f');
-    assert.equal(state.settings.character.dimensions.weight,92);
-    assert.equal(state.settings.character.dimensions.waist,n+1);
-    assert.ok(!state.settings.character.estimated.includes('waist'));
-    assert.deepEqual(state.measurements,fixture.measurements);
-    assert.equal(state.portrait,null);
-    assert.deepEqual(Object.keys(state.freePortrait),['id']);
-    assert.equal(state.settings.gender,'m');
+    Object.assign(state.settings,{figureMode:'studio',useOriginalMale:false,classicMap:true,
+      character:{source:'free',model:'f',dimensions:{waist:77}}});
+    await p.addInitScript(s=>localStorage.setItem('atlet.state.v1',JSON.stringify(s)),state);
     await p.reload();
-    await open();
-    await tab('photo');
-    await p.locator('.look-portrait img').waitFor();
-    await p.locator('[data-clear-side]').waitFor();
-    await button('[data-mode=profile]');
-    await ready();
-    assert.equal(await p.locator('.look-portrait img').count(),0);
-    await button('#character-studio .sheet__close');
+    await button('[data-tab=profile]');
+    const links=p.locator('.character-link');
+    assert.deepEqual(await links.evaluateAll(xs=>xs.map(el=>el.dataset.action)),['original-female','original-male']);
+    assert.equal(await p.locator('[data-action=character]').count(),0);
+    await button('.character-avatar');
+    const female=p.locator('#original-female-editor');
+    await female.locator('[data-figure-out][aria-busy=false]').waitFor();
+    assert.equal(await female.locator('[data-option=pony]').getAttribute('aria-pressed'),'true');
+    await button('#original-female-editor .sheet__close');
+    await button('[data-tab=progress]');
+    await p.locator('.f360-original[aria-busy=false]').waitFor();
+    assert.equal(await p.locator('[data-figure-mode],.f360-athlete,[data-action=character]').count(),0);
+    await button('[data-edit-original]');
+    await female.locator('[data-figure-out][aria-busy=false]').waitFor();
+    await button('#original-female-editor .sheet__close');
+    await button('[data-tab=profile]');
     await button('.oc-secondary[data-action=original-male]');
     await p.locator('[data-original-editor][data-rendered]').waitFor();
     await button('#original-male-editor [data-apply]');
     await p.locator('.oc-link').waitFor();
     const switched=await saved();
-    assert.deepEqual(switched.settings.character,state.settings.character);
+    assert.deepEqual(switched.settings.character.dimensions,{waist:77});
+    assert.deepEqual(switched.measurements,fixture.measurements);
+    assert.deepEqual(switched.settings.originalFemale,state.settings.originalFemale);
+    assert.equal(switched.settings.figureMode,'male');
     assert.deepEqual(switched.settings.originalMale,state.settings.originalMale);
     assert.equal(switched.settings.useOriginalMale,true);
     assert.deepEqual(errors,[]);
-    console.log('PASS',start.protocol,width+'x'+height,renderer,'male and female views, independent styles, diary, zoom, undo, female comparison, portrait and reload');
+    console.log('PASS',start.protocol,width+'x'+height,'male and female views, independent styles, diary, zoom, undo, female comparison and legacy studio migration');
   } finally {await context.close();}
 }
 

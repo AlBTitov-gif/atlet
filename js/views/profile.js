@@ -6,7 +6,6 @@ import { loadPhotos, readImportBackup } from '../photos.js';
 import { saveProfileFields } from '../measurements.js';
 import { savedOriginal } from './original-figure.js';
 import { drawOriginal } from '../character/original-canvas.js';
-import { mountSavedFigure } from '../character/viewer.js';
 import { stepsTarget, enduranceTarget, muscleTarget } from '../analytics.js';
 import { icon } from '../icons.js';
 import {
@@ -25,14 +24,9 @@ let installOpen = false;
 export default function renderProfile() {
   const s = state.settings;
   const original=savedOriginal();
-  const female=original?.model==='f';
-  const action=original?(female?'original-female':'original-male'):'character';
-  const hasLook=original?(female?s.originalFemale:s.originalMale):s.character;
-  const alternatives=[
-    ['original-male','Мужской персонаж'],
-    ['original-female','Женский персонаж'],
-    ['character','Женская 3D-модель по замерам']
-  ].filter(([key])=>key!==action);
+  const female=original.model==='f';
+  const action=female?'original-female':'original-male';
+  const hasLook=female?s.originalFemale:s.originalMale;
   const stats = totalStats();
   const streak = currentStreak();
   const program = (state.programs || []).find((p) => p.id === state.activeProgramId);
@@ -42,22 +36,22 @@ export default function renderProfile() {
     <div class="pad" style="margin-top:4px">
       <div class="card card--pad profile-head">
         <div class="row">
-          <button class="avatar character-avatar" data-action="${action}" aria-label="Настроить персонажа">${original?
-            '<canvas class="oc-avatar" width="480" height="800" aria-hidden="true"></canvas>':
-            s.character?'<canvas aria-hidden="true"></canvas>':escapeHtml(initialsOf(s.name))}</button>
+          <button class="avatar character-avatar" data-action="${action}" aria-label="Настроить персонажа">
+            <canvas class="oc-avatar" width="480" height="800" aria-hidden="true"></canvas>
+          </button>
           <div class="grow" style="min-width:0">
             <div class="h2 ellipsis">${escapeHtml(s.name || 'Без имени')}</div>
             <div class="muted">${weight ? fmt(weight, 1) + ' кг · ' : ''}${stats.workouts} ${plural(stats.workouts, 'тренировка', 'тренировки', 'тренировок')}</div>
           </div>
           <button class="btn btn--icon btn--soft" data-action="edit-profile" aria-label="Изменить профиль">${icon('edit', 18)}</button>
         </div>
-        <button class="character-link${original?' oc-link':''}" data-action="${action}">
-          ${icon('sparkles',19)}<span class="grow">${original?'Внешность персонажа':'Женская 3D-модель по замерам'}</span>
+        <button class="character-link oc-link" data-action="${action}">
+          ${icon('sparkles',19)}<span class="grow">Внешность персонажа</span>
           <small>${hasLook?'Изменить':'Настроить'}</small>${icon('chevronRight',15)}
         </button>
-        ${alternatives.map(([key,label])=>`<button class="character-link oc-secondary" data-action="${key}">
-          ${icon('user',19)}<span class="grow">${label}</span>${icon('chevronRight',15)}
-        </button>`).join('')}
+        <button class="character-link oc-secondary" data-action="${female?'original-male':'original-female'}">
+          ${icon('user',19)}<span class="grow">${female?'Мужской персонаж':'Женский персонаж'}</span>${icon('chevronRight',15)}
+        </button>
         <div class="metrics" style="margin-top:14px">
           <div class="metric metric--accent"><div class="metric__v">${streak}</div><div class="metric__l">Дней подряд</div></div>
           <div class="metric"><div class="metric__v">${fmtVolume(stats.volume)}</div><div class="metric__l">Всего объём</div></div>
@@ -245,7 +239,7 @@ export default function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.1 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.2 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -260,9 +254,7 @@ export default function renderProfile() {
       const avatar=document.querySelector('.character-avatar canvas');
       if(!avatar) return;
       const onError=()=>{if(avatar.isConnected) avatar.parentElement.textContent=initialsOf(s.name);};
-      if(avatar.classList.contains('oc-avatar')) {
-        drawOriginal(avatar,savedOriginal(),0).catch(onError);
-      } else mountSavedFigure(avatar,{zoom:'face',onError});
+      drawOriginal(avatar,original,0).catch(onError);
     },
   };
 }
@@ -411,7 +403,7 @@ export function installHelpSheet() {
 export function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.1',
+    sub: 'Дневник тренировок v2.17.2',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -423,12 +415,10 @@ export function aboutSheet() {
       </div>
       <div class="divider"></div>
       <details class="measure-help">
-        <summary>3D-модель и лицензии</summary>
-        <p>Геометрия тела, причёски и материалы основаны на ресурсах MakeHuman Team.
-          <button class="link" data-license="CC0-1.0">CC0 1.0</button></p>
-        <p>Для поиска лица, его точек и контура волос используются модели Google MediaPipe. Графы и веса преобразованы для работы в браузере.
-          <button class="link" data-license="Apache-2.0">Apache License 2.0</button></p>
-        <p>Приложение обрабатывает снимок на устройстве. После сохранения персонажа фрагмент лица и его точки включаются в резервную копию.</p>
+        <summary>Лицензии и данные прежних версий</summary>
+        <p>Ресурсы MakeHuman Team · <button class="link" data-license="CC0-1.0">CC0 1.0</button></p>
+        <p>Google MediaPipe · <button class="link" data-license="Apache-2.0">Apache License 2.0</button></p>
+        <p>Если вы сохраняли портрет в прежней версии, он по-прежнему входит в резервную копию дневника.</p>
       </details>
       <p class="muted" style="font-size:12.5px">Приложение не заменяет тренера и врача. Перед началом занятий проконсультируйтесь со специалистом.</p>
     </div>`,
