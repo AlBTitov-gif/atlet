@@ -23,8 +23,13 @@ function checkOffline(url) {
 }
 checkOffline(new URL('js/main.js',root));
 assert.ok(worker.includes("'./css/character.css'"));
+for(const name of ['js/views/character.js','js/character/viewer.js','js/character/scene.js']) {
+  assert.ok(!visited.has(new URL(name,root).href),name);
+  assert.ok(!worker.includes("'./"+name+"'"),name);
+}
 for(const name of readdirSync(new URL('assets/character/',root))) {
-  assert.ok(worker.includes(`'./assets/character/${name}'`),name);
+  const used=/^(?:grooming|headwear|woman-[a-z0-9-]+)\.webp$/.test(name);
+  assert.equal(worker.includes(`'./assets/character/${name}'`),used,name);
 }
 for(const name of ['CC0-1.0','Apache-2.0']) {
   const license='assets/licenses/'+name+'.txt';
@@ -108,7 +113,8 @@ for (const model of ['m','f']) for(const build of Object.keys(characterOptions.b
 
 const colors = Object.fromEntries(MUSCLES.map((name,i)=>[name,i*10]));
 const map = anatomy360Html(colors,'goal',manual);
-assert.equal(map.match(/class="f360-athlete"/g).length,1);
+assert.match(map,/class="f360-original"/);
+assert.doesNotMatch(map,/f360-athlete|f360--model/);
 assert.equal(map.match(/data-goto=/g).length,8);
 assert.ok(map.includes('data-heat'));
 assert.doesNotMatch(map,/onload|data:image/);

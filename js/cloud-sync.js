@@ -20,7 +20,7 @@ function sameMap(a,b) {
 }
 function available() {
   const panel = topSheet();
-  return !state.session && !document.getElementById('character-studio') &&
+  return !state.session && !document.querySelector('[data-original-editor]') &&
     (!panel || panel.el.id === 'cloud-panel') && !['program-edit','session'].includes(ui.view);
 }
 

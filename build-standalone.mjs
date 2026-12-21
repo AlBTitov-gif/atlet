@@ -251,7 +251,7 @@ for (const file of order) bundle += rewriteModule(meta.get(file));
 /* ---------- HTML ---------- */
 // The standalone editor must also work as a local file, without fetch or an
 // external model host. Embed only versioned render assets, never device data.
-const assets = fs.readdirSync('assets/character').filter(name=>/^[a-z0-9-]+\.(bin|webp)$/.test(name))
+const assets = fs.readdirSync('assets/character').filter(name=>/^(?:grooming|headwear|woman-[a-z0-9-]+)\.webp$/.test(name))
   .sort().map(name=>'assets/character/'+name);
 const atlas=fs.readdirSync('assets/anatomy').sort();
 for(const name of atlas.filter(name=>/^\d{3}-body\.webp$/.test(name))) assets.push('assets/anatomy/'+name);

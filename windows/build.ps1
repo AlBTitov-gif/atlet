@@ -19,8 +19,18 @@ Copy-Item -LiteralPath "$sdk\LICENSE.txt","$sdk\NOTICE.txt" -Destination $Output
 Copy-Item -LiteralPath "$PSScriptRoot\README.md" -Destination $Output
 $app = Join-Path $Output 'app'
 New-Item -ItemType Directory -Force -Path $app | Out-Null
+# Package the same character modules and textures as the offline web app.
+# The retired viewer and its test assets remain in the source tree only.
+$offline = Get-Content -LiteralPath "$root\sw.js" -Raw -Encoding utf8
 foreach ($dir in 'assets','css','js','icons') {
-    Copy-Item -LiteralPath "$root\$dir" -Destination $app -Recurse -Force
+    foreach ($file in Get-ChildItem -LiteralPath "$root\$dir" -Recurse -File) {
+        $relative = $file.FullName.Substring($root.Length + 1).Replace('\','/')
+        if ($relative -match '^(assets/character/|js/character/|js/views/character)' -and
+            !$offline.Contains("'./$relative'")) { continue }
+        $dest = Join-Path $app $relative
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $dest))
+        Copy-Item -LiteralPath $file.FullName -Destination $dest -Force
+    }
 }
 Copy-Item -LiteralPath "$PSScriptRoot\desktop.js","$PSScriptRoot\desktop.css" -Destination $app
 $cloud = Join-Path $Output 'Cloud'

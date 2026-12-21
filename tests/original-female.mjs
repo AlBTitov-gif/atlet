@@ -43,7 +43,23 @@ state.settings={gender:'f'};
 assert.deepEqual(savedOriginal(),{model:'f'});
 state.settings.character={model:'f'};
 state.settings.figureMode='studio';
-assert.equal(savedOriginal(),null);
+assert.deepEqual(savedOriginal(),{model:'f'});
+for(const classicMap of [false,true]) {
+  const previous={settings:{gender:'m',figureMode:'studio',classicMap,useOriginalMale:false,
+    character:{model:'f',source:'free',dimensions:{waist:74}},originalFemale:female,originalMale:male},
+    measurements,freePortrait:{id:'face_legacy'}};
+  const data=migrate(previous);
+  state.settings=data.settings;
+  assert.equal(data.settings.figureMode,'female');
+  assert.deepEqual(savedOriginal(),female);
+  assert.equal(data.settings.gender,'m');
+  assert.deepEqual(data.measurements,measurements);
+  assert.deepEqual(data.settings.character.dimensions,{waist:74});
+  assert.deepEqual(data.freePortrait,previous.freePortrait);
+  assert.deepEqual(data.settings.originalMale,male);
+  assert.deepEqual(migrate(data).settings,data.settings);
+  assert.equal(migrate({settings:{...previous.settings,useOriginalMale:true}}).settings.figureMode,'male');
+}
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 assert.ok(sw.includes('./js/character/women.js'));
 // Older offline previews used the same URL for several different cuts.
@@ -60,4 +76,4 @@ for(const name of ['hair','accessories',...cuts]) {
   assert.equal(bytes.toString('ascii',8,12),'WEBP');
   if(name.startsWith('tanga-zones-'))assert.equal(bytes.toString('ascii',12,16),'VP8L');
 }
-console.log('PASS: independent female and male looks, preserved measurements and older studio, offline plate indexes');
+console.log('PASS: independent female and male looks, legacy studio fallback, preserved measurements and portraits, offline plate indexes');

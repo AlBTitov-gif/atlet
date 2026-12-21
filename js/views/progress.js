@@ -1,7 +1,7 @@
 /* ============================================================
    Прогресс: графики, группы мышц, рекорды, замеры и фото
    ============================================================ */
-import { state, save } from '../store.js';
+import { state } from '../store.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, num, fmt, fmtVolume, fmtMinutes, fmtDate, fmtDateShort, fmtWeight, isoDate, addDays,
@@ -152,15 +152,11 @@ export default function renderProgress() {
       </details>
     </div>
 
-    <div class="section-title"><h2>Прогресс по мышцам</h2>${original?'<button class="link" data-edit-original>Внешность</button>':'<button class="link" data-action="character">Персонаж</button>'}</div>
+    <div class="section-title"><h2>Прогресс по мышцам</h2><button class="link" data-edit-original>Внешность</button></div>
     <div class="pad">
       <div class="card card--pad bodymap-card">
-        ${!original && state.settings.character ? `<div class="segmented" data-figure-mode>
-          <button data-figure="character" aria-pressed="${!state.settings.classicMap}" class="${state.settings.classicMap?'':'is-on'}">Мой персонаж</button>
-          <button data-figure="classic" aria-pressed="${!!state.settings.classicMap}" class="${state.settings.classicMap?'is-on':''}">Анатомия</button>
-        </div>` : ''}
         <div class="anatomy-wrap">
-          ${anatomy360Html(mMap, 'goal', original || state.settings.classicMap ? null : state.settings.character,original)}
+          ${anatomy360Html(mMap, 'goal', original)}
         </div>
         <div class="anatomy-caption">
           <span class="anatomy-caption__dot"></span>
@@ -327,20 +323,6 @@ export default function renderProgress() {
       mountMuscleChart(document.querySelector('.muscle-trend'), mStats, mTarget, isWeek);
       document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalEditor(original.model,mMap));
       mountAnatomy360(document,mMap,'goal',original,openMuscleSheet);
-      for (const button of document.querySelectorAll('[data-figure]')) {
-        button.addEventListener('click', () => {
-          const classic = button.dataset.figure === 'classic';
-          state.settings.classicMap = classic;
-          save();
-          const card = button.closest('.bodymap-card');
-          card.querySelectorAll('[data-figure]').forEach(b => {
-            b.classList.toggle('is-on', b === button);
-            b.setAttribute('aria-pressed',String(b===button));
-          });
-          card.querySelector('.anatomy-wrap').innerHTML = anatomy360Html(mMap, 'goal', classic ? null : state.settings.character);
-          mountAnatomy360(card,mMap);
-        });
-      }
       autoSyncSteps();
       for (const panel of document.querySelectorAll('[data-progress-panel]')) {
         panel.addEventListener('toggle', () => {
@@ -515,7 +497,7 @@ export function openMuscleSheet(muscle) {
       </div>
 
       <div class="muscle-trend">${muscleChart([cur], target, isWeek)}</div>
-      ${original?muscleComparison(muscle,periods,target,original.model):''}
+      ${muscleComparison(muscle,periods,target,original.model)}
       <div class="section-title" style="margin-top:16px"><h2>Цель выбранного периода</h2></div>
       <div class="hint-box">${fmt(eff, 2)} из ${fmt(target, 2)} тренировок · ${goalDone}% · средняя интенсивность подхода ${fmt(avgIntensity, 2)}${rawPct > 100 ? ` · без ограничения шкалы: ${Math.round(rawPct)}%` : ''}</div>
 
@@ -527,7 +509,7 @@ export function openMuscleSheet(muscle) {
     `,
   });
   mountMuscleChart(sh.el.querySelector('.muscle-trend'), [cur], target, isWeek);
-  if(original) mountMuscleComparison(sh.el,original,muscle,periods);
+  mountMuscleComparison(sh.el,original,muscle,periods);
   return sh;
 }
 

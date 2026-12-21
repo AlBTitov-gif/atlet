@@ -31,7 +31,6 @@ import renderPrograms, {
 } from './views/programs.js';
 import renderJournal, { renderWorkoutDetail } from './views/journal.js';
 import renderProgress from './views/progress.js';
-import { openCharacter } from './views/character.js';
 import { openOriginalEditor } from './views/original-figure.js';
 import renderProfile, {
   editProfileSheet, weeklyGoalSheet, restDefaultSheet, installHelpSheet, aboutSheet,
@@ -626,7 +625,6 @@ action('all-photos', el => viewAllPhotos({ from: el.dataset.from, to: el.dataset
 
 /* профиль */
 action('edit-profile', () => editProfileSheet());
-action('character', () => openCharacter());
 action('original-male', () => openOriginalEditor('m'));
 action('original-female', () => openOriginalEditor('f'));
 action('weekly-goal', () => weeklyGoalSheet());
@@ -899,9 +897,9 @@ let reloadingForUpdate = false;
 window.addEventListener('atlet-before-update', e => {
   if (!save({ immediate: true })) { e.preventDefault(); return; }
   restTimer.save();
-  // Keep the user's unsaved fitting or portrait until the editor closes.
+  // Keep the user's unsaved appearance until the editor closes.
   // An automatic update must neither commit it nor reload over the draft.
-  if(document.getElementById('character-studio') || document.querySelector('[data-original-editor]')) {
+  if(document.querySelector('[data-original-editor]')) {
     e.preventDefault(); return;
   }
   reloadingForUpdate = true;
