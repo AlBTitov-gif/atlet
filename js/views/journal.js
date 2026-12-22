@@ -2,7 +2,7 @@
    Журнал: календарь, история тренировок, детали
    ============================================================ */
 import { state, save } from '../store.js';
-import { calendarActivities, activityNames, activityPicture, activityLegend } from './calendar-activity.js';
+import { calendarActivities, activityNames, activityPicture, activityLegend, workoutPicture, workoutRows } from './calendar-activity.js';
 import { musclePicture, muscleThumb } from './exercise-muscles.js';
 import { sportMuscleLoads } from '../muscles.js';
 import { icon } from '../icons.js';
@@ -44,7 +44,7 @@ export default function renderJournal() {
                 ([ym, ws]) => `<div class="month-block">
             <div class="month-title">${monthLabel(ym)} <span class="muted">· ${ws.length}</span></div>
             <div class="card list">
-              ${ws.map(journalRow).join('')}
+              ${workoutRows(ws, journalRow)}
             </div>
           </div>`
               )
@@ -174,12 +174,9 @@ function monthShort(ym) {
   return names[m - 1] + ' ' + String(y).slice(2);
 }
 
-function journalRow(w) {
-  const groups = workoutGroups(w);
-  const main = groups[0];
-  const g = GROUPS[main?.group] || GROUPS.chest;
+function journalRow(w, picture) {
   return `<button class="list__row" data-action="open-workout" data-id="${w.id}">
-    <span class="list__icon" style="background:${g.color}1a;color:${g.color}">${icon('dumbbell', 17)}</span>
+    ${picture}
     <span class="grow" style="min-width:0">
       <span class="list__label ellipsis" style="display:block">${escapeHtml(w.name)}</span>
       <span class="list__sub ellipsis" style="display:block">${weekdayShort(w.date)}, ${fmtDate(w.date)} · ${workoutSets(w)} подх. · ${fmtVolume(workoutVolume(w))}</span>
@@ -193,7 +190,7 @@ function openDaySheet(iso, day) {
   sheet({
     title: fmtDate(parseDate(iso)),
     sub: `${count} ${plural(count, 'тренировка', 'тренировки', 'тренировок')}`,
-    body: `${activityLegend([day])}<div class="card list">${day.workouts.map(journalRow).join('')}</div>`,
+    body: `${activityLegend([day])}<div class="card list">${workoutRows(day.workouts, journalRow)}</div>`,
   });
 }
 
@@ -236,15 +233,12 @@ export function renderWorkoutDetail(params) {
   const dur = workoutDuration(w);
   const [activity] = calendarActivities([w]).values();
   const sports = activity ? [...activity.symbols.values()].filter(item => isSportExercise(item.symbol)) : [];
-  const label = activity && activityNames(activity);
-  const pictureAttrs = label && label !== w.name
-    ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
 
   const body = `
     <div class="pad wo-detail">
       <div class="card card--pad">
         <div class="row wo-heading">
-          ${activity ? `<span class="wo-picture" ${pictureAttrs}>${activityPicture(activity)}</span>` : ''}
+          ${workoutPicture(w, activity)}
           <div class="grow">
             <div class="h2">${escapeHtml(w.name)}</div>
             <div class="wo-meta">

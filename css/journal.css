@@ -206,6 +206,12 @@
 }
 .wo-picture .cal-art { font-size: 60px; }
 .wo-picture .cal-art > * { min-width: 0; flex: 1; }
+.list__row > .wo-picture {
+  align-self: center;
+  width: 50px;
+  height: 50px;
+}
+.list__row:has(> .wo-picture) { padding-block: 10px; }
 .wo-picture .cal-more {
   top: auto;
   bottom: 1px;

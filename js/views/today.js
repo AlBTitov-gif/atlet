@@ -9,6 +9,7 @@ import {
   workoutDuration, workoutVolume, exerciseName,
 } from '../analytics.js';
 import { activeSession } from '../session.js';
+import { workoutRows } from './calendar-activity.js';
 import { topbar, emptyState } from '../ui.js';
 
 function activeProgram() {
@@ -156,7 +157,7 @@ export default function renderToday() {
   if (recent.length) {
     body += `<div class="section-title"><h2>Недавние тренировки</h2><button class="link" data-action="go" data-view="journal">Все</button></div>
     <section class="pad"><div class="card list">
-      ${recent.map(recentRow).join('')}
+      ${workoutRows(recent, recentRow)}
     </div></section>`;
   } else if (!session) {
     body += `<section style="margin-top:14px">${emptyState({
@@ -176,10 +177,10 @@ export default function renderToday() {
   };
 }
 
-function recentRow(w) {
+function recentRow(w, picture) {
   return `<button class="list__row" data-action="open-workout" data-id="${w.id}">
-    <span class="list__icon">${icon('dumbbell', 17)}</span>
-    <span class="grow">
+    ${picture}
+    <span class="grow" style="min-width:0">
       <span class="list__label ellipsis" style="display:block">${esc(w.name)}</span>
       <span class="list__sub">${relDay(w.date)} · ${fmtMinutes(workoutDuration(w))} · ${fmtVolume(workoutVolume(w))}</span>
     </span>

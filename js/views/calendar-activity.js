@@ -14,13 +14,20 @@ const calendarPhotos = [
 ];
 
 export function calendarActivities(workouts, month = '') {
+  return groupActivities(workouts, w => {
+    const date = w.date || isoDate(w.startedAt);
+    return date.startsWith(month) ? date : null;
+  });
+}
+
+function groupActivities(workouts, keyFor) {
   const catalog = new Map(allExercises().map(ex => [ex.id, ex]));
-  const days = new Map();
+  const groups = new Map();
   for (const w of workouts) {
     if (!w.finishedAt) continue;
-    const date = w.date || isoDate(w.startedAt);
-    if (!date.startsWith(month)) continue;
-    const day = days.get(date) || { workouts: [], muscles: new Set(), symbols: new Map(), sport: false, gym: false };
+    const key = keyFor(w);
+    if (key == null) continue;
+    const day = groups.get(key) || { workouts: [], muscles: new Set(), symbols: new Map(), sport: false, gym: false };
     day.workouts.push(w);
     const items = w.items || [];
     // Старые импорты без признака done сохраняем. Явно пропущенные подходы не учитываем.
@@ -36,9 +43,23 @@ export function calendarActivities(workouts, month = '') {
       if (symbol) day.symbols.set(ex.id, { symbol, name: ex.name });
       else for (const key of muscleGroups(ex).main) day.muscles.add(key);
     }
-    days.set(date, day);
+    groups.set(key, day);
   }
-  return days;
+  return groups;
+}
+
+export function workoutPicture(w, activity) {
+  if (!activity) return '';
+  const label = activityNames(activity);
+  const attrs = label && label !== w.name
+    ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
+  return `<span class="wo-picture" ${attrs}>${activityPicture(activity)}</span>`;
+}
+
+export function workoutRows(workouts, renderRow) {
+  // В один день может быть несколько разных тренировок.
+  const activities = groupActivities(workouts, w => w);
+  return workouts.map(w => renderRow(w, workoutPicture(w, activities.get(w)))).join('');
 }
 
 export function activityNames(day) {
