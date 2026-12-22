@@ -10,7 +10,7 @@ globalThis.document = { querySelector:()=>null, querySelectorAll:q=>q==='[data-p
 globalThis.window={scrollTo(){}};
 const {state,defaultState}=await import('../js/store.js');
 const {isoDate,addDays,fmt}=await import('../js/utils.js');
-const {MUSCLES,exerciseMuscles,zoneValue}=await import('../js/muscles.js');
+const {MUSCLES,MUSCLE_LABEL,exerciseMuscles,zoneValue}=await import('../js/muscles.js');
 const {muscleLayers,muscleClipPath,muscleMaskStyle}=await import('../js/anatomy-regions.js');
 const {anatomy360Html}=await import('../js/anatomy360.js');
 const {progressRange,periodBins}=await import('../js/periods.js');
@@ -28,7 +28,16 @@ for(const [id,count,total] of [['week',1,1000],['month',2,3000],['quarter',3,700
   assert.equal(stepsInRange(range.from,range.to).total,total);
   assert.ok(html.includes('>'+total.toLocaleString('ru-RU')+'</span>'),id+' steps total');
   assert.ok(!html.includes('data-mperiod'));
+  const rows = [...html.matchAll(/<button class="bm-row[^"]*" data-muscle="(\w+)">([\s\S]*?)<\/button>/g)];
+  assert.equal(rows.length, MUSCLES.length);
+  assert.deepEqual(new Set(rows.map(row => row[1])), new Set(MUSCLES));
+  for (const [, key, row] of rows) {
+    assert.ok(row.includes(`aria-label="${MUSCLE_LABEL[key]}"`));
+    assert.ok(row.includes(`data-muscle-zone="${key}"`));
+    assert.ok(row.includes('bm-count') && row.includes('bm-pct') && row.includes('bm-track'));
+  }
   const detail=openMuscleSheet('biceps').el.innerHTML;
+  assert.match(detail, /data-trend-photo[^>]*><span class="muscle-photos"[^>]*><span class="muscle-photo" data-muscle-zone="biceps"/);
   assert.ok(detail.includes('из '+fmt(muscleTarget(id,range.days),2)+' тренировок'),id+' goal in detail');
   assert.ok(html.includes('ИТОГО ЗА ВЫБРАННЫЙ ПЕРИОД'));
   const bins=periodBins(range.from,range.to);

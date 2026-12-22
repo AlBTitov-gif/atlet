@@ -2,7 +2,7 @@
    Прогресс: графики, группы мышц, рекорды, замеры и фото
    ============================================================ */
 import { state } from '../store.js';
-import { muscleThumb } from './exercise-muscles.js';
+import { musclePicture, muscleThumb } from './exercise-muscles.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, num, fmt, fmtVolume, fmtMinutes, fmtDate, fmtDateShort, fmtWeight, isoDate, addDays,
@@ -173,11 +173,12 @@ export default function renderProgress() {
               const color = heatColor(s.pct);
               const info = `${fmt(s.sessionsEff, 2)}/${fmt(mTarget, 2)}`;
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
-                <span class="bm-dot" style="background:${color}"></span>
-                <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
-                <span class="bm-count num">${info}</span>
-                <span class="bm-pct num">${shown}%</span>
-                <span class="bm-track"><span class="bm-fill" style="width:${width}%;background:${color}"></span></span>
+                <span class="progress-photo" role="img" aria-label="${MUSCLE_LABEL[s.muscle]}" title="${MUSCLE_LABEL[s.muscle]}">${musclePicture([s.muscle])}</span>
+                <span class="bm-track" aria-hidden="true"><span class="bm-fill" style="width:${width}%;background:${color}"></span></span>
+                <span class="bm-values">
+                  <span class="bm-pct num">${shown}%</span>
+                  <span class="bm-count num">${info}</span>
+                </span>
               </button>`;
             })
             .join("")}

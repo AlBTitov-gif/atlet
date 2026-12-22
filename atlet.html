@@ -3179,21 +3179,31 @@ html.timer-alert .rest-pill {
 }
 .bm-row {
   display: grid;
-  grid-template-columns: 8px 1fr auto auto;
+  grid-template-columns: 44px minmax(0, 1fr) max-content;
   align-items: center;
-  column-gap: 8px;
-  row-gap: 2px;
-  padding: 4px 0;
+  column-gap: 12px;
 }
-.bm-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  grid-row: span 1;
+@supports (grid-template-columns: subgrid) {
+  .bodymap-legend {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) max-content;
+    column-gap: 12px;
+  }
+  .bm-row { grid-column: 1 / -1; grid-template-columns: subgrid; }
 }
-.bm-name {
-  font-size: 13px;
-  color: var(--text-2);
+.progress-photo {
+  display: block;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.bm-values {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+  min-width: 46px;
 }
 .bm-pct {
   font-size: 13px;
@@ -3202,22 +3212,17 @@ html.timer-alert .rest-pill {
   font-variant-numeric: tabular-nums;
 }
 .bm-track {
-  grid-column: 2 / -1;
-  height: 4px;
-  border-radius: 2px;
+  height: 9px;
+  border-radius: 6px;
   background: var(--surface-3);
   overflow: hidden;
 }
 .bm-fill {
   display: block;
   height: 100%;
-  border-radius: 2px;
+  border-radius: inherit;
   opacity: 0.9;
   transition: width 0.5s var(--ease-out);
-}
-.bm-row--sport .bm-name {
-  color: var(--text);
-  font-weight: 600;
 }
 
 /* выбор спорта */
@@ -3525,7 +3530,7 @@ html.timer-alert .rest-pill {
   width: 100%;
   border: 0;
   background: none;
-  padding: 6px 0;
+  padding: 3px 0;
   text-align: left;
   font: inherit;
   color: inherit;
@@ -3536,9 +3541,7 @@ html.timer-alert .rest-pill {
 }
 .bm-count {
   font-size: 11px;
-  color: var(--text-3);
-  min-width: 30px;
-  text-align: right;
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
 /* свод по мышце */
@@ -14882,6 +14885,7 @@ function openOriginalEditor(model,load) {
 
 
 
+
 const chartMetrics = { goal: 'Цель, %', sets: 'Подходы', volume: 'Объём, кг' };
 let selectedGroup = '';
 let selectedMetric = 'goal';
@@ -14949,9 +14953,10 @@ function chartPlot(row, target, weekly, metric) {
 
 function muscleChart(rows, target, weekly) {
   const row = rows.find(r => r.muscle === selectedGroup) || rows.reduce((a, b) => b.sessionsEff > a.sessionsEff ? b : a);
-  return `<div class="h3">Динамика нагрузки</div>
-    ${rows.length > 1 ? `<select class="select" aria-label="Группа мышц" data-trend-group>${rows.map(r =>
-      `<option value="${r.muscle}" ${r === row ? 'selected' : ''}>${MUSCLE_LABEL[r.muscle]}</option>`).join('')}</select>` : ''}
+  const photo = `<span class="progress-photo" data-trend-photo aria-hidden="true">${musclePicture([row.muscle])}</span>`;
+  return `<div class="row h3">${rows.length === 1 ? photo : ''}Динамика нагрузки</div>
+    ${rows.length > 1 ? `<div class="row">${photo}<select class="select grow" aria-label="Группа мышц" data-trend-group>${rows.map(r =>
+      `<option value="${r.muscle}" ${r === row ? 'selected' : ''}>${MUSCLE_LABEL[r.muscle]}</option>`).join('')}</select></div>` : ''}
     <div class="segmented">${Object.entries(chartMetrics).map(([id, title]) =>
       `<button data-trend-metric="${id}" class="${id === selectedMetric ? 'is-on' : ''}" aria-pressed="${id === selectedMetric}">${title}</button>`).join('')}
     </div>
@@ -14966,6 +14971,7 @@ function mountMuscleChart(root, rows, target, weekly) {
   let metric = selectedMetric;
   select?.addEventListener('change', () => {
     selectedGroup = select.value;
+    root.querySelector('[data-trend-photo]').innerHTML = musclePicture([selectedGroup]);
     plot.innerHTML = chartPlot(current(), target, weekly, metric);
   });
   const buttons = root.querySelectorAll('[data-trend-metric]');
@@ -15425,11 +15431,12 @@ function renderProgress() {
               const color = heatColor(s.pct);
               const info = `${fmt(s.sessionsEff, 2)}/${fmt(mTarget, 2)}`;
               return `<button class="bm-row bm-row--tap" data-muscle="${s.muscle}">
-                <span class="bm-dot" style="background:${color}"></span>
-                <span class="bm-name">${MUSCLE_LABEL[s.muscle]}</span>
-                <span class="bm-count num">${info}</span>
-                <span class="bm-pct num">${shown}%</span>
-                <span class="bm-track"><span class="bm-fill" style="width:${width}%;background:${color}"></span></span>
+                <span class="progress-photo" role="img" aria-label="${MUSCLE_LABEL[s.muscle]}" title="${MUSCLE_LABEL[s.muscle]}">${musclePicture([s.muscle])}</span>
+                <span class="bm-track" aria-hidden="true"><span class="bm-fill" style="width:${width}%;background:${color}"></span></span>
+                <span class="bm-values">
+                  <span class="bm-pct num">${shown}%</span>
+                  <span class="bm-count num">${info}</span>
+                </span>
               </button>`;
             })
             .join("")}
@@ -16700,7 +16707,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.7 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.8 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -16864,7 +16871,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.7',
+    sub: 'Дневник тренировок v2.17.8',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
