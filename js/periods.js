@@ -1,5 +1,5 @@
-import { isoDate, parseDate, addDays, daysBetween, fmtDateShort } from './utils.js';
-import { historyStart } from './analytics.js';
+import { isoDate, parseDate, addDays, daysBetween, fmtDateShort, earliestInstallDate } from './utils.js';
+import { state } from './store.js';
 
 export const PROGRESS_PERIODS = [
   { id: 'week', label: '7 дней', days: 7 },
@@ -10,7 +10,9 @@ export const PROGRESS_PERIODS = [
 
 export function progressRange(period, to = isoDate(new Date())) {
   const config = PROGRESS_PERIODS.find(p => p.id === period) || PROGRESS_PERIODS[1];
-  const from = config.id === 'all' ? historyStart() : isoDate(addDays(parseDate(to), 1 - config.days));
+  const from = config.id === 'all'
+    ? earliestInstallDate(state.firstInstallDate, state.settings.earlierInstallDate, to)
+    : isoDate(addDays(parseDate(to), 1 - config.days));
   return { from, to, days: Math.max(1, daysBetween(parseDate(from), parseDate(to)) + 1), label: config.label };
 }
 

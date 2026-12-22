@@ -19,12 +19,20 @@ const {stepsInRange}=await import('../js/steps.js');
 const {default:renderProgress,openMuscleSheet}=await import('../js/views/progress.js');
 Object.assign(state,defaultState());state.settings.stepsSync={enabled:false};
 const ago=n=>isoDate(addDays(new Date(),-n));
+state.firstInstallDate = ago(120);
 state.workouts=[['curl',2],['leg-ext',20],['pushdown',50],['bench-press',120]].map(([exerciseId,age],i)=>({id:'w'+i,date:ago(age),name:'Fixture',startedAt:Date.now()-age*86400000,finishedAt:Date.now()-age*86400000+1,items:[{exerciseId,sets:Array.from({length:3},()=>({weight:10,reps:10,done:true}))}]}));
-state.steps={[ago(0)]:1000,[ago(20)]:2000,[ago(50)]:4000,[ago(120)]:8000};
+state.steps={[ago(0)]:1000,[ago(20)]:2000,[ago(50)]:4000,[ago(120)]:8000,[ago(121)]:99999};
+state.workouts.push({ ...state.workouts[0], id:'before', date:ago(121), items:[{exerciseId:'squat',sets:[{done:true,weight:250,reps:5}]}] });
 for(const [id,count,total] of [['week',1,1000],['month',2,3000],['quarter',3,7000],['all',4,15000]]){
   selectPeriod=id;renderProgress().mount();
   const html=renderProgress().html;
   const range=progressRange(id);
+  if (id === 'all') {
+    assert.equal(range.from, ago(120));
+    assert.equal(range.days, 121);
+    assert.ok(html.includes('С первой установки'));
+    assert.ok(!html.includes('data-id="squat"'));
+  }
   assert.equal(stepsInRange(range.from,range.to).total,total);
   assert.ok(html.includes('>'+total.toLocaleString('ru-RU')+'</span>'),id+' steps total');
   assert.ok(!html.includes('data-mperiod'));

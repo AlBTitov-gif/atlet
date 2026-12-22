@@ -1,4 +1,4 @@
-import { state, subscribe, storageStatus, defaultState, replaceState, inspectBackup, exportJSON } from './store.js';
+import { state, subscribe, storageStatus, defaultState, replaceState, inspectBackup, exportJSON, recoverFirstInstall } from './store.js';
 import { loadPhotos, storePhotos, readImportBackup, saveImportBackup } from './photos.js';
 import { ui, sheet, topSheet, refresh, toast, confirmDialog } from './ui.js';
 import { presetPrograms } from './templates.js';
@@ -37,7 +37,10 @@ export function startCloud() {
   window.addEventListener('online',resume);
   document.addEventListener('visibilitychange',resume);
   setInterval(resume,45000);
-  resume();
+  recoverFirstInstall().then(changed => {
+    if (changed && ui.view === 'progress' && !topSheet()) refresh();
+    resume();
+  });
 }
 
 export function disconnectCloud() {

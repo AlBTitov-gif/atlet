@@ -7,6 +7,7 @@ import { musclePoints, muscleChart } from '../js/views/muscle-chart.js';
 
 Object.assign(state, defaultState());
 const today = new Date();
+state.firstInstallDate = isoDate(addDays(today, -610));
 state.workouts = [0, 3, 6, 6, 7, 29, 30, 89, 90, 600].map((age, i) => ({
   id: 'w' + i, date: isoDate(addDays(today, -age)), finishedAt: +today,
   items: [{ exerciseId: 'bench-press', sets: [

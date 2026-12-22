@@ -1,14 +1,14 @@
 /* ============================================================
    Прогресс: графики, группы мышц, рекорды, замеры и фото
    ============================================================ */
-import { state } from '../store.js';
+import { state, save } from '../store.js';
 import { musclePicture, muscleThumb } from './exercise-muscles.js';
 import { activityThumb } from './calendar-activity.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, num, fmt, fmtVolume, fmtMinutes, fmtDate, fmtDateShort, fmtWeight, isoDate, addDays,
   plural, e1rm, haptic, fmtDateFull,
-  parseDate,
+  parseDate, validInstallDate,
 } from '../utils.js';
 import {
   weekSummary, weeklySeries, weeklyCount, groupVolume, topExercises, topRecords, totalStats,
@@ -26,7 +26,7 @@ import { topbar, emptyState, refresh, sheet, confirmDialog, toast, promptDialog 
 import { openMeasureSheet, openPhotoSheet, PHOTO_TYPES } from './measure.js';
 import { stepsInRange, stepsFor } from '../steps.js';
 import { stepsSyncStatus, autoSyncSteps } from '../stepsync.js';
-import { stepsTarget, enduranceTarget, historyStart, comparePeriods } from '../analytics.js';
+import { stepsTarget, enduranceTarget, comparePeriods } from '../analytics.js';
 import { photoSource } from '../photos.js';
 import { PROGRESS_PERIODS, progressRange, periodBins } from '../periods.js';
 import { openOriginalEditor,savedOriginal } from './original-figure.js';
@@ -53,7 +53,7 @@ export default function renderProgress() {
   const lastM = measurements[measurements.length - 1];
   const isWeek = period === 'week';
   const mTarget = muscleTarget(period, periodDays);
-  const mStats = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10) }).map((s) => {
+  const mStats = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10), periodBest: period === 'all' }).map((s) => {
     return {
       ...s,
       ...muscleProgress(s.sessionsEff, period, periodDays),
@@ -61,7 +61,7 @@ export default function renderProgress() {
   });
   const original=savedOriginal();
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
-  const sports = sportBreakdown(from, isoDate(new Date()));
+  const sports = sportBreakdown(from, to);
   const endurance = enduranceStats(from, to);
   const steps = stepsInRange(from, to, stepGoal);
   const stepPct = steps.pct;
@@ -75,7 +75,11 @@ export default function renderProgress() {
       <div class="segmented">
         ${PROGRESS_PERIODS.map((p) => `<button data-period="${p.id}" class="${period === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
       </div>
-      <div class="tiny" style="margin-top:8px">${fmtDate(from)} — ${fmtDate(to)} · общий период аналитики</div>
+      ${period === 'all'
+        ? `<button class="row tiny" data-first-install style="margin-top:4px;min-height:36px;text-align:left" aria-label="Уточнить дату первой установки">
+            <span>С первой установки · ${installDay(from)} — ${installDay(to)}</span>${icon('edit', 14)}
+          </button>`
+        : `<div class="tiny" style="margin-top:8px">${fmtDate(from)} — ${fmtDate(to)} · общий период аналитики</div>`}
     </div>
 
     <div class="pad activity-panels">
@@ -326,6 +330,7 @@ export default function renderProgress() {
       document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalEditor(original.model,mMap));
       mountAnatomy360(document,mMap,'goal',original,openMuscleSheet);
       autoSyncSteps();
+      document.querySelector('[data-first-install]')?.addEventListener('click', () => editFirstInstall(from));
       for (const panel of document.querySelectorAll('[data-progress-panel]')) {
         panel.addEventListener('toggle', () => {
           if (panel.open) progressPanels.add(panel.dataset.progressPanel);
@@ -434,6 +439,35 @@ function mountMuscleComparison(root,original,muscle,periods) {
   retry.addEventListener('click',paint);
 }
 
+function installDay(day) {
+  return day.split('-').reverse().join('.');
+}
+
+async function editFirstInstall(from) {
+  const detected = state.firstInstallDate;
+  const value = await promptDialog({
+    title: 'Первая установка Атлета',
+    label: `Самая ранняя отметка на устройствах — ${installDay(detected)}. Если вы установили приложение раньше, укажите дату. Чтобы вернуть автоматический расчёт, очистите поле.`,
+    value: from, inputType: 'date',
+  });
+  if (value === null) return;
+  if (value && (!validInstallDate(value) || value > detected)) {
+    toast('Укажите дату не позднее ' + installDay(detected));
+    return;
+  }
+  const previous = state.settings.earlierInstallDate;
+  if (value && value < detected) state.settings.earlierInstallDate = value;
+  else delete state.settings.earlierInstallDate;
+  if (!save({ immediate: true })) {
+    if (previous) state.settings.earlierInstallDate = previous;
+    else delete state.settings.earlierInstallDate;
+    toast('Дата не сохранилась');
+    return;
+  }
+  stepsDaysLimit = 30;
+  refresh();
+}
+
 export function openMuscleSheet(muscle) {
   const isWeek = period === 'week';
   const { from, to, days } = progressRange(period);
@@ -441,7 +475,7 @@ export function openMuscleSheet(muscle) {
   const prevTo = isoDate(addDays(parseDate(from), -1));
   const prevFrom = isoDate(addDays(parseDate(from), -days));
 
-  const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10) }).find((x) => x.muscle === muscle);
+  const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10), periodBest: period === 'all' }).find((x) => x.muscle === muscle);
   const prev = period==='all' ? null :
     muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;

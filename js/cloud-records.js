@@ -1,4 +1,5 @@
 import { checkedLabs, checkLab } from './health.js';
+import { earliestInstallDate, validInstallDate } from './utils.js';
 
 // Only diary fields cross devices. Timer, active session and connection
 // credentials are properties of the current device.
@@ -6,7 +7,7 @@ const recordLists = ['workouts','measurements','photos','programs','customExerci
 const sharedFields = [
   'name','height','weight','gender','birthYear','unit','weeklyGoal','stepsGoal',
   'enduranceGoal','muscleWeeklyGoal','muscleMonthlyGoal','character','altCharacter',
-  'profileHeightDate','profileWeightDate','profileFallback','e1rmFormula','classicMap',
+  'profileHeightDate','profileWeightDate','profileFallback','e1rmFormula','classicMap','earlierInstallDate',
 ];
 
 // Same identity as manual entry and CSV. Units and ranges belong to the
@@ -17,6 +18,7 @@ function labRecordKey(row) {
 
 export function diaryRecords(data) {
   const out = Object.create(null);
+  if (validInstallDate(data.firstInstallDate)) out['install/' + data.firstInstallDate] = true;
   for (const list of recordLists) for (const item of data[list]) {
     const key = list + '/' + item.id;
     if (out[key]) throw new Error('В дневнике повторяется идентификатор записи. Сделайте резервную копию.');
@@ -49,6 +51,9 @@ export function recordsToDiary(local, rows) {
     else if (list === 'steps' && /^\d{4}-\d{2}-\d{2}$/.test(id) && Number.isInteger(value) && value >= 0) data.steps[id] = value;
     else if (list === 'settings' && sharedFields.includes(id)) data.settings[id] = value;
     else if (key === 'portrait' || key === 'freePortrait') data[key] = value;
+    else if (list === 'install' && key === 'install/' + id && value === true && validInstallDate(id)) {
+      data.firstInstallDate = earliestInstallDate(data.firstInstallDate, id);
+    }
     else if (key === 'active') [data.activeProgramId,data.programStart] = value;
     else throw new Error('Неизвестный формат дневника. Обновите Атлет.');
   }
@@ -61,8 +66,14 @@ export function recordsToDiary(local, rows) {
 // On first pairing only, two different non-default versions require a choice.
 export function mergeDiary(base, local, remote, defaults, choice) {
   const merged = Object.create(null), conflicts = [];
+  // Дата входит в ключ, поэтому можно выбрать раннюю даже при обмене только отпечатками.
+  let firstInstall;
   for (const key of new Set([...Object.keys(local), ...Object.keys(remote), ...Object.keys(base || {})])) {
     const a = local[key], b = remote[key], previous = base?.[key];
+    if (key.startsWith('install/') && validInstallDate(key.slice(8))) {
+      if ((a || b) && (!firstInstall || key < firstInstall)) firstInstall = key;
+      continue;
+    }
     let take;
     if (a === b) take = a;
     else if (base && a === previous) take = b;
@@ -79,5 +90,6 @@ export function mergeDiary(base, local, remote, defaults, choice) {
     }
     if (take) merged[key] = take;
   }
+  if (firstInstall) merged[firstInstall] = local[firstInstall] || remote[firstInstall];
   return {merged, conflicts};
 }

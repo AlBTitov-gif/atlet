@@ -44,6 +44,9 @@ sealed class Atlet : Form {
                 var env = await CoreWebView2Environment.CreateAsync(null, profile);
                 await web.EnsureCoreWebView2Async(env);
                 var core = web.CoreWebView2;
+                var installed = Directory.GetCreationTime(Application.StartupPath)
+                    .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atletInstalledOn = '" + installed + "';");
                 core.SetVirtualHostNameToFolderMapping("atlet.local", Path.Combine(Application.StartupPath, "app"),
                     CoreWebView2HostResourceAccessKind.Deny);
                 core.Settings.IsStatusBarEnabled = false;

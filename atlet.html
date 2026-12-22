@@ -4938,6 +4938,15 @@ function parseDate(iso) {
 function sameDay(a, b) {
   return isoDate(a) === isoDate(b);
 }
+
+// Дата без времени остаётся тем же календарным днём при смене часового пояса.
+function validInstallDate(value) {
+  return typeof value === 'string' && /^20\d\d-\d\d-\d\d$/.test(value) && isoDate(parseDate(value)) === value;
+}
+
+function earliestInstallDate(...dates) {
+  return [...dates.filter(validInstallDate), isoDate()].sort()[0];
+}
 function daysBetween(a, b) {
   return Math.round((startOfDay(b) - startOfDay(a)) / 86400000);
 }
@@ -6183,6 +6192,8 @@ function previewHealthCsv(text, measures, labs, today = isoDate()) {
 
 const KEY = 'atlet.state.v1';
 const BACKUP_KEY = 'atlet.backup.v1';
+const INSTALL_KEY = 'atlet.firstInstall.v1';
+let checkLegacyInstall = false;
 const portraitSlots = ['portrait','freePortrait'];
 const SCHEMA_VERSION = 1;
 
@@ -6221,6 +6232,7 @@ function defaultSettings() {
 function defaultState() {
   return {
     v: SCHEMA_VERSION,
+    firstInstallDate: isoDate(),
     settings: defaultSettings(),
     customExercises: [],
     programs: [],
@@ -6279,10 +6291,19 @@ function safeParse(raw) {
   }
 }
 
+function installFromMetadata(data) {
+  // В старых версиях встроенные программы создавались при первом запуске.
+  // Их дата не зависит от того, за сколько лет были импортированы шаги и замеры.
+  const presets = !validInstallDate(data?.firstInstallDate) && Array.isArray(data?.programs)
+    ? data.programs.filter(p => p?.preset && Number.isFinite(p.createdAt)).map(p => isoDate(p.createdAt)) : [];
+  return earliestInstallDate(data?.firstInstallDate, ...presets);
+}
+
 function migrate(data) {
   if (!data || typeof data !== 'object') return defaultState();
   const base = defaultState();
   const next = deepMerge(base, data);
+  next.firstInstallDate = installFromMetadata(data);
   next.settings = { ...base.settings, ...(data.settings || {}) };
   if (next.settings.character) {
     const original=next.settings.character;
@@ -6346,7 +6367,31 @@ function load() {
   } else {
     state = defaultState();
   }
+  let saved;
+  try { saved = localStorage.getItem(INSTALL_KEY); } catch {}
+  checkLegacyInstall = !!parsed && !validInstallDate(saved) && !validInstallDate(parsed.firstInstallDate);
+  state.firstInstallDate = earliestInstallDate(state.firstInstallDate, saved, globalThis.atletInstalledOn);
+  if (saved !== state.firstInstallDate) rememberInstallDate();
   return state;
+}
+
+function rememberInstallDate() {
+  try { localStorage.setItem(INSTALL_KEY, state.firstInstallDate); } catch {}
+}
+
+// Синхронизация старых версий убирала createdAt у встроенных программ.
+// Один раз при обновлении ищем эту отметку в локальной копии до обмена.
+async function recoverFirstInstall() {
+  if (!checkLegacyInstall) return false;
+  checkLegacyInstall = false;
+  const raw = await readImportBackup('before-cloud').catch(() => null);
+  if (!raw) return false;
+  const date = installFromMetadata(safeParse(raw));
+  if (date >= state.firstInstallDate) return false;
+  state.firstInstallDate = date;
+  rememberInstallDate();
+  save({ immediate: true });
+  return true;
 }
 
 function persistNow() {
@@ -6412,14 +6457,16 @@ function emit(type, detail) {
 function replaceState(next) {
   const previous = state;
   state = migrate(next);
+  state.firstInstallDate = earliestInstallDate(previous.firstInstallDate, state.firstInstallDate);
   if (!save({ immediate: true })) { state = previous; throw new Error(storageStatus.error); }
+  rememberInstallDate();
   lastUndo = null;
 }
 
 async function resetAll() {
   await clearPhotoStorage();
   lastUndo = null;
-  state = defaultState();
+  state = { ...defaultState(), firstInstallDate: state.firstInstallDate };
   try {
     localStorage.removeItem(KEY);
     localStorage.removeItem(BACKUP_KEY);
@@ -7606,9 +7653,9 @@ function sportBreakdown(fromIso, toIso = isoDate(new Date())) {
 const clamp$1 = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** Лучший расчётный максимум по каждому упражнению (за всё время) */
-function bestE1rmMap() {
+function bestE1rmMap(workouts = finishedWorkouts()) {
   const best = {};
-  for (const w of finishedWorkouts()) {
+  for (const w of workouts) {
     for (const it of w.items || []) {
       for (const s of it.sets || []) {
         if (!s.done) continue;
@@ -7717,8 +7764,7 @@ function sportNameSafe(ex) {
 }
 
 /** Статистика по мышцам с учётом интенсивности */
-function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 0, bins = null } = {}) {
-  const best = bestE1rmMap();
+function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 0, bins = null, periodBest = false } = {}) {
   const out = {};
   for (const m of MUSCLES) {
     out[m] = {
@@ -7731,6 +7777,7 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 
     const d = w.date || isoDate(w.startedAt);
     return d >= fromIso && d <= toIso;
   });
+  const best = bestE1rmMap(periodBest ? list : undefined);
   for (const w of list) {
     const d = w.date || isoDate(w.startedAt);
     const index = bins?.findIndex(bin => bin.from <= d && d <= bin.to);
@@ -14623,7 +14670,9 @@ const PROGRESS_PERIODS = [
 
 function progressRange(period, to = isoDate(new Date())) {
   const config = PROGRESS_PERIODS.find(p => p.id === period) || PROGRESS_PERIODS[1];
-  const from = config.id === 'all' ? historyStart() : isoDate(addDays(parseDate(to), 1 - config.days));
+  const from = config.id === 'all'
+    ? earliestInstallDate(state.firstInstallDate, state.settings.earlierInstallDate, to)
+    : isoDate(addDays(parseDate(to), 1 - config.days));
   return { from, to, days: Math.max(1, daysBetween(parseDate(from), parseDate(to)) + 1), label: config.label };
 }
 
@@ -15204,7 +15253,7 @@ function renderHealth({from, to, steps, endurance, total, progressPanels}) {
     <div class="health-note">* Доля цели по зачётным минутам. Активность по записям дневника. Дни без записей дают 0. Выполнение целей не исключает отклонений в анализах.</div>
     ${guideMarkup(age, settings.gender)}
     ${healthButton('new','+ Добавить анализ',true)}
-    ${resultRows || '<div class="health-note">За период анализов нет. Для старых результатов выберите «Всё».</div>'}
+    ${resultRows || '<div class="health-note">За выбранный период анализов нет.</div>'}
     <div class="health-note">Сравнение по границам бланка не является диагнозом. Для динамики лучше использовать одну лабораторию. При подключении личного облака анализы и замеры синхронизируются, включая изменения и удаления. Они также входят в резервную копию.</div>
     <button class="link" data-action="cloud-sync">Синхронизация с личным облаком</button>
     ${actions}${healthButton('export','Скачать замеры и анализы за период')}`);
@@ -15313,7 +15362,7 @@ function importHealthSheet(from) {
       source = text;
       const batch = parse();
       preview.innerHTML = `<b>Новых значений · ${batch.preview.length}</b> · повторов · ${batch.duplicates}
-        ${batch.preview.some(r => r.date < from) ? '<p>Для старых дат выберите период «Всё».</p>' : ''}
+        ${batch.preview.some(r => r.date < from) ? '<p>Часть записей датирована раньше выбранного периода. Они сохранятся в дневнике.</p>' : ''}
         ${batch.preview.slice(0,30).map(r => `<p>${healthDay(r.date)} · ${r.label}<br><b>${healthValue(r.value)} ${r.unit === 'текст' ? '' : r.unit}</b> ${r.low != null || r.high != null ? labCaption(r) : ''}</p>`).join('')}
         ${batch.preview.length > 30 ? 'Показаны первые 30 значений' : ''}`;
       apply.disabled = !batch.preview.length;
@@ -15378,7 +15427,7 @@ function renderProgress() {
   const lastM = measurements[measurements.length - 1];
   const isWeek = period === 'week';
   const mTarget = muscleTarget(period, periodDays);
-  const mStats = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10) }).map((s) => {
+  const mStats = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10), periodBest: period === 'all' }).map((s) => {
     return {
       ...s,
       ...muscleProgress(s.sessionsEff, period, periodDays),
@@ -15386,7 +15435,7 @@ function renderProgress() {
   });
   const original=savedOriginal();
   const mMap = Object.fromEntries(mStats.map((s) => [s.muscle, s.pct]));
-  const sports = sportBreakdown(from, isoDate(new Date()));
+  const sports = sportBreakdown(from, to);
   const endurance = enduranceStats(from, to);
   const steps = stepsInRange(from, to, stepGoal);
   const stepPct = steps.pct;
@@ -15400,7 +15449,11 @@ function renderProgress() {
       <div class="segmented">
         ${PROGRESS_PERIODS.map((p) => `<button data-period="${p.id}" class="${period === p.id ? 'is-on' : ''}">${p.label}</button>`).join('')}
       </div>
-      <div class="tiny" style="margin-top:8px">${fmtDate(from)} — ${fmtDate(to)} · общий период аналитики</div>
+      ${period === 'all'
+        ? `<button class="row tiny" data-first-install style="margin-top:4px;min-height:36px;text-align:left" aria-label="Уточнить дату первой установки">
+            <span>С первой установки · ${installDay(from)} — ${installDay(to)}</span>${icon('edit', 14)}
+          </button>`
+        : `<div class="tiny" style="margin-top:8px">${fmtDate(from)} — ${fmtDate(to)} · общий период аналитики</div>`}
     </div>
 
     <div class="pad activity-panels">
@@ -15651,6 +15704,7 @@ function renderProgress() {
       document.querySelector('[data-edit-original]')?.addEventListener('click',()=>openOriginalEditor(original.model,mMap));
       mountAnatomy360(document,mMap,'goal',original,openMuscleSheet);
       autoSyncSteps();
+      document.querySelector('[data-first-install]')?.addEventListener('click', () => editFirstInstall(from));
       for (const panel of document.querySelectorAll('[data-progress-panel]')) {
         panel.addEventListener('toggle', () => {
           if (panel.open) progressPanels.add(panel.dataset.progressPanel);
@@ -15759,6 +15813,35 @@ function mountMuscleComparison(root,original,muscle,periods) {
   retry.addEventListener('click',paint);
 }
 
+function installDay(day) {
+  return day.split('-').reverse().join('.');
+}
+
+async function editFirstInstall(from) {
+  const detected = state.firstInstallDate;
+  const value = await promptDialog({
+    title: 'Первая установка Атлета',
+    label: `Самая ранняя отметка на устройствах — ${installDay(detected)}. Если вы установили приложение раньше, укажите дату. Чтобы вернуть автоматический расчёт, очистите поле.`,
+    value: from, inputType: 'date',
+  });
+  if (value === null) return;
+  if (value && (!validInstallDate(value) || value > detected)) {
+    toast('Укажите дату не позднее ' + installDay(detected));
+    return;
+  }
+  const previous = state.settings.earlierInstallDate;
+  if (value && value < detected) state.settings.earlierInstallDate = value;
+  else delete state.settings.earlierInstallDate;
+  if (!save({ immediate: true })) {
+    if (previous) state.settings.earlierInstallDate = previous;
+    else delete state.settings.earlierInstallDate;
+    toast('Дата не сохранилась');
+    return;
+  }
+  stepsDaysLimit = 30;
+  refresh();
+}
+
 function openMuscleSheet(muscle) {
   const isWeek = period === 'week';
   const { from, to, days } = progressRange(period);
@@ -15766,7 +15849,7 @@ function openMuscleSheet(muscle) {
   const prevTo = isoDate(addDays(parseDate(from), -1));
   const prevFrom = isoDate(addDays(parseDate(from), -days));
 
-  const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10) }).find((x) => x.muscle === muscle);
+  const cur = muscleSessionStats(from, to, { decayDays: isWeek ? 7 : 0, bins: periodBins(from, to, 10), periodBest: period === 'all' }).find((x) => x.muscle === muscle);
   const prev = period==='all' ? null :
     muscleSessionStats(prevFrom, prevTo, { decayDays: isWeek ? 7 : 0 }).find((x) => x.muscle === muscle);
   const eff = cur.sessionsEff || 0;
@@ -16105,13 +16188,14 @@ function seedDemo() {
 /* ===== js\cloud-records.js ===== */
 
 
+
 // Only diary fields cross devices. Timer, active session and connection
 // credentials are properties of the current device.
 const recordLists = ['workouts','measurements','photos','programs','customExercises'];
 const sharedFields = [
   'name','height','weight','gender','birthYear','unit','weeklyGoal','stepsGoal',
   'enduranceGoal','muscleWeeklyGoal','muscleMonthlyGoal','character','altCharacter',
-  'profileHeightDate','profileWeightDate','profileFallback','e1rmFormula','classicMap',
+  'profileHeightDate','profileWeightDate','profileFallback','e1rmFormula','classicMap','earlierInstallDate',
 ];
 
 // Same identity as manual entry and CSV. Units and ranges belong to the
@@ -16122,6 +16206,7 @@ function labRecordKey(row) {
 
 function diaryRecords(data) {
   const out = Object.create(null);
+  if (validInstallDate(data.firstInstallDate)) out['install/' + data.firstInstallDate] = true;
   for (const list of recordLists) for (const item of data[list]) {
     const key = list + '/' + item.id;
     if (out[key]) throw new Error('В дневнике повторяется идентификатор записи. Сделайте резервную копию.');
@@ -16154,6 +16239,9 @@ function recordsToDiary(local, rows) {
     else if (list === 'steps' && /^\d{4}-\d{2}-\d{2}$/.test(id) && Number.isInteger(value) && value >= 0) data.steps[id] = value;
     else if (list === 'settings' && sharedFields.includes(id)) data.settings[id] = value;
     else if (key === 'portrait' || key === 'freePortrait') data[key] = value;
+    else if (list === 'install' && key === 'install/' + id && value === true && validInstallDate(id)) {
+      data.firstInstallDate = earliestInstallDate(data.firstInstallDate, id);
+    }
     else if (key === 'active') [data.activeProgramId,data.programStart] = value;
     else throw new Error('Неизвестный формат дневника. Обновите Атлет.');
   }
@@ -16166,8 +16254,14 @@ function recordsToDiary(local, rows) {
 // On first pairing only, two different non-default versions require a choice.
 function mergeDiary(base, local, remote, defaults, choice) {
   const merged = Object.create(null), conflicts = [];
+  // Дата входит в ключ, поэтому можно выбрать раннюю даже при обмене только отпечатками.
+  let firstInstall;
   for (const key of new Set([...Object.keys(local), ...Object.keys(remote), ...Object.keys(base || {})])) {
     const a = local[key], b = remote[key], previous = base?.[key];
+    if (key.startsWith('install/') && validInstallDate(key.slice(8))) {
+      if ((a || b) && (!firstInstall || key < firstInstall)) firstInstall = key;
+      continue;
+    }
     let take;
     if (a === b) take = a;
     else if (base && a === previous) take = b;
@@ -16184,6 +16278,7 @@ function mergeDiary(base, local, remote, defaults, choice) {
     }
     if (take) merged[key] = take;
   }
+  if (firstInstall) merged[firstInstall] = local[firstInstall] || remote[firstInstall];
   return {merged, conflicts};
 }
 
@@ -16313,7 +16408,10 @@ function startCloud() {
   window.addEventListener('online',resume);
   document.addEventListener('visibilitychange',resume);
   setInterval(resume,45000);
-  resume();
+  recoverFirstInstall().then(changed => {
+    if (changed && ui.view === 'progress' && !topSheet()) refresh();
+    resume();
+  });
 }
 
 function disconnectCloud() {
@@ -16775,7 +16873,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.11 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.12 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -16939,7 +17037,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.11',
+    sub: 'Дневник тренировок v2.17.12',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>

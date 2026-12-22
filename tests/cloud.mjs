@@ -56,6 +56,20 @@ assert.deepEqual(restored.labs,sample.labs);
 assert.deepEqual(recordsToDiary(sample,snapshot.rows).labs,sample.labs);
 assert.equal(restored.settings.restEngine,'web');
 const hashes = await fingerprints(rows);
+// Дата первой установки не зависит от того, какое устройство синхронизируется первым.
+const early = diaryRecords({ ...sample, firstInstallDate:'2020-06-11' });
+const later = diaryRecords({ ...sample, firstInstallDate:'2020-06-17' });
+const oldClient = { ...early };
+delete oldClient['install/2020-06-11'];
+for (const [left, right] of [[early,later],[later,early],[early,oldClient],[oldClient,early]]) {
+  for (const previous of [null, await fingerprints(oldClient), await fingerprints(later)]) {
+    const { merged, conflicts } = mergeDiary(previous, await fingerprints(left), await fingerprints(right), {});
+    assert.deepEqual(conflicts, []);
+    assert.deepEqual(merged, await fingerprints(early));
+    const next = Object.fromEntries(Object.keys(merged).map(k => [k, left[k] ?? right[k]]));
+    assert.equal(recordsToDiary(sample, next).firstInstallDate, '2020-06-11');
+  }
+}
 // A paired 2.14 client has sync metadata but no lab keys. The first
 // exchange preserves unsynced results on both devices and deduplicates.
 const old = Object.assign(Object.create(null),hashes);
