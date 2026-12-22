@@ -8,6 +8,7 @@ import { isoDate } from '../js/utils.js';
 
 globalThis.document = { addEventListener() {} };
 const { default: renderJournal, renderWorkoutDetail } = await import('../js/views/journal.js');
+const { default: renderToday } = await import('../js/views/today.js');
 const month = isoDate(new Date()).slice(0, 7);
 const date = day => `${month}-${String(day).padStart(2, '0')}`;
 const gym = { exerciseId: 'bench-press', sets: [{ done: true, weight: 20, reps: 10 }] };
@@ -37,6 +38,19 @@ assert.ok(html.includes('Тренировок за месяц — 9 · Дней 
 const done = exerciseId => ({ exerciseId, sets: [{ done: true }] });
 const football = done('sport-football');
 const shoulder = done('ohp');
+state.workouts = [
+  { ...workout(1, gym, done('curl'), { ...shoulder, sets: [{ done: false }] }), id: 'lift', name: 'Зал' },
+  { ...workout(1, football), id: 'match', name: 'Футбол' },
+  { ...workout(2, done('sport-equestrian')), id: 'ride', name: 'Конный спорт' },
+];
+for (const list of [renderToday().html, renderJournal().html.split('class="month-block"')[1]]) {
+  const row = id => list.split(`data-action="open-workout" data-id="${id}">`)[1].split('</button>')[0];
+  assert.match(row('lift'), /wo-picture.*data-muscle-zone="chest".*data-muscle-zone="biceps".*list__label.*Зал/s);
+  assert.doesNotMatch(row('lift'), /shoulders|sport-football/);
+  assert.match(row('match'), /wo-picture.*data-photo="sport-football".*list__label.*Футбол/s);
+  assert.doesNotMatch(row('match'), /data-muscle-zone/);
+  assert.match(row('ride'), /data-photo="sport-equestrian"/);
+}
 const days = calendarActivities([
   workout(1, football, football),
   workout(2, gym, shoulder, gym),

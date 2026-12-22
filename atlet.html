@@ -2706,6 +2706,12 @@ html.timer-alert .rest-pill {
 }
 .wo-picture .cal-art { font-size: 60px; }
 .wo-picture .cal-art > * { min-width: 0; flex: 1; }
+.list__row > .wo-picture {
+  align-self: center;
+  width: 50px;
+  height: 50px;
+}
+.list__row:has(> .wo-picture) { padding-block: 10px; }
 .wo-picture .cal-more {
   top: auto;
   bottom: 1px;
@@ -10406,10 +10412,120 @@ function openStepsSyncSheet() {
   return sh;
 }
 
+/* ===== js\views\calendar-activity.js ===== */
+
+
+
+
+
+
+// Порядок кадров на общей фотографии 5 × 5, слева направо.
+const calendarPhotos = [
+  'sport-football', 'sport-volleyball', 'sport-basketball', 'sport-tennis', 'sport-table-tennis',
+  'sport-badminton', 'sport-hockey', 'sport-swimming', 'sport-running', 'sport-cycling',
+  'sport-equestrian', 'sport-cross-country-skiing', 'sport-skiing', 'sport-martial', 'sport-gym-dance',
+  'sport-hiking', 'sport-yoga', 'sport-other', 'treadmill', 'walking-treadmill',
+  'bike', 'rower', 'elliptical', 'jump-rope', 'sprint',
+];
+
+function calendarActivities(workouts, month = '') {
+  return groupActivities(workouts, w => {
+    const date = w.date || isoDate(w.startedAt);
+    return date.startsWith(month) ? date : null;
+  });
+}
+
+function groupActivities(workouts, keyFor) {
+  const catalog = new Map(allExercises().map(ex => [ex.id, ex]));
+  const groups = new Map();
+  for (const w of workouts) {
+    if (!w.finishedAt) continue;
+    const key = keyFor(w);
+    if (key == null) continue;
+    const day = groups.get(key) || { workouts: [], muscles: new Set(), symbols: new Map(), sport: false, gym: false };
+    day.workouts.push(w);
+    const items = w.items || [];
+    // Старые импорты без признака done сохраняем. Явно пропущенные подходы не учитываем.
+    for (const item of items) {
+      const sets = item.sets || [];
+      if (sets.some(set => 'done' in set) && !sets.some(set => set.done)) continue;
+      const ex = catalog.get(item.exerciseId);
+      const sport = isSport(ex || { id: item.exerciseId });
+      if (sport) day.sport = true;
+      else day.gym = true;
+      if (!ex) continue;
+      const symbol = calendarPhotos.includes(ex.id) ? ex.id : sport ? 'sport-other' : '';
+      if (symbol) day.symbols.set(ex.id, { symbol, name: ex.name });
+      else for (const key of muscleGroups(ex).main) day.muscles.add(key);
+    }
+    groups.set(key, day);
+  }
+  return groups;
+}
+
+function workoutPicture(w, activity) {
+  if (!activity) return '';
+  const label = activityNames(activity);
+  const attrs = label && label !== w.name
+    ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
+  return `<span class="wo-picture" ${attrs}>${activityPicture(activity)}</span>`;
+}
+
+function workoutRows(workouts, renderRow) {
+  // В один день может быть несколько разных тренировок.
+  const activities = groupActivities(workouts, w => w);
+  return workouts.map(w => renderRow(w, workoutPicture(w, activities.get(w)))).join('');
+}
+
+function activityNames(day) {
+  return [...day.symbols.values()].map(item => item.name)
+    .concat([...day.muscles].map(key => MUSCLE_LABEL[key])).join(', ');
+}
+
+function symbolImage(item) {
+  const index = calendarPhotos.indexOf(item.symbol);
+  const x = (index % 5) * 25;
+  const y = Math.floor(index / 5) * 25;
+  return `<span class="cal-symbol" data-photo="${item.symbol}" style="background-position:${x}% ${y}%"></span>`;
+}
+
+// В списках выбирают вид спорта, а в разборе нагрузки смотрят мышцы.
+function activityThumb(ex, interactive = false) {
+  if (!isSport(ex)) return muscleThumb(ex, interactive);
+  const symbol = calendarPhotos.includes(ex.id) ? ex.id : 'sport-other';
+  const image = `<span class="muscle-thumb" aria-hidden="true">${symbolImage({ symbol })}</span>`;
+  if (!interactive) return image;
+  return `<button type="button" class="muscle-open" data-action="exercise-muscles" data-id="${escapeHtml(ex.id)}"
+    aria-label="Показать мышцы · ${escapeHtml(ex.name)}">${image}</button>`;
+}
+
+function activityPicture(day) {
+  const symbols = [...day.symbols.values()];
+  const muscles = [...day.muscles];
+  const muscle = muscles.length ? musclePicture(muscles.slice(0, 4)) : '';
+  const count = muscle ? 1 : 2;
+  const images = symbols.slice(0, count).map(symbolImage).join('') + muscle;
+  const more = Math.max(0, symbols.length - count) + Math.max(0, muscles.length - 4);
+  return `<span class="cal-art" aria-hidden="true">${images || musclePicture(['equipment'])}</span>${more > 0 ? `<small class="cal-more" aria-hidden="true">+${more}</small>` : ''}`;
+}
+
+function activityLegend(days) {
+  const entries = new Map();
+  for (const day of days) {
+    for (const [id, item] of day.symbols) entries.set(id, [symbolImage(item), item.name]);
+    for (const key of day.muscles) entries.set(key, [musclePicture([key]), MUSCLE_LABEL[key]]);
+  }
+  if (!entries.size) return '';
+  return `<div class="cal-key">${[...entries.values()].map(([image, label]) =>
+    `<span class="cal-key__item"><span aria-hidden="true">${image}</span>${escapeHtml(label)}</span>`
+  ).join('')}</div>`;
+}
+
 /* ===== js\views\today.js ===== */
 /* ============================================================
    Экран «Сегодня»
    ============================================================ */
+
 
 
 
@@ -10562,7 +10678,7 @@ function renderToday() {
   if (recent.length) {
     body += `<div class="section-title"><h2>Недавние тренировки</h2><button class="link" data-action="go" data-view="journal">Все</button></div>
     <section class="pad"><div class="card list">
-      ${recent.map(recentRow).join('')}
+      ${workoutRows(recent, recentRow)}
     </div></section>`;
   } else if (!session) {
     body += `<section style="margin-top:14px">${emptyState({
@@ -10582,10 +10698,10 @@ function renderToday() {
   };
 }
 
-function recentRow(w) {
+function recentRow(w, picture) {
   return `<button class="list__row" data-action="open-workout" data-id="${w.id}">
-    <span class="list__icon">${icon('dumbbell', 17)}</span>
-    <span class="grow">
+    ${picture}
+    <span class="grow" style="min-width:0">
       <span class="list__label ellipsis" style="display:block">${esc(w.name)}</span>
       <span class="list__sub">${relDay(w.date)} · ${fmtMinutes(workoutDuration(w))} · ${fmtVolume(workoutVolume(w))}</span>
     </span>
@@ -10664,94 +10780,6 @@ function openSystemTimerSetup({ transfer = false } = {}) {
     toast(engine === 'iphone' ? 'Отдых будет запускаться в «Часах»' : 'Включён таймер в «Атлете»');
   });
   return sh;
-}
-
-/* ===== js\views\calendar-activity.js ===== */
-
-
-
-
-
-
-// Порядок кадров на общей фотографии 5 × 5, слева направо.
-const calendarPhotos = [
-  'sport-football', 'sport-volleyball', 'sport-basketball', 'sport-tennis', 'sport-table-tennis',
-  'sport-badminton', 'sport-hockey', 'sport-swimming', 'sport-running', 'sport-cycling',
-  'sport-equestrian', 'sport-cross-country-skiing', 'sport-skiing', 'sport-martial', 'sport-gym-dance',
-  'sport-hiking', 'sport-yoga', 'sport-other', 'treadmill', 'walking-treadmill',
-  'bike', 'rower', 'elliptical', 'jump-rope', 'sprint',
-];
-
-function calendarActivities(workouts, month = '') {
-  const catalog = new Map(allExercises().map(ex => [ex.id, ex]));
-  const days = new Map();
-  for (const w of workouts) {
-    if (!w.finishedAt) continue;
-    const date = w.date || isoDate(w.startedAt);
-    if (!date.startsWith(month)) continue;
-    const day = days.get(date) || { workouts: [], muscles: new Set(), symbols: new Map(), sport: false, gym: false };
-    day.workouts.push(w);
-    const items = w.items || [];
-    // Старые импорты без признака done сохраняем. Явно пропущенные подходы не учитываем.
-    for (const item of items) {
-      const sets = item.sets || [];
-      if (sets.some(set => 'done' in set) && !sets.some(set => set.done)) continue;
-      const ex = catalog.get(item.exerciseId);
-      const sport = isSport(ex || { id: item.exerciseId });
-      if (sport) day.sport = true;
-      else day.gym = true;
-      if (!ex) continue;
-      const symbol = calendarPhotos.includes(ex.id) ? ex.id : sport ? 'sport-other' : '';
-      if (symbol) day.symbols.set(ex.id, { symbol, name: ex.name });
-      else for (const key of muscleGroups(ex).main) day.muscles.add(key);
-    }
-    days.set(date, day);
-  }
-  return days;
-}
-
-function activityNames(day) {
-  return [...day.symbols.values()].map(item => item.name)
-    .concat([...day.muscles].map(key => MUSCLE_LABEL[key])).join(', ');
-}
-
-function symbolImage(item) {
-  const index = calendarPhotos.indexOf(item.symbol);
-  const x = (index % 5) * 25;
-  const y = Math.floor(index / 5) * 25;
-  return `<span class="cal-symbol" data-photo="${item.symbol}" style="background-position:${x}% ${y}%"></span>`;
-}
-
-// В списках выбирают вид спорта, а в разборе нагрузки смотрят мышцы.
-function activityThumb(ex, interactive = false) {
-  if (!isSport(ex)) return muscleThumb(ex, interactive);
-  const symbol = calendarPhotos.includes(ex.id) ? ex.id : 'sport-other';
-  const image = `<span class="muscle-thumb" aria-hidden="true">${symbolImage({ symbol })}</span>`;
-  if (!interactive) return image;
-  return `<button type="button" class="muscle-open" data-action="exercise-muscles" data-id="${escapeHtml(ex.id)}"
-    aria-label="Показать мышцы · ${escapeHtml(ex.name)}">${image}</button>`;
-}
-
-function activityPicture(day) {
-  const symbols = [...day.symbols.values()];
-  const muscles = [...day.muscles];
-  const muscle = muscles.length ? musclePicture(muscles.slice(0, 4)) : '';
-  const count = muscle ? 1 : 2;
-  const images = symbols.slice(0, count).map(symbolImage).join('') + muscle;
-  const more = Math.max(0, symbols.length - count) + Math.max(0, muscles.length - 4);
-  return `<span class="cal-art" aria-hidden="true">${images || musclePicture(['equipment'])}</span>${more > 0 ? `<small class="cal-more" aria-hidden="true">+${more}</small>` : ''}`;
-}
-
-function activityLegend(days) {
-  const entries = new Map();
-  for (const day of days) {
-    for (const [id, item] of day.symbols) entries.set(id, [symbolImage(item), item.name]);
-    for (const key of day.muscles) entries.set(key, [musclePicture([key]), MUSCLE_LABEL[key]]);
-  }
-  if (!entries.size) return '';
-  return `<div class="cal-key">${[...entries.values()].map(([image, label]) =>
-    `<span class="cal-key__item"><span aria-hidden="true">${image}</span>${escapeHtml(label)}</span>`
-  ).join('')}</div>`;
 }
 
 /* ===== js\views\group-picker.js ===== */
@@ -11888,7 +11916,7 @@ function renderJournal() {
                 ([ym, ws]) => `<div class="month-block">
             <div class="month-title">${monthLabel(ym)} <span class="muted">· ${ws.length}</span></div>
             <div class="card list">
-              ${ws.map(journalRow).join('')}
+              ${workoutRows(ws, journalRow)}
             </div>
           </div>`
               )
@@ -12018,12 +12046,9 @@ function monthShort(ym) {
   return names[m - 1] + ' ' + String(y).slice(2);
 }
 
-function journalRow(w) {
-  const groups = workoutGroups(w);
-  const main = groups[0];
-  const g = GROUPS[main?.group] || GROUPS.chest;
+function journalRow(w, picture) {
   return `<button class="list__row" data-action="open-workout" data-id="${w.id}">
-    <span class="list__icon" style="background:${g.color}1a;color:${g.color}">${icon('dumbbell', 17)}</span>
+    ${picture}
     <span class="grow" style="min-width:0">
       <span class="list__label ellipsis" style="display:block">${escapeHtml(w.name)}</span>
       <span class="list__sub ellipsis" style="display:block">${weekdayShort(w.date)}, ${fmtDate(w.date)} · ${workoutSets(w)} подх. · ${fmtVolume(workoutVolume(w))}</span>
@@ -12037,7 +12062,7 @@ function openDaySheet(iso, day) {
   sheet({
     title: fmtDate(parseDate(iso)),
     sub: `${count} ${plural(count, 'тренировка', 'тренировки', 'тренировок')}`,
-    body: `${activityLegend([day])}<div class="card list">${day.workouts.map(journalRow).join('')}</div>`,
+    body: `${activityLegend([day])}<div class="card list">${workoutRows(day.workouts, journalRow)}</div>`,
   });
 }
 
@@ -12080,15 +12105,12 @@ function renderWorkoutDetail(params) {
   const dur = workoutDuration(w);
   const [activity] = calendarActivities([w]).values();
   const sports = activity ? [...activity.symbols.values()].filter(item => isSportExercise(item.symbol)) : [];
-  const label = activity && activityNames(activity);
-  const pictureAttrs = label && label !== w.name
-    ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
 
   const body = `
     <div class="pad wo-detail">
       <div class="card card--pad">
         <div class="row wo-heading">
-          ${activity ? `<span class="wo-picture" ${pictureAttrs}>${activityPicture(activity)}</span>` : ''}
+          ${workoutPicture(w, activity)}
           <div class="grow">
             <div class="h2">${escapeHtml(w.name)}</div>
             <div class="wo-meta">
@@ -16719,7 +16741,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.9 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.10 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -16883,7 +16905,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.9',
+    sub: 'Дневник тренировок v2.17.10',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
