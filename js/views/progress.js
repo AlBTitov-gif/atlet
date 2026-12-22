@@ -3,6 +3,7 @@
    ============================================================ */
 import { state } from '../store.js';
 import { musclePicture, muscleThumb } from './exercise-muscles.js';
+import { activityThumb } from './calendar-activity.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, num, fmt, fmtVolume, fmtMinutes, fmtDate, fmtDateShort, fmtWeight, isoDate, addDays,
@@ -213,7 +214,7 @@ export default function renderProgress() {
           ${sports
             .map(
               (sp) => `<div class="gbar">
-                ${muscleThumb(exerciseById(sp.id), true)}
+                ${activityThumb(exerciseById(sp.id), true)}
                 <span class="gbar__label" style="width:auto;flex:1">${escapeHtml(sp.name)}</span>
                 <span class="gbar__val num" style="width:auto">${fmtMinutes(sp.minutes * 60)}</span>
                 <span class="badge" style="margin-left:8px">${sp.sessions}</span>
@@ -234,7 +235,7 @@ export default function renderProgress() {
           ${top
             .map((t) => {
               return `<button class="list__row" data-action="open-exercise" data-id="${t.exerciseId}">
-                ${muscleThumb(exerciseById(t.exerciseId))}
+                ${activityThumb(exerciseById(t.exerciseId))}
                 <span class="grow"><span class="list__label ellipsis" style="display:block">${escapeHtml(t.name)}</span><span class="list__sub">${t.sessions} ${plural(t.sessions, 'тренировка', 'тренировки', 'тренировок')} · ${t.sets} подх. · макс ${fmt(t.best)} кг</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;
