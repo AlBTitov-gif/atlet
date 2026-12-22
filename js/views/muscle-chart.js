@@ -1,5 +1,6 @@
 import { fmt, plural } from '../utils.js';
 import { MUSCLE_LABEL } from '../muscles.js';
+import { musclePicture } from './exercise-muscles.js';
 
 const chartMetrics = { goal: 'Цель, %', sets: 'Подходы', volume: 'Объём, кг' };
 let selectedGroup = '';
@@ -68,9 +69,10 @@ function chartPlot(row, target, weekly, metric) {
 
 export function muscleChart(rows, target, weekly) {
   const row = rows.find(r => r.muscle === selectedGroup) || rows.reduce((a, b) => b.sessionsEff > a.sessionsEff ? b : a);
-  return `<div class="h3">Динамика нагрузки</div>
-    ${rows.length > 1 ? `<select class="select" aria-label="Группа мышц" data-trend-group>${rows.map(r =>
-      `<option value="${r.muscle}" ${r === row ? 'selected' : ''}>${MUSCLE_LABEL[r.muscle]}</option>`).join('')}</select>` : ''}
+  const photo = `<span class="progress-photo" data-trend-photo aria-hidden="true">${musclePicture([row.muscle])}</span>`;
+  return `<div class="row h3">${rows.length === 1 ? photo : ''}Динамика нагрузки</div>
+    ${rows.length > 1 ? `<div class="row">${photo}<select class="select grow" aria-label="Группа мышц" data-trend-group>${rows.map(r =>
+      `<option value="${r.muscle}" ${r === row ? 'selected' : ''}>${MUSCLE_LABEL[r.muscle]}</option>`).join('')}</select></div>` : ''}
     <div class="segmented">${Object.entries(chartMetrics).map(([id, title]) =>
       `<button data-trend-metric="${id}" class="${id === selectedMetric ? 'is-on' : ''}" aria-pressed="${id === selectedMetric}">${title}</button>`).join('')}
     </div>
@@ -85,6 +87,7 @@ export function mountMuscleChart(root, rows, target, weekly) {
   let metric = selectedMetric;
   select?.addEventListener('change', () => {
     selectedGroup = select.value;
+    root.querySelector('[data-trend-photo]').innerHTML = musclePicture([selectedGroup]);
     plot.innerHTML = chartPlot(current(), target, weekly, metric);
   });
   const buttons = root.querySelectorAll('[data-trend-metric]');

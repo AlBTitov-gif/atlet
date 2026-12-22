@@ -243,21 +243,31 @@
 }
 .bm-row {
   display: grid;
-  grid-template-columns: 8px 1fr auto auto;
+  grid-template-columns: 44px minmax(0, 1fr) max-content;
   align-items: center;
-  column-gap: 8px;
-  row-gap: 2px;
-  padding: 4px 0;
+  column-gap: 12px;
 }
-.bm-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  grid-row: span 1;
+@supports (grid-template-columns: subgrid) {
+  .bodymap-legend {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) max-content;
+    column-gap: 12px;
+  }
+  .bm-row { grid-column: 1 / -1; grid-template-columns: subgrid; }
 }
-.bm-name {
-  font-size: 13px;
-  color: var(--text-2);
+.progress-photo {
+  display: block;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.bm-values {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+  min-width: 46px;
 }
 .bm-pct {
   font-size: 13px;
@@ -266,22 +276,17 @@
   font-variant-numeric: tabular-nums;
 }
 .bm-track {
-  grid-column: 2 / -1;
-  height: 4px;
-  border-radius: 2px;
+  height: 9px;
+  border-radius: 6px;
   background: var(--surface-3);
   overflow: hidden;
 }
 .bm-fill {
   display: block;
   height: 100%;
-  border-radius: 2px;
+  border-radius: inherit;
   opacity: 0.9;
   transition: width 0.5s var(--ease-out);
-}
-.bm-row--sport .bm-name {
-  color: var(--text);
-  font-weight: 600;
 }
 
 /* выбор спорта */
@@ -589,7 +594,7 @@
   width: 100%;
   border: 0;
   background: none;
-  padding: 6px 0;
+  padding: 3px 0;
   text-align: left;
   font: inherit;
   color: inherit;
@@ -600,9 +605,7 @@
 }
 .bm-count {
   font-size: 11px;
-  color: var(--text-3);
-  min-width: 30px;
-  text-align: right;
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
 /* свод по мышце */
