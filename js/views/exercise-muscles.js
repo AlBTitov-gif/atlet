@@ -24,7 +24,7 @@ for (const angle of [0, 180]) {
   }
 }
 
-function muscleGroups(ex) {
+export function muscleGroups(ex) {
   const entries = Object.entries(exerciseMuscles(ex)).filter(([key, weight]) => projections.has(key) && weight > 0);
   entries.sort((a, b) => b[1] - a[1]);
   const main = [], extra = [];
@@ -45,6 +45,20 @@ function figures(main, extra = []) {
     }).join('');
     return layers ? `<span class="muscle-figure muscle-figure--${view}">${layers}</span>` : '';
   }).join('');
+}
+
+// В календаре несколько основных мышц могут делить один ракурс.
+export function musclePicture(keys) {
+  const sides = ['front', 'back'].map(view => {
+    const visible = keys.filter(key => projections.get(key)?.view === view);
+    if (!visible.length) return '';
+    const lower = visible.filter(key => ['glutes', 'hamstrings', 'quads', 'calves'].includes(key));
+    let focus = visible[0];
+    if (lower.length && visible.length > 1) focus = lower.length === visible.length ? 'legs' : 'body';
+    else if (visible.includes('forearms')) focus = 'forearms';
+    return `<span class="muscle-thumb" data-focus="${focus}">${figures(visible)}</span>`;
+  });
+  return `<span class="cal-muscles">${sides.join('')}</span>`;
 }
 
 export function muscleThumb(ex, interactive = false) {

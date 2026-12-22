@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { calendarActivities, activityNames, activityPicture, activityLegend } from '../js/views/calendar-activity.js';
+import { SPORTS } from '../js/sports.js';
+import { baseExercises } from '../js/exercises.js';
 import { state } from '../js/store.js';
 import { isoDate } from '../js/utils.js';
 
@@ -30,4 +33,45 @@ assert.doesNotMatch(cell(6), /data-activity/);
 assert.match(cell(7), /data-activity="gym"/);
 assert.match(cell(8), /data-activity="sport"/);
 assert.ok(html.includes('Тренировок за месяц — 9 · Дней с занятиями — 7'));
+const done = exerciseId => ({ exerciseId, sets: [{ done: true }] });
+const football = done('sport-football');
+const shoulder = done('ohp');
+const days = calendarActivities([
+  workout(1, football, football),
+  workout(2, gym, shoulder, gym),
+  workout(3, football), workout(3, shoulder, gym),
+  workout(4, gym, { ...shoulder, sets: [{ done: false }] }),
+  workout(5, football, sport, done('sport-basketball')),
+  workout(6, { exerciseId: 'squat', sets: [{ reps: 6 }] }),
+  workout(7, { ...gym, sets: [{ done: false }] }),
+  { ...workout(8, gym), finishedAt: null },
+  workout(9, done('curl'), done('pushdown')),
+  { ...workout(10, gym), date: '1999-01-01' },
+], month);
+const art = n => activityPicture(days.get(date(n)));
+assert.equal(days.size, 8);
+assert.equal(art(1).match(/⚽/gu).length, 1);
+assert.doesNotMatch(art(1), /muscle-zone/);
+assert.equal(activityNames(days.get(date(2))), 'Грудь, Плечи');
+assert.equal(art(2).match(/data-muscle-zone="chest"/g).length, 1);
+assert.match(art(2), /data-muscle-zone="shoulders"/);
+assert.doesNotMatch(art(2), /triceps/);
+assert.match(art(3), /⚽/u);
+assert.match(art(3), /data-muscle-zone="chest"/);
+assert.equal(activityNames(days.get(date(4))), 'Грудь');
+assert.match(art(5), /\+1/);
+assert.match(activityLegend([days.get(date(5))]), /Баскетбол/);
+assert.match(art(6), /quads/);
+assert.doesNotMatch(art(7), /data-muscle-zone/);
+assert.match(art(9), /figure--front.*figure--back/);
+const symbols = new Set();
+for (const ex of [...SPORTS, ...baseExercises()]) {
+  const day = calendarActivities([workout(1, done(ex.id))]).get(date(1));
+  assert.ok(activityNames(day), ex.name);
+  if (ex.id.startsWith('sport-')) symbols.add(day.symbols.get(ex.id).symbol);
+}
+assert.equal(symbols.size, SPORTS.length);
+state.customExercises = [{ id: 'my-lift', group: 'chest', custom: true }];
+assert.match(activityPicture(calendarActivities([workout(1, done('my-lift'))]).get(date(1))), /chest/);
+console.log('PASS: calendar pictures for every exercise and sport, mixed dates, primary muscles, legacy and custom entries');
 console.log('PASS: journal distinguishes gym, sport, mixed days, skipped sets and unfinished workouts');

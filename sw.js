@@ -85,6 +85,7 @@ const CORE = [
   './js/views/summary.js',
   './js/views/programs.js',
   './js/views/journal.js',
+  './js/views/calendar-activity.js',
   './js/views/muscle-chart.js',
   './js/views/progress.js',
   './js/views/profile.js',

@@ -202,7 +202,10 @@ action('open-session', () => {
 });
 action('open-program', (el) => navigate('program', { id: el.dataset.id }));
 action('edit-program', (el) => navigate('program-edit', { id: el.dataset.id }));
-action('open-workout', (el) => navigate('workout', { id: el.dataset.id }));
+action('open-workout', (el) => {
+  closeSheets();
+  navigate('workout', { id: el.dataset.id });
+});
 action('open-exercise', (el) => {
   closeSheets();
   navigate('exercise', { id: el.dataset.id });

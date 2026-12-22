@@ -1,0 +1,76 @@
+import { allExercises } from '../analytics.js';
+import { isSport } from '../sports.js';
+import { MUSCLE_LABEL } from '../muscles.js';
+import { escapeHtml, isoDate } from '../utils.js';
+import { icon } from '../icons.js';
+import { muscleGroups, musclePicture } from './exercise-muscles.js';
+
+// Системные цветные пиктограммы доступны и в автономном файле.
+const activitySymbols = new Map(Object.entries({
+  'sport-football': '⚽', 'sport-volleyball': '🏐', 'sport-basketball': '🏀',
+  'sport-tennis': '🎾', 'sport-table-tennis': '🏓', 'sport-badminton': '🏸',
+  'sport-hockey': '🏒', 'sport-swimming': '🏊', 'sport-running': '🏃',
+  'sport-cycling': '🚴', 'sport-equestrian': '🏇', 'sport-cross-country-skiing': '🎿',
+  'sport-skiing': '⛷️', 'sport-martial': '🥊', 'sport-gym-dance': '💃',
+  'sport-hiking': '🥾', 'sport-yoga': '🧘', 'sport-other': '🏅',
+  treadmill: '👟', 'walking-treadmill': '🚶', bike: '🚲', rower: '🚣',
+  elliptical: '💓', 'jump-rope': '➰', sprint: '🏁',
+}));
+
+export function calendarActivities(workouts, month = '') {
+  const catalog = new Map(allExercises().map(ex => [ex.id, ex]));
+  const days = new Map();
+  for (const w of workouts) {
+    if (!w.finishedAt) continue;
+    const date = w.date || isoDate(w.startedAt);
+    if (!date.startsWith(month)) continue;
+    const day = days.get(date) || { workouts: [], muscles: new Set(), symbols: new Map(), sport: false, gym: false };
+    day.workouts.push(w);
+    const items = w.items || [];
+    // Старые импорты без признака done сохраняем. Явно пропущенные подходы не учитываем.
+    for (const item of items) {
+      const sets = item.sets || [];
+      if (sets.some(set => 'done' in set) && !sets.some(set => set.done)) continue;
+      const ex = catalog.get(item.exerciseId);
+      const sport = isSport(ex || { id: item.exerciseId });
+      if (sport) day.sport = true;
+      else day.gym = true;
+      if (!ex) continue;
+      const symbol = activitySymbols.get(ex.id) || (sport ? '🏅' : ex.custom && ex.group === 'cardio' ? '💓' : '');
+      if (symbol) day.symbols.set(ex.id, { symbol, name: ex.name });
+      else for (const key of muscleGroups(ex).main) day.muscles.add(key);
+    }
+    days.set(date, day);
+  }
+  return days;
+}
+
+export function activityNames(day) {
+  return [...day.symbols.values()].map(item => item.name)
+    .concat([...day.muscles].map(key => MUSCLE_LABEL[key])).join(', ');
+}
+
+function symbolImage(item) {
+  return `<span class="cal-symbol">${item.symbol}</span>`;
+}
+
+export function activityPicture(day) {
+  const symbols = [...day.symbols.values()];
+  const muscle = day.muscles.size ? musclePicture([...day.muscles]) : '';
+  const count = muscle ? 1 : 2;
+  const images = symbols.slice(0, count).map(symbolImage).join('') + muscle;
+  const more = symbols.length - count;
+  return `<span class="cal-art" aria-hidden="true">${images || icon('dumbbell', 21)}</span>${more > 0 ? `<small class="cal-more" aria-hidden="true">+${more}</small>` : ''}`;
+}
+
+export function activityLegend(days) {
+  const entries = new Map();
+  for (const day of days) {
+    for (const [id, item] of day.symbols) entries.set(id, [symbolImage(item), item.name]);
+    for (const key of day.muscles) entries.set(key, [musclePicture([key]), MUSCLE_LABEL[key]]);
+  }
+  if (!entries.size) return '';
+  return `<div class="cal-key">${[...entries.values()].map(([image, label]) =>
+    `<span class="cal-key__item"><span aria-hidden="true">${image}</span>${escapeHtml(label)}</span>`
+  ).join('')}</div>`;
+}

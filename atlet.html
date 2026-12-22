@@ -2522,7 +2522,7 @@ html.timer-alert .rest-pill {
 }
 .cal__weekdays {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: 4px;
 }
@@ -2536,11 +2536,15 @@ html.timer-alert .rest-pill {
 }
 .cal__grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
 }
 .cal__cell {
-  aspect-ratio: 1;
+  min-width: 0;
+  min-height: 34px;
+  grid-template-rows: 15px auto;
+  line-height: 1;
+  overflow: hidden;
   border-radius: 9px;
   display: grid;
   place-items: center;
@@ -2560,51 +2564,123 @@ html.timer-alert .rest-pill {
 .cal__cell--empty {
   pointer-events: none;
 }
-.cal__cell.is-future {
+.cal__cell.is-future:not(.has-workout) {
   opacity: 0.32;
 }
 .cal__cell.is-today {
   border-color: var(--accent-line);
   color: var(--accent);
 }
-.cal [data-activity] {
-  --gym: rgba(198, 242, 74, var(--lvl, 1));
-  --sport: #63b3ff;
+.cal__cell.has-workout {
+  height: clamp(52px, 14vw, 68px);
+  grid-template-rows: 15px minmax(0, 1fr);
+  color: var(--text);
+  font-weight: 750;
+  background: var(--surface-3);
 }
-.cal [data-activity="gym"] {
-  background: var(--gym);
+.cal__cell[data-activity="gym"] { background: var(--accent-soft); }
+.cal__cell[data-activity="sport"] { background: var(--info-soft); }
+.cal__cell[data-activity="mixed"] { background: linear-gradient(135deg, var(--accent-soft), var(--info-soft)); }
+.cal__cell.has-workout.is-today {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
-.cal [data-activity="sport"] {
-  background: var(--sport);
-}
-.cal [data-activity="mixed"] {
-  background: linear-gradient(135deg, var(--gym) 50%, var(--sport) 50%);
-}
-.cal__legend {
+.cal-date { grid-row: 1; }
+.cal-art, .cal-muscles {
   display: flex;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin-top: 12px;
-  font-size: 12px;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 6px;
+  min-width: 0;
+}
+.cal-art {
+  width: 100%;
+  height: 100%;
+  gap: 1px;
+  font-size: clamp(23px, 6.8vw, 34px);
+}
+.cal-symbol {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  line-height: 1.15;
+  flex: none;
+}
+.cal-art > .cal-symbol:not(:only-child) { font-size: .64em; }
+.cal__cell:has(.cal-symbol):has(.cal-muscles) .cal-date { justify-self: start; padding-left: 1px; }
+.cal__cell:has(.cal-muscles) .cal-symbol {
+  position: absolute;
+  right: 2px;
+  top: 0;
+  font-size: 15px;
+}
+.cal__cell:has(.cal-muscles) .cal-more {
+  background: var(--surface-3);
+  padding: 1px;
+  border-radius: 4px;
+  top: auto;
+  bottom: 1px;
+  right: 1px;
+}
+.cal-art .cal-muscles { width: 100%; max-width: 1.26em; }
+.cal-muscles .muscle-thumb {
+  border-radius: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
+  background: #101010;
+}
+.cal-muscles .muscle-thumb:not(:only-child) {
+  width: 50%;
+  aspect-ratio: 3 / 5;
+}
+.cal-muscles .muscle-thumb:not(:only-child) .muscle-figure { width: 142%; top: 29%; }
+.cal-muscles .muscle-thumb:not(:only-child):is([data-focus="glutes"], [data-focus="legs"], [data-focus="quads"], [data-focus="hamstrings"], [data-focus="calves"]) .muscle-figure { top: -19%; }
+.cal-muscles .muscle-thumb:not(:only-child)[data-focus="body"] .muscle-figure,
+.cal-muscles [data-focus="body"] .muscle-figure { width: 100%; top: 0; }
+.cal-muscles [data-focus="body"]:only-child .muscle-figure { width: 60%; }
+.cal-muscles [data-focus="legs"] .muscle-figure { width: 114%; top: -26%; }
+.cal-muscles [data-muscle-zone="shoulders"] { background: #2dd4bf; }
+.cal-muscles [data-muscle-zone="back"] { background: #5b9dff; }
+.cal-muscles [data-muscle-zone="biceps"], .cal-muscles [data-muscle-zone="triceps"] { background: #ffcd42; }
+.cal-muscles [data-muscle-zone="forearms"] { background: #fc8a43; }
+.cal-muscles [data-muscle-zone="glutes"] { background: #ff76b3; }
+.cal-muscles [data-muscle-zone="core"] { background: #fc8a43; }
+.cal-muscles [data-muscle-zone="quads"], .cal-muscles [data-muscle-zone="hamstrings"] { background: #b59aff; }
+.cal-muscles [data-muscle-zone="calves"] { background: #95cfef; }
+.cal__cell:has(.cal-more) .cal-date { justify-self: start; padding-left: 1px; }
+.cal-more {
+  position: absolute;
+  right: 3px;
+  top: 4px;
+  font-size: 10px;
   color: var(--text-2);
 }
-.cal__legend span {
+.cal-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 12px 0;
+}
+.cal-key__item {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
-.cal__legend i {
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
+.cal-key__item > span {
+  width: 26px;
+  flex: none;
+  text-align: center;
+  font-size: 20px;
 }
-.cal__cell.has-workout {
-  color: #0b0c0f;
-  font-weight: 750;
-}
-.cal__cell.has-workout.is-today {
-  box-shadow: 0 0 0 2px var(--accent-line);
+.cal .cal-key { border-top: 1px solid var(--line); padding-top: 10px; }
+@media (max-width: 360px) {
+  .cal { padding-inline: 7px; }
+  .cal__grid, .cal__weekdays { gap: 2px; }
+  .cal__cell { padding-inline: 1px; }
+  .cal-art > .cal-symbol:not(:only-child) { font-size: 14px; }
 }
 .cal__more {
   display: flex;
@@ -2811,6 +2887,7 @@ html.timer-alert .rest-pill {
   color: var(--text-2);
 }
 .cal__foot {
+  text-wrap: balance;
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
@@ -8849,6 +8926,20 @@ function figures(main, extra = []) {
   }).join('');
 }
 
+// В календаре несколько основных мышц могут делить один ракурс.
+function musclePicture(keys) {
+  const sides = ['front', 'back'].map(view => {
+    const visible = keys.filter(key => projections.get(key)?.view === view);
+    if (!visible.length) return '';
+    const lower = visible.filter(key => ['glutes', 'hamstrings', 'quads', 'calves'].includes(key));
+    let focus = visible[0];
+    if (lower.length && visible.length > 1) focus = lower.length === visible.length ? 'legs' : 'body';
+    else if (visible.includes('forearms')) focus = 'forearms';
+    return `<span class="muscle-thumb" data-focus="${focus}">${figures(visible)}</span>`;
+  });
+  return `<span class="cal-muscles">${sides.join('')}</span>`;
+}
+
 function muscleThumb(ex, interactive = false) {
   const { main } = muscleGroups(ex);
   if (!main.length) return '';
@@ -11544,6 +11635,84 @@ function renderProgramEdit(params) {
   };
 }
 
+/* ===== js\views\calendar-activity.js ===== */
+
+
+
+
+
+
+
+// Системные цветные пиктограммы доступны и в автономном файле.
+const activitySymbols = new Map(Object.entries({
+  'sport-football': '⚽', 'sport-volleyball': '🏐', 'sport-basketball': '🏀',
+  'sport-tennis': '🎾', 'sport-table-tennis': '🏓', 'sport-badminton': '🏸',
+  'sport-hockey': '🏒', 'sport-swimming': '🏊', 'sport-running': '🏃',
+  'sport-cycling': '🚴', 'sport-equestrian': '🏇', 'sport-cross-country-skiing': '🎿',
+  'sport-skiing': '⛷️', 'sport-martial': '🥊', 'sport-gym-dance': '💃',
+  'sport-hiking': '🥾', 'sport-yoga': '🧘', 'sport-other': '🏅',
+  treadmill: '👟', 'walking-treadmill': '🚶', bike: '🚲', rower: '🚣',
+  elliptical: '💓', 'jump-rope': '➰', sprint: '🏁',
+}));
+
+function calendarActivities(workouts, month = '') {
+  const catalog = new Map(allExercises().map(ex => [ex.id, ex]));
+  const days = new Map();
+  for (const w of workouts) {
+    if (!w.finishedAt) continue;
+    const date = w.date || isoDate(w.startedAt);
+    if (!date.startsWith(month)) continue;
+    const day = days.get(date) || { workouts: [], muscles: new Set(), symbols: new Map(), sport: false, gym: false };
+    day.workouts.push(w);
+    const items = w.items || [];
+    // Старые импорты без признака done сохраняем. Явно пропущенные подходы не учитываем.
+    for (const item of items) {
+      const sets = item.sets || [];
+      if (sets.some(set => 'done' in set) && !sets.some(set => set.done)) continue;
+      const ex = catalog.get(item.exerciseId);
+      const sport = isSport(ex || { id: item.exerciseId });
+      if (sport) day.sport = true;
+      else day.gym = true;
+      if (!ex) continue;
+      const symbol = activitySymbols.get(ex.id) || (sport ? '🏅' : ex.custom && ex.group === 'cardio' ? '💓' : '');
+      if (symbol) day.symbols.set(ex.id, { symbol, name: ex.name });
+      else for (const key of muscleGroups(ex).main) day.muscles.add(key);
+    }
+    days.set(date, day);
+  }
+  return days;
+}
+
+function activityNames(day) {
+  return [...day.symbols.values()].map(item => item.name)
+    .concat([...day.muscles].map(key => MUSCLE_LABEL[key])).join(', ');
+}
+
+function symbolImage(item) {
+  return `<span class="cal-symbol">${item.symbol}</span>`;
+}
+
+function activityPicture(day) {
+  const symbols = [...day.symbols.values()];
+  const muscle = day.muscles.size ? musclePicture([...day.muscles]) : '';
+  const count = muscle ? 1 : 2;
+  const images = symbols.slice(0, count).map(symbolImage).join('') + muscle;
+  const more = symbols.length - count;
+  return `<span class="cal-art" aria-hidden="true">${images || icon('dumbbell', 21)}</span>${more > 0 ? `<small class="cal-more" aria-hidden="true">+${more}</small>` : ''}`;
+}
+
+function activityLegend(days) {
+  const entries = new Map();
+  for (const day of days) {
+    for (const [id, item] of day.symbols) entries.set(id, [symbolImage(item), item.name]);
+    for (const key of day.muscles) entries.set(key, [musclePicture([key]), MUSCLE_LABEL[key]]);
+  }
+  if (!entries.size) return '';
+  return `<div class="cal-key">${[...entries.values()].map(([image, label]) =>
+    `<span class="cal-key__item"><span aria-hidden="true">${image}</span>${escapeHtml(label)}</span>`
+  ).join('')}</div>`;
+}
+
 /* ===== js\views\journal.js ===== */
 /* ============================================================
    Журнал: календарь, история тренировок, детали
@@ -11557,11 +11726,13 @@ function renderProgramEdit(params) {
 
 
 
+
 let monthCursor = new Date();
-let expandedCal = false;
+let expandedCal = true;
 
 function renderJournal() {
   const all = finishedWorkouts();
+  const days = calendarActivities(all, isoDate(monthCursor).slice(0, 7));
   const byMonth = new Map();
   for (const w of all) {
     const ym = (w.date || isoDate(w.startedAt)).slice(0, 7);
@@ -11571,7 +11742,7 @@ function renderJournal() {
 
   const body = `
     <div class="pad" style="margin-top:4px">
-      ${calendar(all)}
+      ${calendar(all, days)}
     </div>
     <div class="section-title"><h2>История</h2><span class="muted">${all.length} ${plural(all.length, 'тренировка', 'тренировки', 'тренировок')}</span></div>
     <div class="pad">
@@ -11625,14 +11796,8 @@ function renderJournal() {
           refresh();
         });
       }
-      for (const b of document.querySelectorAll('[data-cal-day]')) {
-        b.addEventListener('click', () => {
-          const d = b.dataset.calDay;
-          const ws = finishedWorkouts().filter((w) => (w.date || isoDate(w.startedAt)) === d);
-          if (!ws.length) return;
-          if (ws.length === 1) go('workout', { id: ws[0].id });
-          else openDaySheet(d, ws);
-        });
+      for (const b of document.querySelectorAll('[data-cal-day]:not([disabled]):not([data-action])')) {
+        b.addEventListener('click', () => openDaySheet(b.dataset.calDay, days.get(b.dataset.calDay)));
       }
     },
   };
@@ -11640,7 +11805,7 @@ function renderJournal() {
 
 const calendarLabels = { gym: 'Зал', sport: 'Спорт', mixed: 'Зал и спорт' };
 
-function calendar(all) {
+function calendar(all, trainedDays) {
   const first = new Date(monthCursor.getFullYear(), monthCursor.getMonth(), 1);
   const last = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 0);
   const startOffset = (first.getDay() + 6) % 7;
@@ -11648,25 +11813,8 @@ function calendar(all) {
   for (let i = 0; i < startOffset; i++) days.push(null);
   for (let d = 1; d <= last.getDate(); d++) days.push(new Date(monthCursor.getFullYear(), monthCursor.getMonth(), d));
 
-  const trainedDays = new Map();
-  for (const w of all) {
-    const d = w.date || isoDate(w.startedAt);
-    const cur = trainedDays.get(d) || { gym: false, sport: false, vol: 0 };
-    const items = w.items || [];
-    const completed = items.filter(item => item.sets?.some(set => set.done));
-    // В старых записях может не быть отметок о выполнении подходов.
-    for (const item of completed.length ? completed : items) {
-      if (isSportExercise(item.exerciseId)) cur.sport = true;
-      else cur.gym = true;
-    }
-    if (!items.length) cur.gym = true;
-    cur.vol += workoutVolume(w);
-    trainedDays.set(d, cur);
-  }
-
   const todayIso = isoDate(new Date());
   const weeks = Math.ceil(days.length / 7);
-  const maxVol = Math.max(1, ...[...trainedDays.values()].map((v) => v.vol));
   const limitWeeks = expandedCal ? weeks : 5;
   const shownDays = days.slice(0, limitWeeks * 7);
 
@@ -11705,12 +11853,14 @@ function calendar(all) {
           const isToday = iso === todayIso;
           const future = iso > todayIso;
           const kind = tr?.sport ? (tr.gym ? 'mixed' : 'sport') : 'gym';
-          const level = tr ? 0.72 + 0.28 * tr.vol / maxVol : 0;
+          const label = tr ? [calendarLabels[kind], activityNames(tr)].filter(Boolean).join(', ') : '';
+          const target = tr?.workouts.length === 1
+            ? `data-action="open-workout" data-id="${escapeHtml(tr.workouts[0].id)}"` : '';
           return `<button class="cal__cell ${isToday ? 'is-today' : ''} ${tr ? 'has-workout' : ''} ${future ? 'is-future' : ''}"
-            data-cal-day="${iso}" ${tr ? `data-activity="${kind}"` : 'disabled'}
-            aria-label="${fmtDate(d)}${tr ? ', ' + calendarLabels[kind] : ''}"
-            style="${tr ? '--lvl:' + level.toFixed(2) : ''}">
-            ${d.getDate()}
+            data-cal-day="${iso}" ${tr ? `data-activity="${kind}"` : 'disabled'} ${target}
+            aria-label="${fmtDate(d)}${label ? ', ' + escapeHtml(label) : ''}" ${label ? `title="${escapeHtml(label)}"` : ''}>
+            <span class="cal-date">${d.getDate()}</span>
+            ${tr ? activityPicture(tr) : ''}
           </button>`;
         })
         .join('')}
@@ -11720,12 +11870,9 @@ function calendar(all) {
         ? `<button class="cal__more" data-cal-toggle>${expandedCal ? 'Свернуть' : 'Показать все дни'} ${icon(expandedCal ? 'chevronUp' : 'chevronDown', 15)}</button>`
         : ''
     }
-    <div class="cal__legend">
-      ${Object.entries(calendarLabels).map(([kind, label]) =>
-        `<span><i data-activity="${kind}" aria-hidden="true"></i>${label}</span>`).join('')}
-    </div>
+    ${activityLegend(trainedDays.values())}
     <div class="cal__foot">
-      Тренировок за месяц — ${monthCount.get(curKey) || 0} · Дней с занятиями — ${[...trainedDays.keys()].filter(k => k.startsWith(curKey)).length}
+      Тренировок за месяц — ${monthCount.get(curKey) || 0} · Дней с занятиями — ${trainedDays.size}
     </div>
   </div>`;
 }
@@ -11750,13 +11897,12 @@ function journalRow(w) {
   </button>`;
 }
 
-function openDaySheet(iso, ws) {
+function openDaySheet(iso, day) {
+  const count = day.workouts.length;
   sheet({
     title: fmtDate(parseDate(iso)),
-    sub: `${ws.length} тренировки`,
-    body: `<div class="card list">${ws
-      .map((w) => `<button class="list__row" data-action="open-workout" data-id="${w.id}"><span class="list__icon">${icon('dumbbell', 17)}</span><span class="grow"><span class="list__label" style="display:block">${escapeHtml(w.name)}</span><span class="list__sub">${fmtVolume(workoutVolume(w))} · ${workoutSets(w)} подходов</span></span>${icon('chevronRight', 18, 'list__chev')}</button>`)
-      .join('')}</div>`,
+    sub: `${count} ${plural(count, 'тренировка', 'тренировки', 'тренировок')}`,
+    body: `${activityLegend([day])}<div class="card list">${day.workouts.map(journalRow).join('')}</div>`,
   });
 }
 
@@ -11787,6 +11933,7 @@ function renderWorkoutDetail(params) {
           </div>
           ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
         </div>
+        ${activityLegend(calendarActivities([w]).values())}
         <div class="metrics" style="margin-top:14px">
           <div class="metric"><div class="metric__v">${fmtVolume(vol)}</div><div class="metric__l">Объём</div></div>
           <div class="metric"><div class="metric__v">${fmtMinutes(dur)}</div><div class="metric__l">Время</div></div>
@@ -18150,7 +18297,10 @@ action('open-session', () => {
 });
 action('open-program', (el) => navigate('program', { id: el.dataset.id }));
 action('edit-program', (el) => navigate('program-edit', { id: el.dataset.id }));
-action('open-workout', (el) => navigate('workout', { id: el.dataset.id }));
+action('open-workout', (el) => {
+  closeSheets();
+  navigate('workout', { id: el.dataset.id });
+});
 action('open-exercise', (el) => {
   closeSheets();
   navigate('exercise', { id: el.dataset.id });
