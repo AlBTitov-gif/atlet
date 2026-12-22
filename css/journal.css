@@ -192,6 +192,37 @@
 }
 
 /* детали тренировки */
+.wo-heading .h2 { overflow-wrap: anywhere; }
+.wo-picture {
+  position: relative;
+  align-self: flex-start;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: #080a0c;
+}
+.wo-picture .cal-art { font-size: 60px; }
+.wo-picture .cal-art > * { min-width: 0; flex: 1; }
+.wo-picture .cal-more {
+  top: auto;
+  bottom: 1px;
+  background: #080a0c;
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+.wo-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 3px;
+}
+@media (max-width: 360px) {
+  .wo-detail .btn-row .btn { padding-inline: 8px; gap: 5px; }
+  .wo-detail .metric { padding-inline: 7px; }
+}
 .gbar {
   display: flex;
   align-items: center;
@@ -232,6 +263,28 @@
   flex: none;
   color: var(--text-2);
 }
+.wo-load .gbar { gap: 12px; padding: 3px 0; }
+.wo-load__photo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.wo-load__photo:active { opacity: .75; }
+.wo-load .gbar__track { height: 9px; border-radius: 6px; }
+.wo-load .gbar__val { width: 38px; color: var(--text); }
+.wo-load .gbar__fill {
+  width: calc(var(--load) * 1%);
+  border-radius: inherit;
+  opacity: 1;
+  /* Градиент соответствует полной шкале, даже когда заполнена только её часть. */
+  background: linear-gradient(90deg, #39d6a1 0%, #82db60 30%, #ffda47 50%, #ff943e 70%, #ff5055 90%) no-repeat;
+  background-size: calc(10000% / var(--load)) 100%;
+}
+.wo-load__name { font-size: 15px; font-weight: 650; margin-bottom: 5px; }
+.gbar + .wo-load__name { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wo-load__note { font-size: 12px; line-height: 1.4; color: var(--text-2); margin-top: 8px; }
 .wo-ex {
   padding: 13px 14px;
   margin-bottom: 8px;

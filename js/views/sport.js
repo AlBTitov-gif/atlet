@@ -2,6 +2,7 @@
    Выбор вида спорта и добавление в дневник
    ============================================================ */
 import { SPORTS } from '../sports.js';
+import { sportMuscleLoads } from '../muscles.js';
 import { icon } from '../icons.js';
 import { escapeHtml, plural } from '../utils.js';
 import { sheet, toast, go, confirmDialog, closeSheets } from '../ui.js';
@@ -13,12 +14,15 @@ import { muscleThumb } from './exercise-muscles.js';
 export function openSportPicker({ onPick = null } = {}) {
   const body = `<div class="sport-grid">
     ${SPORTS.map(
-      (s) => `<button class="sport-pick" data-sport="${s.id}">
-        ${muscleThumb({ id: s.id, sport: true })}
-        <span class="grow">${escapeHtml(s.name)}
-          <span class="sport-pick__meta">${Object.keys(s.load).filter((g) => g !== 'cardio').length} групп мышц${s.dist ? ' · дистанция' : ''}</span>
-        </span>
-      </button>`
+      (s) => {
+        const count = sportMuscleLoads(s.id).length;
+        return `<button class="sport-pick" data-sport="${s.id}">
+          ${muscleThumb({ id: s.id, sport: true })}
+          <span class="grow">${escapeHtml(s.name)}
+            <span class="sport-pick__meta">${count} ${plural(count, 'группа', 'группы', 'групп')} мышц${s.dist ? ' · дистанция' : ''}</span>
+          </span>
+        </button>`;
+      }
     ).join('')}
   </div>`;
   const sh = sheet({
@@ -51,9 +55,8 @@ export function askDurationAndStart(sport) {
     </div>
     ${sport.dist ? `<div class="field" style="margin-top:16px"><div class="field__label">Дистанция, км</div>
       <input class="input" type="number" inputmode="decimal" step="0.1" min="0" data-field="dist" placeholder="0"></div>` : ''}
-    <div class="hint-box" style="margin-top:16px">${icon('info', 16)}<span>Длительность пойдёт в общий объём и в нагрузку по группам мышц: ${Object.entries(sport.load)
-      .filter(([g]) => g !== 'cardio')
-      .map(([g, v]) => `${groupLabel(g)} ${Math.round(v * 100)}%`)
+    <div class="hint-box" style="margin-top:16px">${icon('info', 16)}<span>Примерная нагрузка по группам мышц<br>${sportMuscleLoads(sport.id)
+      .map(({ label, percent }) => `${label} ${percent}%`)
       .join(', ')}</span></div>`;
   const sh = sheet({
     title: sport.name,
@@ -128,20 +131,6 @@ export function recordSport(sport, minutes, distance = 0, dateIso = null) {
   save({ immediate: true });
   toast(`${sport.name} · ${minutes} мин записано`);
   return workout;
-}
-
-function groupLabel(g) {
-  return (
-    {
-      chest: 'грудь',
-      back: 'спина',
-      shoulders: 'плечи',
-      arms: 'руки',
-      core: 'пресс',
-      glutes: 'ягодицы',
-      legs: 'ноги',
-    }[g] || g
-  );
 }
 
 /** Добавить спорт в текущую активную тренировку */

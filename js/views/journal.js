@@ -3,7 +3,8 @@
    ============================================================ */
 import { state, save } from '../store.js';
 import { calendarActivities, activityNames, activityPicture, activityLegend } from './calendar-activity.js';
-import { muscleThumb } from './exercise-muscles.js';
+import { musclePicture, muscleThumb } from './exercise-muscles.js';
+import { sportMuscleLoads } from '../muscles.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, uid, plural, fmtVolume, fmtMinutes, fmtDate, fmtDateFull, fmtDuration, fmtDateShort,
@@ -11,7 +12,7 @@ import {
 } from '../utils.js';
 import {
   finishedWorkouts, workoutVolume, workoutSets, workoutReps, workoutDuration, workoutGroups,
-  exerciseById,
+  exerciseById, isSportExercise,
 } from '../analytics.js';
 import { GROUPS, GROUP_ORDER } from '../exercises.js';
 import { topbar, emptyState, refresh, sheet, toast, confirmDialog, promptDialog, closeSheets } from '../ui.js';
@@ -199,6 +200,22 @@ function openDaySheet(iso, day) {
 /* ============================================================
    Детали тренировки
    ============================================================ */
+function sportMuscleBars(sports, showNames) {
+  if (!sports.length) return '';
+  return `<div class="section-title" style="padding-left:0"><h2>Группы мышц</h2></div>
+    <div class="card card--pad wo-load">
+      ${sports.map(({ symbol, name }) => `
+        ${showNames ? `<div class="wo-load__name">${escapeHtml(name)}</div>` : ''}
+        ${sportMuscleLoads(symbol).map(({ key, label, percent }) => `
+          <div class="gbar">
+            <button type="button" class="wo-load__photo" title="${label}" aria-label="${label}">${musclePicture([key])}</button>
+            <span class="gbar__track" aria-hidden="true"><span class="gbar__fill" style="--load:${percent}"></span></span>
+            <span class="gbar__val num">${percent}%</span>
+          </div>`).join('')}`).join('')}
+      <div class="wo-load__note">Примерная нагрузка для каждой группы по шкале от 0 до 100%.</div>
+    </div>`;
+}
+
 export function renderWorkoutDetail(params) {
   const w = (state.workouts || []).find((x) => x.id === params.id);
   if (!w) {
@@ -207,23 +224,30 @@ export function renderWorkoutDetail(params) {
       mount() {},
     };
   }
-  const groups = workoutGroups(w);
+  const groups = workoutGroups(w).filter(g => g.group !== 'sport');
   const vol = workoutVolume(w);
   const sets = workoutSets(w);
   const dur = workoutDuration(w);
   const maxGroup = Math.max(1, ...groups.map((g) => g.sets));
+  const [activity] = calendarActivities([w]).values();
+  const sports = activity ? [...activity.symbols.values()].filter(item => isSportExercise(item.symbol)) : [];
+  const label = activity && activityNames(activity);
+  const pictureAttrs = label && label !== w.name
+    ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
 
   const body = `
-    <div class="pad">
+    <div class="pad wo-detail">
       <div class="card card--pad">
-        <div class="row">
+        <div class="row wo-heading">
+          ${activity ? `<span class="wo-picture" ${pictureAttrs}>${activityPicture(activity)}</span>` : ''}
           <div class="grow">
-            <div class="tiny">${fmtDateFull(w.date)}</div>
-            <div class="h2" style="margin-top:2px">${escapeHtml(w.name)}</div>
+            <div class="h2">${escapeHtml(w.name)}</div>
+            <div class="wo-meta">
+              <span class="tiny">${fmtDateFull(w.date)}</span>
+              ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
+            </div>
           </div>
-          ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
         </div>
-        ${activityLegend(calendarActivities([w]).values())}
         <div class="metrics" style="margin-top:14px">
           <div class="metric"><div class="metric__v">${fmtVolume(vol)}</div><div class="metric__l">Объём</div></div>
           <div class="metric"><div class="metric__v">${fmtMinutes(dur)}</div><div class="metric__l">Время</div></div>
@@ -235,9 +259,10 @@ export function renderWorkoutDetail(params) {
         </div>
       </div>
 
+      ${sportMuscleBars(sports, sports.length > 1 || sports[0]?.name !== w.name || groups.length > 0)}
       ${
         groups.length
-          ? `<div class="section-title" style="padding-left:0"><h2>Группы мышц</h2></div>
+          ? `<div class="section-title" style="padding-left:0"><h2>${sports.length ? 'Подходы по группам мышц' : 'Группы мышц'}</h2></div>
           <div class="card card--pad">
             ${groups
               .map(
@@ -297,7 +322,11 @@ export function renderWorkoutDetail(params) {
         back: 'go-back',
         actions: `<button class="btn btn--icon btn--soft" data-action="workout-menu" data-id="${w.id}" aria-label="Меню">${icon('dots', 20)}</button>`,
       }) + `<div class="view">${body}</div>`,
-    mount() {},
+    mount() {
+      for (const photo of document.querySelectorAll('.wo-load__photo')) {
+        photo.addEventListener('click', () => toast(photo.title, 'info', 1600));
+      }
+    },
   };
 }
 import { formatSet } from '../activity.js';

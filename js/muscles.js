@@ -153,6 +153,14 @@ export function exerciseMuscles(ex) {
   return M[ex.id] || fallbackByGroup(ex);
 }
 
+// Каждая группа имеет собственную шкалу. Это ориентиры для вида спорта.
+export function sportMuscleLoads(id) {
+  return Object.entries(exerciseMuscles({ id, sport: true }))
+    .filter(([, weight]) => weight > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([key, weight]) => ({ key, label: MUSCLE_LABEL[key], percent: Math.round(weight * 100) }));
+}
+
 function fallbackByGroup(ex) {
   const g = ex.group;
   if (g === 'chest') return { chest: 1 };

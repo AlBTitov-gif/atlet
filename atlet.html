@@ -2699,6 +2699,37 @@ html.timer-alert .rest-pill {
 }
 
 /* детали тренировки */
+.wo-heading .h2 { overflow-wrap: anywhere; }
+.wo-picture {
+  position: relative;
+  align-self: flex-start;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: #080a0c;
+}
+.wo-picture .cal-art { font-size: 60px; }
+.wo-picture .cal-art > * { min-width: 0; flex: 1; }
+.wo-picture .cal-more {
+  top: auto;
+  bottom: 1px;
+  background: #080a0c;
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+.wo-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 3px;
+}
+@media (max-width: 360px) {
+  .wo-detail .btn-row .btn { padding-inline: 8px; gap: 5px; }
+  .wo-detail .metric { padding-inline: 7px; }
+}
 .gbar {
   display: flex;
   align-items: center;
@@ -2739,6 +2770,28 @@ html.timer-alert .rest-pill {
   flex: none;
   color: var(--text-2);
 }
+.wo-load .gbar { gap: 12px; padding: 3px 0; }
+.wo-load__photo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.wo-load__photo:active { opacity: .75; }
+.wo-load .gbar__track { height: 9px; border-radius: 6px; }
+.wo-load .gbar__val { width: 38px; color: var(--text); }
+.wo-load .gbar__fill {
+  width: calc(var(--load) * 1%);
+  border-radius: inherit;
+  opacity: 1;
+  /* Градиент соответствует полной шкале, даже когда заполнена только её часть. */
+  background: linear-gradient(90deg, #39d6a1 0%, #82db60 30%, #ffda47 50%, #ff943e 70%, #ff5055 90%) no-repeat;
+  background-size: calc(10000% / var(--load)) 100%;
+}
+.wo-load__name { font-size: 15px; font-weight: 650; margin-bottom: 5px; }
+.gbar + .wo-load__name { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wo-load__note { font-size: 12px; line-height: 1.4; color: var(--text-2); margin-top: 8px; }
 .wo-ex {
   padding: 13px 14px;
   margin-bottom: 8px;
@@ -7167,6 +7220,14 @@ function exerciseMuscles(ex) {
   if (!ex) return {};
   if (ex.sport) return SPORT_M[ex.id] || SPORT_M['sport-other'];
   return M[ex.id] || fallbackByGroup(ex);
+}
+
+// Каждая группа имеет собственную шкалу. Это ориентиры для вида спорта.
+function sportMuscleLoads(id) {
+  return Object.entries(exerciseMuscles({ id, sport: true }))
+    .filter(([, weight]) => weight > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([key, weight]) => ({ key, label: MUSCLE_LABEL[key], percent: Math.round(weight * 100) }));
 }
 
 function fallbackByGroup(ex) {
@@ -11722,6 +11783,7 @@ function activityLegend(days) {
 
 
 
+
 let monthCursor = new Date();
 let expandedCal = true;
 
@@ -11904,6 +11966,22 @@ function openDaySheet(iso, day) {
 /* ============================================================
    Детали тренировки
    ============================================================ */
+function sportMuscleBars(sports, showNames) {
+  if (!sports.length) return '';
+  return `<div class="section-title" style="padding-left:0"><h2>Группы мышц</h2></div>
+    <div class="card card--pad wo-load">
+      ${sports.map(({ symbol, name }) => `
+        ${showNames ? `<div class="wo-load__name">${escapeHtml(name)}</div>` : ''}
+        ${sportMuscleLoads(symbol).map(({ key, label, percent }) => `
+          <div class="gbar">
+            <button type="button" class="wo-load__photo" title="${label}" aria-label="${label}">${musclePicture([key])}</button>
+            <span class="gbar__track" aria-hidden="true"><span class="gbar__fill" style="--load:${percent}"></span></span>
+            <span class="gbar__val num">${percent}%</span>
+          </div>`).join('')}`).join('')}
+      <div class="wo-load__note">Примерная нагрузка для каждой группы по шкале от 0 до 100%.</div>
+    </div>`;
+}
+
 function renderWorkoutDetail(params) {
   const w = (state.workouts || []).find((x) => x.id === params.id);
   if (!w) {
@@ -11912,23 +11990,30 @@ function renderWorkoutDetail(params) {
       mount() {},
     };
   }
-  const groups = workoutGroups(w);
+  const groups = workoutGroups(w).filter(g => g.group !== 'sport');
   const vol = workoutVolume(w);
   const sets = workoutSets(w);
   const dur = workoutDuration(w);
   const maxGroup = Math.max(1, ...groups.map((g) => g.sets));
+  const [activity] = calendarActivities([w]).values();
+  const sports = activity ? [...activity.symbols.values()].filter(item => isSportExercise(item.symbol)) : [];
+  const label = activity && activityNames(activity);
+  const pictureAttrs = label && label !== w.name
+    ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
 
   const body = `
-    <div class="pad">
+    <div class="pad wo-detail">
       <div class="card card--pad">
-        <div class="row">
+        <div class="row wo-heading">
+          ${activity ? `<span class="wo-picture" ${pictureAttrs}>${activityPicture(activity)}</span>` : ''}
           <div class="grow">
-            <div class="tiny">${fmtDateFull(w.date)}</div>
-            <div class="h2" style="margin-top:2px">${escapeHtml(w.name)}</div>
+            <div class="h2">${escapeHtml(w.name)}</div>
+            <div class="wo-meta">
+              <span class="tiny">${fmtDateFull(w.date)}</span>
+              ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
+            </div>
           </div>
-          ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
         </div>
-        ${activityLegend(calendarActivities([w]).values())}
         <div class="metrics" style="margin-top:14px">
           <div class="metric"><div class="metric__v">${fmtVolume(vol)}</div><div class="metric__l">Объём</div></div>
           <div class="metric"><div class="metric__v">${fmtMinutes(dur)}</div><div class="metric__l">Время</div></div>
@@ -11940,9 +12025,10 @@ function renderWorkoutDetail(params) {
         </div>
       </div>
 
+      ${sportMuscleBars(sports, sports.length > 1 || sports[0]?.name !== w.name || groups.length > 0)}
       ${
         groups.length
-          ? `<div class="section-title" style="padding-left:0"><h2>Группы мышц</h2></div>
+          ? `<div class="section-title" style="padding-left:0"><h2>${sports.length ? 'Подходы по группам мышц' : 'Группы мышц'}</h2></div>
           <div class="card card--pad">
             ${groups
               .map(
@@ -12002,7 +12088,11 @@ function renderWorkoutDetail(params) {
         back: 'go-back',
         actions: `<button class="btn btn--icon btn--soft" data-action="workout-menu" data-id="${w.id}" aria-label="Меню">${icon('dots', 20)}</button>`,
       }) + `<div class="view">${body}</div>`,
-    mount() {},
+    mount() {
+      for (const photo of document.querySelectorAll('.wo-load__photo')) {
+        photo.addEventListener('click', () => toast(photo.title, 'info', 1600));
+      }
+    },
   };
 }
 
@@ -16549,7 +16639,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.4 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.5 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -16713,7 +16803,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.4',
+    sub: 'Дневник тренировок v2.17.5',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -17959,15 +18049,19 @@ function normalizeForeignWorkout(raw) {
 
 
 
+
 function openSportPicker({ onPick = null } = {}) {
   const body = `<div class="sport-grid">
     ${SPORTS.map(
-      (s) => `<button class="sport-pick" data-sport="${s.id}">
-        ${muscleThumb({ id: s.id, sport: true })}
-        <span class="grow">${escapeHtml(s.name)}
-          <span class="sport-pick__meta">${Object.keys(s.load).filter((g) => g !== 'cardio').length} групп мышц${s.dist ? ' · дистанция' : ''}</span>
-        </span>
-      </button>`
+      (s) => {
+        const count = sportMuscleLoads(s.id).length;
+        return `<button class="sport-pick" data-sport="${s.id}">
+          ${muscleThumb({ id: s.id, sport: true })}
+          <span class="grow">${escapeHtml(s.name)}
+            <span class="sport-pick__meta">${count} ${plural(count, 'группа', 'группы', 'групп')} мышц${s.dist ? ' · дистанция' : ''}</span>
+          </span>
+        </button>`;
+      }
     ).join('')}
   </div>`;
   const sh = sheet({
@@ -18000,9 +18094,8 @@ function askDurationAndStart(sport) {
     </div>
     ${sport.dist ? `<div class="field" style="margin-top:16px"><div class="field__label">Дистанция, км</div>
       <input class="input" type="number" inputmode="decimal" step="0.1" min="0" data-field="dist" placeholder="0"></div>` : ''}
-    <div class="hint-box" style="margin-top:16px">${icon('info', 16)}<span>Длительность пойдёт в общий объём и в нагрузку по группам мышц: ${Object.entries(sport.load)
-      .filter(([g]) => g !== 'cardio')
-      .map(([g, v]) => `${groupLabel(g)} ${Math.round(v * 100)}%`)
+    <div class="hint-box" style="margin-top:16px">${icon('info', 16)}<span>Примерная нагрузка по группам мышц<br>${sportMuscleLoads(sport.id)
+      .map(({ label, percent }) => `${label} ${percent}%`)
       .join(', ')}</span></div>`;
   const sh = sheet({
     title: sport.name,
@@ -18077,20 +18170,6 @@ function recordSport(sport, minutes, distance = 0, dateIso = null) {
   save({ immediate: true });
   toast(`${sport.name} · ${minutes} мин записано`);
   return workout;
-}
-
-function groupLabel(g) {
-  return (
-    {
-      chest: 'грудь',
-      back: 'спина',
-      shoulders: 'плечи',
-      arms: 'руки',
-      core: 'пресс',
-      glutes: 'ягодицы',
-      legs: 'ноги',
-    }[g] || g
-  );
 }
 
 /** Добавить спорт в текущую активную тренировку */

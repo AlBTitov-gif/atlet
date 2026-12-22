@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { calendarActivities, activityNames, activityPicture, activityLegend } from '../js/views/calendar-activity.js';
 import { SPORTS } from '../js/sports.js';
+import { exerciseMuscles, MUSCLE_LABEL } from '../js/muscles.js';
 import { baseExercises } from '../js/exercises.js';
 import { state } from '../js/store.js';
 import { isoDate } from '../js/utils.js';
 
 globalThis.document = { addEventListener() {} };
-const { default: renderJournal } = await import('../js/views/journal.js');
+const { default: renderJournal, renderWorkoutDetail } = await import('../js/views/journal.js');
 const month = isoDate(new Date()).slice(0, 7);
 const date = day => `${month}-${String(day).padStart(2, '0')}`;
 const gym = { exerciseId: 'bench-press', sets: [{ done: true, weight: 20, reps: 10 }] };
@@ -86,6 +87,48 @@ for (const ex of [...SPORTS, ...baseExercises()]) {
   }
 }
 assert.equal(symbols.size, SPORTS.length);
+const detail = (name, ...items) => {
+  state.workouts = [{ ...workout(1, ...items), name, id: 'one' }];
+  return renderWorkoutDetail({ id: 'one' }).html;
+};
+const horse = detail('Конный спорт', done('sport-equestrian'));
+const heading = horse.split('<div class="metrics"')[0];
+assert.match(heading, /data-photo="sport-equestrian".*class="h2">Конный спорт<.*class="tiny"/s);
+assert.equal(heading.match(/Конный спорт/g).length, 1);
+assert.doesNotMatch(horse, /cal-key/);
+assert.equal(horse.match(/data-photo="sport-equestrian"/g).length, 1);
+assert.match(horse, /wo-ex.*data-action="exercise-muscles".*data-muscle-zone="core"/s);
+const bars = html => html.split('<div class="gbar">').slice(1).map(row => {
+  const [, label] = row.match(/class="wo-load__photo" title="([^"]+)"/);
+  const [, key] = row.match(/data-muscle-zone="([a-z]+)"/);
+  const [, load] = row.match(/style="--load:(\d+)"/);
+  const [, value] = row.match(/class="gbar__val num">(\d+)%/);
+  assert.equal(MUSCLE_LABEL[key], label);
+  assert.ok(row.includes(`aria-label="${label}"`));
+  assert.equal(load, value);
+  assert.ok(Number(load) > 0 && Number(load) <= 100);
+  return [label, Number(value)];
+});
+assert.deepEqual(bars(horse), [
+  ['Пресс', 90], ['Спина', 60], ['Бицепс бедра', 60], ['Ягодицы', 50],
+  ['Квадрицепс', 50], ['Голень', 30], ['Предплечья', 20],
+]);
+for (const { id, name } of SPORTS) {
+  const expected = Object.entries(exerciseMuscles({ id, sport: true }))
+    .map(([key, weight]) => [MUSCLE_LABEL[key], Math.round(weight * 100)])
+    .sort((a, b) => b[1] - a[1]);
+  const html = detail(name, done(id), done(id));
+  assert.deepEqual(bars(html), expected, name);
+  assert.doesNotMatch(html, /class="gbar__label"/);
+}
+assert.doesNotMatch(detail('Зал', gym, { ...sport, sets: [{ done: false }] }), /wo-load/);
+assert.doesNotMatch(detail('Дорожка', done('treadmill')), /wo-load/);
+assert.equal(detail('Два вида спорта', football, sport).match(/wo-load__name/g).length, 2);
+const mixed = detail('Зал & спорт', football, gym, shoulder);
+assert.match(mixed, /wo-load__name">Футбол.*Подходы по группам мышц.*gbar__label">Грудь/s);
+assert.match(mixed, /wo-picture.*sport-football.*data-muscle-zone="chest".*data-muscle-zone="shoulders".*Зал &amp; спорт/s);
+assert.match(mixed, /wo-ex.*data-id="bench-press".*data-muscle-zone="chest"/s);
+assert.doesNotMatch(detail('Без подходов'), /cal-key|undefined/);
 state.customExercises = [{ id: 'my-lift', group: 'chest', custom: true }];
 assert.match(activityPicture(calendarActivities([workout(1, done('my-lift'))]).get(date(1))), /chest/);
 console.log('PASS: calendar pictures for every exercise and sport, mixed dates, primary muscles, legacy and custom entries');
