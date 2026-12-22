@@ -7637,6 +7637,32 @@ function setScore(ex, set, best) {
   return clamp$1(rel * repsFactor, 0.15, 1.6);
 }
 
+const FULL_MUSCLE_SETS = 3;
+
+/** Нагрузка на отдельные мышцы в силовой части одной тренировки. */
+function strengthMuscleLoads(workout) {
+  const scores = new Map();
+  let best;
+  for (const item of workout.items || []) {
+    const ex = exerciseById(item.exerciseId);
+    if (!ex || isSport(ex) || !MUSCLE_GROUPS.includes(ex.group)) continue;
+    const sets = item.sets || [];
+    // Как в календаре, учитываем старые записи без поля done.
+    const done = sets.some(s => 'done' in s) ? sets.filter(s => s.done) : sets;
+    if (!done.length) continue;
+    best ??= bestE1rmMap();
+    const amount = sum(done, s => setScore(ex, s, best));
+    if (!amount) continue;
+    for (const [key, weight] of Object.entries(exerciseMuscles(ex))) {
+      if (weight > 0) scores.set(key, (scores.get(key) || 0) + amount * weight);
+    }
+  }
+  return [...scores].sort((a, b) => b[1] - a[1]).map(([key, score]) => ({
+    key, label: MUSCLE_LABEL[key],
+    percent: clamp$1(Math.round(score * 100 / FULL_MUSCLE_SETS), 1, 100),
+  }));
+}
+
 /** Минуты спорта за период с учётом интенсивности вида */
 function enduranceStats(fromIso, toIso = isoDate(new Date())) {
   const days = Math.max(1, Math.round((new Date(toIso) - new Date(fromIso)) / 86400000) + 1);
@@ -7748,7 +7774,7 @@ function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 
       const freshness = decayDays > 0 ? clamp$1(1 - ageDays / decayDays, 0, 1) : 1;
       // В недельной шкале одна тренировка даёт не более одной полной
       // тренировки мышцы: сверхнагрузка не создаёт запас, скрывающий спад.
-      const load = clamp$1(sc / 3, 0.25, decayDays > 0 ? 1 : 1.6);
+      const load = clamp$1(sc / FULL_MUSCLE_SETS, 0.25, decayDays > 0 ? 1 : 1.6);
       out[m].sessionsEff += load * freshness;
       const point = out[m].series?.[index];
       if (point) point.load += load;
@@ -11966,19 +11992,24 @@ function openDaySheet(iso, day) {
 /* ============================================================
    Детали тренировки
    ============================================================ */
-function sportMuscleBars(sports, showNames) {
-  if (!sports.length) return '';
+function workoutMuscleBars(w, sports, strength) {
+  const sections = sports.map(({ symbol, name }) => ({ name, rows: sportMuscleLoads(symbol) }));
+  if (strength.length) sections.unshift({ name: 'Силовые упражнения', rows: strength });
+  if (!sections.length) return '';
+  const showNames = sections.length > 1 || (!strength.length && sections[0].name !== w.name);
   return `<div class="section-title" style="padding-left:0"><h2>Группы мышц</h2></div>
     <div class="card card--pad wo-load">
-      ${sports.map(({ symbol, name }) => `
+      ${sections.map(({ name, rows }) => `
         ${showNames ? `<div class="wo-load__name">${escapeHtml(name)}</div>` : ''}
-        ${sportMuscleLoads(symbol).map(({ key, label, percent }) => `
+        ${rows.map(({ key, label, percent }) => `
           <div class="gbar">
             <button type="button" class="wo-load__photo" title="${label}" aria-label="${label}">${musclePicture([key])}</button>
             <span class="gbar__track" aria-hidden="true"><span class="gbar__fill" style="--load:${percent}"></span></span>
             <span class="gbar__val num">${percent}%</span>
           </div>`).join('')}`).join('')}
-      <div class="wo-load__note">Примерная нагрузка для каждой группы по шкале от 0 до 100%.</div>
+      <div class="wo-load__note">${strength.length
+        ? 'Оценка по выполненным подходам. В силовых упражнениях 100% — три эффективных подхода на мышцу или больше.'
+        : 'Примерная нагрузка для каждой группы по шкале от 0 до 100%.'}</div>
     </div>`;
 }
 
@@ -11990,11 +12021,11 @@ function renderWorkoutDetail(params) {
       mount() {},
     };
   }
-  const groups = workoutGroups(w).filter(g => g.group !== 'sport');
+  const strength = strengthMuscleLoads(w);
+  const cardio = workoutGroups(w).find(g => g.group === 'cardio' && g.sets > 0);
   const vol = workoutVolume(w);
   const sets = workoutSets(w);
   const dur = workoutDuration(w);
-  const maxGroup = Math.max(1, ...groups.map((g) => g.sets));
   const [activity] = calendarActivities([w]).values();
   const sports = activity ? [...activity.symbols.values()].filter(item => isSportExercise(item.symbol)) : [];
   const label = activity && activityNames(activity);
@@ -12025,24 +12056,16 @@ function renderWorkoutDetail(params) {
         </div>
       </div>
 
-      ${sportMuscleBars(sports, sports.length > 1 || sports[0]?.name !== w.name || groups.length > 0)}
-      ${
-        groups.length
-          ? `<div class="section-title" style="padding-left:0"><h2>${sports.length ? 'Подходы по группам мышц' : 'Группы мышц'}</h2></div>
-          <div class="card card--pad">
-            ${groups
-              .map(
-                (x) => `<div class="gbar">
-                <span class="gbar__dot" style="background:${(GROUPS[x.group] || GROUPS.chest).color}"></span>
-                <span class="gbar__label">${(GROUPS[x.group] || GROUPS.chest).label}</span>
-                <span class="gbar__track"><span class="gbar__fill" style="width:${(x.sets / maxGroup) * 100}%;background:${(GROUPS[x.group] || GROUPS.chest).color}"></span></span>
-                <span class="gbar__val num">${x.sets}</span>
-              </div>`
-              )
-              .join('')}
-          </div>`
-          : ''
-      }
+      ${workoutMuscleBars(w, sports, strength)}
+      ${cardio ? `<div class="section-title" style="padding-left:0"><h2>${strength.length || sports.length ? 'Подходы' : 'Группы мышц'}</h2></div>
+        <div class="card card--pad">
+          <div class="gbar">
+            <span class="gbar__dot" style="background:${GROUPS.cardio.color}"></span>
+            <span class="gbar__label">${GROUPS.cardio.label}</span>
+            <span class="gbar__track"><span class="gbar__fill" style="width:100%;background:${GROUPS.cardio.color}"></span></span>
+            <span class="gbar__val num">${cardio.sets}</span>
+          </div>
+        </div>` : ''}
 
       <div class="section-title" style="padding-left:0"><h2>Упражнения</h2></div>
       ${w.items
@@ -16639,7 +16662,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.5 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.6 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -16803,7 +16826,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.5',
+    sub: 'Дневник тренировок v2.17.6',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>

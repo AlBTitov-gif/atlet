@@ -12,9 +12,9 @@ import {
 } from '../utils.js';
 import {
   finishedWorkouts, workoutVolume, workoutSets, workoutReps, workoutDuration, workoutGroups,
-  exerciseById, isSportExercise,
+  exerciseById, isSportExercise, strengthMuscleLoads,
 } from '../analytics.js';
-import { GROUPS, GROUP_ORDER } from '../exercises.js';
+import { GROUPS } from '../exercises.js';
 import { topbar, emptyState, refresh, sheet, toast, confirmDialog, promptDialog, closeSheets } from '../ui.js';
 import { repeatWorkout, startSession } from '../session.js';
 
@@ -200,19 +200,24 @@ function openDaySheet(iso, day) {
 /* ============================================================
    Детали тренировки
    ============================================================ */
-function sportMuscleBars(sports, showNames) {
-  if (!sports.length) return '';
+function workoutMuscleBars(w, sports, strength) {
+  const sections = sports.map(({ symbol, name }) => ({ name, rows: sportMuscleLoads(symbol) }));
+  if (strength.length) sections.unshift({ name: 'Силовые упражнения', rows: strength });
+  if (!sections.length) return '';
+  const showNames = sections.length > 1 || (!strength.length && sections[0].name !== w.name);
   return `<div class="section-title" style="padding-left:0"><h2>Группы мышц</h2></div>
     <div class="card card--pad wo-load">
-      ${sports.map(({ symbol, name }) => `
+      ${sections.map(({ name, rows }) => `
         ${showNames ? `<div class="wo-load__name">${escapeHtml(name)}</div>` : ''}
-        ${sportMuscleLoads(symbol).map(({ key, label, percent }) => `
+        ${rows.map(({ key, label, percent }) => `
           <div class="gbar">
             <button type="button" class="wo-load__photo" title="${label}" aria-label="${label}">${musclePicture([key])}</button>
             <span class="gbar__track" aria-hidden="true"><span class="gbar__fill" style="--load:${percent}"></span></span>
             <span class="gbar__val num">${percent}%</span>
           </div>`).join('')}`).join('')}
-      <div class="wo-load__note">Примерная нагрузка для каждой группы по шкале от 0 до 100%.</div>
+      <div class="wo-load__note">${strength.length
+        ? 'Оценка по выполненным подходам. В силовых упражнениях 100% — три эффективных подхода на мышцу или больше.'
+        : 'Примерная нагрузка для каждой группы по шкале от 0 до 100%.'}</div>
     </div>`;
 }
 
@@ -224,11 +229,11 @@ export function renderWorkoutDetail(params) {
       mount() {},
     };
   }
-  const groups = workoutGroups(w).filter(g => g.group !== 'sport');
+  const strength = strengthMuscleLoads(w);
+  const cardio = workoutGroups(w).find(g => g.group === 'cardio' && g.sets > 0);
   const vol = workoutVolume(w);
   const sets = workoutSets(w);
   const dur = workoutDuration(w);
-  const maxGroup = Math.max(1, ...groups.map((g) => g.sets));
   const [activity] = calendarActivities([w]).values();
   const sports = activity ? [...activity.symbols.values()].filter(item => isSportExercise(item.symbol)) : [];
   const label = activity && activityNames(activity);
@@ -259,24 +264,16 @@ export function renderWorkoutDetail(params) {
         </div>
       </div>
 
-      ${sportMuscleBars(sports, sports.length > 1 || sports[0]?.name !== w.name || groups.length > 0)}
-      ${
-        groups.length
-          ? `<div class="section-title" style="padding-left:0"><h2>${sports.length ? 'Подходы по группам мышц' : 'Группы мышц'}</h2></div>
-          <div class="card card--pad">
-            ${groups
-              .map(
-                (x) => `<div class="gbar">
-                <span class="gbar__dot" style="background:${(GROUPS[x.group] || GROUPS.chest).color}"></span>
-                <span class="gbar__label">${(GROUPS[x.group] || GROUPS.chest).label}</span>
-                <span class="gbar__track"><span class="gbar__fill" style="width:${(x.sets / maxGroup) * 100}%;background:${(GROUPS[x.group] || GROUPS.chest).color}"></span></span>
-                <span class="gbar__val num">${x.sets}</span>
-              </div>`
-              )
-              .join('')}
-          </div>`
-          : ''
-      }
+      ${workoutMuscleBars(w, sports, strength)}
+      ${cardio ? `<div class="section-title" style="padding-left:0"><h2>${strength.length || sports.length ? 'Подходы' : 'Группы мышц'}</h2></div>
+        <div class="card card--pad">
+          <div class="gbar">
+            <span class="gbar__dot" style="background:${GROUPS.cardio.color}"></span>
+            <span class="gbar__label">${GROUPS.cardio.label}</span>
+            <span class="gbar__track"><span class="gbar__fill" style="width:100%;background:${GROUPS.cardio.color}"></span></span>
+            <span class="gbar__val num">${cardio.sets}</span>
+          </div>
+        </div>` : ''}
 
       <div class="section-title" style="padding-left:0"><h2>Упражнения</h2></div>
       ${w.items

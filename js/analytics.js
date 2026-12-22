@@ -1,9 +1,9 @@
 /* ============================================================
    Аналитика: объём, история упражнений, рекорды, стрики
    ============================================================ */
-import { baseExercises, GROUPS } from './exercises.js';
+import { baseExercises, GROUPS, MUSCLE_GROUPS } from './exercises.js';
 import { SPORTS, isSport, sportOf, sportScore, sportIntensity, MINUTES_PER_SET } from './sports.js';
-import { MUSCLES, exerciseMuscles } from './muscles.js';
+import { MUSCLES, MUSCLE_LABEL, exerciseMuscles } from './muscles.js';
 import { num, sum, e1rm, isoDate, startOfWeek, addDays, parseDate, daysBetween, groupBy } from './utils.js';
 import { state } from './store.js';
 import { setMinutes, activityMinutes, durationUnit } from './activity.js';
@@ -376,6 +376,32 @@ export function setScore(ex, set, best) {
   return clamp(rel * repsFactor, 0.15, 1.6);
 }
 
+const FULL_MUSCLE_SETS = 3;
+
+/** Нагрузка на отдельные мышцы в силовой части одной тренировки. */
+export function strengthMuscleLoads(workout) {
+  const scores = new Map();
+  let best;
+  for (const item of workout.items || []) {
+    const ex = exerciseById(item.exerciseId);
+    if (!ex || isSport(ex) || !MUSCLE_GROUPS.includes(ex.group)) continue;
+    const sets = item.sets || [];
+    // Как в календаре, учитываем старые записи без поля done.
+    const done = sets.some(s => 'done' in s) ? sets.filter(s => s.done) : sets;
+    if (!done.length) continue;
+    best ??= bestE1rmMap();
+    const amount = sum(done, s => setScore(ex, s, best));
+    if (!amount) continue;
+    for (const [key, weight] of Object.entries(exerciseMuscles(ex))) {
+      if (weight > 0) scores.set(key, (scores.get(key) || 0) + amount * weight);
+    }
+  }
+  return [...scores].sort((a, b) => b[1] - a[1]).map(([key, score]) => ({
+    key, label: MUSCLE_LABEL[key],
+    percent: clamp(Math.round(score * 100 / FULL_MUSCLE_SETS), 1, 100),
+  }));
+}
+
 /** Минуты спорта за период с учётом интенсивности вида */
 export function enduranceStats(fromIso, toIso = isoDate(new Date())) {
   const days = Math.max(1, Math.round((new Date(toIso) - new Date(fromIso)) / 86400000) + 1);
@@ -487,7 +513,7 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decay
       const freshness = decayDays > 0 ? clamp(1 - ageDays / decayDays, 0, 1) : 1;
       // В недельной шкале одна тренировка даёт не более одной полной
       // тренировки мышцы: сверхнагрузка не создаёт запас, скрывающий спад.
-      const load = clamp(sc / 3, 0.25, decayDays > 0 ? 1 : 1.6);
+      const load = clamp(sc / FULL_MUSCLE_SETS, 0.25, decayDays > 0 ? 1 : 1.6);
       out[m].sessionsEff += load * freshness;
       const point = out[m].series?.[index];
       if (point) point.load += load;
