@@ -11,6 +11,7 @@ import {
 } from './analytics.js';
 import { presetPrograms, normalizeProgram, programExerciseCount, GOALS } from './templates.js';
 import { restTimer, applySettings } from './timer.js';
+import { musclePanel } from './views/exercise-muscles.js';
 import { editExerciseRest } from './views/exercise-rest.js';
 import { preferredRestEngine } from './system-timer.js';
 import {
@@ -25,7 +26,7 @@ import {
 import { openStepsSheet, consumeStepsFromUrl, parseStepsText, importSteps } from './steps.js';
 import { openStepsSyncSheet, autoSyncSteps } from './stepsync.js';
 import renderToday from './views/today.js';
-import renderSessionView, { openRestSheet, itemMenu, requestFinish } from './views/session.js';
+import renderSessionView, { openRestSheet, itemMenu, requestFinish, rememberVisibleExercise } from './views/session.js';
 import renderPrograms, {
   renderProgramDetail, renderProgramEdit, createProgramFlow,
 } from './views/programs.js';
@@ -161,7 +162,7 @@ function paint() {
     console.error('mount', e);
   }
   lastMountedView = ui.view;
-  window.scrollTo({ top: 0 });
+  if (ui.view !== 'session') window.scrollTo({ top: 0 });
 }
 
 setRenderer(paint);
@@ -202,7 +203,14 @@ action('open-session', () => {
 action('open-program', (el) => navigate('program', { id: el.dataset.id }));
 action('edit-program', (el) => navigate('program-edit', { id: el.dataset.id }));
 action('open-workout', (el) => navigate('workout', { id: el.dataset.id }));
-action('open-exercise', (el) => navigate('exercise', { id: el.dataset.id }));
+action('open-exercise', (el) => {
+  closeSheets();
+  navigate('exercise', { id: el.dataset.id });
+});
+action('exercise-muscles', (el) => {
+  const ex = exerciseById(el.dataset.id);
+  if (ex) sheet({ title: ex.name, body: musclePanel(ex) });
+});
 
 /* таймер */
 action('exercise-rest', editExerciseRest);
@@ -597,6 +605,7 @@ action('leave-session', async () => {
     danger: false,
   });
   if (!choice) return;
+  rememberVisibleExercise();
   navigate('today');
 });
 action('close-summary', () => {
@@ -916,6 +925,7 @@ window.addEventListener('popstate', () => {
 
 // защита от случайного закрытия во время тренировки
 window.addEventListener('beforeunload', (e) => {
+  if (ui.view === 'session') rememberVisibleExercise();
   save({ immediate: true });
   if (activeSession() && !reloadingForUpdate) {
     e.preventDefault();
@@ -925,7 +935,10 @@ window.addEventListener('beforeunload', (e) => {
 
 // обновление «сегодня» после возврата
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) save({ immediate: true });
+  if (document.hidden) {
+    if (ui.view === 'session') rememberVisibleExercise();
+    save({ immediate: true });
+  }
   if (!document.hidden) {
     if (lastCalendarDay !== isoDate(new Date())) { lastCalendarDay = isoDate(new Date()); if (['today', 'progress'].includes(ui.view)) paint(); }
     if (activeSession() && ui.view === 'session') paint();

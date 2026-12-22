@@ -2,6 +2,7 @@
    Журнал: календарь, история тренировок, детали
    ============================================================ */
 import { state, save } from '../store.js';
+import { muscleThumb } from './exercise-muscles.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, uid, plural, fmtVolume, fmtMinutes, fmtDate, fmtDateFull, fmtDuration, fmtDateShort,
@@ -282,7 +283,7 @@ export function renderWorkoutDetail(params) {
           const best = it.sets.reduce((b, s) => (e1rm(num(s.weight), num(s.reps)) > e1rm(num(b.weight), num(b.reps)) ? s : b), it.sets[0] || {});
           return `<div class="card wo-ex">
           <div class="row">
-            <span class="pick-ic" style="background:${g.color}1f;color:${g.color}">${icon('dumbbell', 17)}</span>
+            ${muscleThumb(ex, true)}
             <div class="grow" style="min-width:0">
               <div class="h3 ellipsis">${escapeHtml(ex?.name || it.exerciseId)}</div>
               <div class="muted">${g.label} · ${it.sets.length} ${plural(it.sets.length, 'подход', 'подхода', 'подходов')}</div>

@@ -17,6 +17,36 @@ export function isActive() {
   return !!activeSession();
 }
 
+function hasPendingSets(item) {
+  return item.sets.some(set => !set.done);
+}
+
+function nextPendingItem(items, item) {
+  const index = items.indexOf(item);
+  return items.slice(index + 1).find(hasPendingSets) || items.slice(0, index).find(hasPendingSets) || null;
+}
+
+// Храним id карточки в черновике, так как упражнение может повторяться.
+export function currentSessionItem(session = activeSession()) {
+  if (!session) return null;
+  const items = session.workout.items;
+  const current = items.find(item => item.id === session.currentItemId);
+  if (current) return current;
+
+  // Старые черновики не хранят позицию. Учитываем и работу не по порядку.
+  let latest = null, time = -1;
+  for (const item of items) {
+    for (const set of item.sets) {
+      if (set.done && num(set.completedAt) >= time) {
+        latest = item;
+        time = num(set.completedAt);
+      }
+    }
+  }
+  if (!latest || hasPendingSets(latest)) return latest;
+  return nextPendingItem(items, latest) || latest;
+}
+
 /* ---------- создание ---------- */
 function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '', source = lastPerformance(exerciseId)) {
   const plan = suggestionFor(exerciseId, reps, sets, source);
@@ -102,7 +132,8 @@ export function addExercise(exerciseId, opts = {}) {
   } else {
     s.workout.items.push(item);
   }
-  s.workout.items.forEach((it, i) => (it.collapsed = i !== s.workout.items.indexOf(item) ? it.collapsed : false));
+  item.collapsed = false;
+  s.currentItemId = item.id;
   save();
   return item;
 }
@@ -110,7 +141,11 @@ export function addExercise(exerciseId, opts = {}) {
 export function removeItem(itemId) {
   const s = activeSession();
   if (!s) return;
-  s.workout.items = s.workout.items.filter((it) => it.id !== itemId);
+  const items = s.workout.items;
+  const index = items.findIndex(it => it.id === itemId);
+  if (index < 0) return;
+  items.splice(index, 1);
+  if (s.currentItemId === itemId) s.currentItemId = (items[index] || items[index - 1])?.id;
   save();
 }
 
@@ -122,6 +157,7 @@ export function moveItem(itemId, dir) {
   const j = i + dir;
   if (i < 0 || j < 0 || j >= items.length) return;
   [items[i], items[j]] = [items[j], items[i]];
+  s.currentItemId = itemId;
   save();
 }
 
@@ -132,6 +168,7 @@ export function replaceExercise(itemId, newExerciseId) {
   if (!it) return;
   const replacement = makeItem(newExerciseId, it.sets.length, it.targetReps, it.rest, it.note);
   Object.assign(it, replacement, { id: it.id });
+  s.currentItemId = itemId;
   save();
 }
 
@@ -142,6 +179,7 @@ export function addSet(itemId, copyFrom = null) {
   const it = s.workout.items.find((x) => x.id === itemId);
   if (!it) return;
   const last = copyFrom || it.sets[it.sets.length - 1];
+  s.currentItemId = itemId;
   it.sets.push({
     id: uid('s'),
     weight: last ? num(last.weight) : 0,
@@ -163,6 +201,7 @@ export function removeSet(itemId, setId) {
   const index = it.sets.findIndex(x => x.id === setId);
   const removed = it.sets[index];
   if (!removed) return;
+  s.currentItemId = itemId;
   it.sets = it.sets.filter((x) => x.id !== setId);
   save();
   const workoutId = s.workout.id;
@@ -182,6 +221,7 @@ export function updateSet(itemId, setId, patch) {
   for (const key of ['weight', 'reps', 'duration', 'distance']) if (key in patch) patch[key] = Math.max(0, num(patch[key]));
   if ('duration' in patch) patch.durationUnit = durationUnit(exerciseById(it.exerciseId));
   Object.assign(set, patch);
+  s.currentItemId = itemId;
   save();
 }
 
@@ -201,10 +241,12 @@ export function completeSet(itemId, setId, { startRest = true } = {}) {
   const isPr = checkPr(it.exerciseId, set);
   set.done = true;
   set.completedAt = Date.now();
+  const nextItem = hasPendingSets(it) ? null : nextPendingItem(s.workout.items, it);
+  s.currentItemId = (nextItem || it).id;
+  if (nextItem) nextItem.collapsed = false;
   haptic('heavy');
   save();
 
-  let nextItem = null;
   let restStarted = false;
   const rest = restFor(it, state.settings, settings.restSec);
   if (startRest && settings.autoTimer && rest !== 'off') {
@@ -212,11 +254,6 @@ export function completeSet(itemId, setId, { startRest = true } = {}) {
       label: exerciseById(it.exerciseId)?.name || '',
       title: `${it.sets.filter((x) => x.done).length} подход готов`,
     }) !== false;
-  }
-  if (it.sets.every((x) => x.done)) {
-    // переходим к следующему упражнению
-    const idx = s.workout.items.indexOf(it);
-    nextItem = s.workout.items[idx + 1] || null;
   }
   return { item: it, set, nextItem, isPr, restStarted };
 }
@@ -228,6 +265,7 @@ export function uncompleteSet(itemId, setId) {
   const set = it?.sets.find((x) => x.id === setId);
   if (set) {
     set.done = false;
+    s.currentItemId = itemId;
     haptic();
     save();
   }

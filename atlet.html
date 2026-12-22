@@ -1510,18 +1510,8 @@ html.has-sheet .toasts {
   cursor: pointer;
   min-height: 62px;
 }
-.ex-idx {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  font-weight: 760;
-  font-size: 14px;
-  flex: none;
-  font-family: var(--font-num);
-}
 .ex-name {
+  overflow-wrap: anywhere;
   font-size: 15.5px;
   font-weight: 680;
   letter-spacing: -0.01em;
@@ -1897,13 +1887,113 @@ html.timer-alert .rest-pill {
   padding: 18px 16px;
   border: 1px solid var(--line);
 }
-.ex-hero__ic {
-  width: 58px;
-  height: 58px;
-  border-radius: 18px;
-  display: grid;
-  place-items: center;
+.muscle-panel, .muscle-thumb {
+  --primary-zone: #ff414c;
+  --secondary-zone: #ffb325;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
+.muscle-panel {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.ex-hero .muscle-panel {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-strong);
+}
+.muscle-figures {
+  display: flex;
+  width: min(100%, 248px);
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--r-md);
+}
+.muscle-figures:has(> :only-child) { width: 124px; }
+.muscle-figures > :only-child { width: 100%; }
+.muscle-figure {
+  position: relative;
+  display: block;
+  width: 50%;
+  aspect-ratio: 3 / 5;
+  flex: none;
+}
+.muscle-figure::before, .muscle-zone {
+  position: absolute;
+  inset: 0;
+}
+.muscle-figure::before {
+  content: "";
+  background: var(--figure) center / contain no-repeat;
+  filter: grayscale(1) brightness(1.18);
+}
+.muscle-figure--front { --figure: var(--muscle-front); }
+.muscle-figure--back { --figure: var(--muscle-back); }
+.muscle-panel .is-main, .muscle-thumb .is-main { --zone: var(--primary-zone); }
+.muscle-panel .is-extra { --zone: var(--secondary-zone); }
+.muscle-zone {
+  background: var(--zone);
+  opacity: .78;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.muscle-zone[data-muscle-zone="glutes"] {
+  clip-path: polygon(37.5% 42%, 49% 42.6%, 50% 43.5%, 51% 42.6%, 62.5% 42%, 65% 47%, 65% 49.5%, 62% 51%, 57% 51.6%, 53% 51.4%, 50% 50.2%, 47% 51.4%, 43% 51.6%, 38% 51%, 35% 49.5%, 35% 47%);
+}
+/* Маски бёдер захватывают часть голени ниже колена. */
+.muscle-zone[data-muscle-zone="quads"], .muscle-zone[data-muscle-zone="hamstrings"] {
+  clip-path: polygon(0 0, 100% 0, 100% 65%, 65% 65%, 59% 63%, 53% 65%, 47% 65%, 41% 63%, 35% 65%, 0 65%);
+}
+.muscle-legend {
+  flex: 1 1 135px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.muscle-legend > div { flex: 1 1 124px; }
+.muscle-legend span, .muscle-legend small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.muscle-legend span::before {
+  content: "";
+  display: inline-block;
+  margin-right: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--zone);
+}
+.muscle-open { flex: none; border-radius: var(--r-sm); }
+.muscle-open:active { opacity: .7; }
+.muscle-thumb {
+  width: 52px;
+  height: 54px;
+  overflow: hidden;
+  flex: none;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  pointer-events: none;
+}
+.muscle-thumb .muscle-figure {
+  width: 124%;
+  top: 42%;
+}
+.muscle-thumb[data-focus="forearms"] .muscle-figure { width: 112%; top: 24%; }
+.muscle-thumb[data-focus="glutes"] .muscle-figure { width: 165%; top: 6%; }
+.muscle-thumb[data-focus="quads"] .muscle-figure,
+.muscle-thumb[data-focus="hamstrings"] .muscle-figure { width: 150%; top: -21%; }
+.muscle-thumb[data-focus="calves"] .muscle-figure { width: 156%; top: -65%; }
+.muscle-thumb[data-focus="full"] .muscle-figure { width: 50%; top: 0; }
+.muscle-thumb .muscle-zone { opacity: .93; }
+.list__row:has(.muscle-thumb) { padding-block: 9px; }
+.list__row:has(.muscle-thumb) .grow { overflow-wrap: anywhere; }
 .cues {
   counter-reset: cue;
   display: flex;
@@ -2059,14 +2149,6 @@ html.timer-alert .rest-pill {
 }
 .pick-row:active {
   background: var(--surface-2);
-}
-.pick-ic {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  flex: none;
 }
 .pick-name {
   display: block;
@@ -2330,12 +2412,8 @@ html.timer-alert .rest-pill {
   font-size: 13.5px;
   color: var(--text-2);
 }
-.day-item__dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  flex: none;
-}
+.day-item .muscle-open { grid-row: span 2; }
+.day-card__items .muscle-thumb { width: 46px; height: 48px; }
 .day-item__sets {
   font-size: 12px;
   color: var(--text-3);
@@ -2377,6 +2455,9 @@ html.timer-alert .rest-pill {
   grid-column: 2 / 4;
 }
 .edit-item .day-item__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   grid-column: 1 / 4;
 }
 .edit-item [data-action="remove-day-item"] {
@@ -3048,15 +3129,11 @@ html.timer-alert .rest-pill {
   transform: scale(0.97);
   background: var(--surface-3);
 }
-.sport-pick__ic {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: rgba(52, 211, 153, 0.14);
-  color: #34d399;
-  flex: none;
+.sport-pick .muscle-thumb { width: 42px; height: 44px; }
+.sport-pick .grow { overflow-wrap: anywhere; }
+@media (max-width: 440px) {
+  .sport-grid { grid-template-columns: 1fr; }
+  .sport-pick { padding: 8px 12px; }
 }
 .sport-pick__meta {
   display: block;
@@ -8652,6 +8729,150 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+/* ===== js\anatomy-regions.js ===== */
+// Проекции отдельных мышц на существующую фигуру 480×800.
+// Контуры ограничиваются исходными альфа-масками; парные мышцы
+// получают непересекающиеся участки вместо общего цвета всей конечности.
+const splitContours = {
+  0: {
+    arms: [[140,0],[340,0],[340,190],[346,220],[366,250],[380,279],[100,279],[114,250],[134,220],[140,190]],
+  },
+  45: {
+    arms: [[160,0],[332,0],[332,190],[335,220],[352,250],[363,280],[136,280],[147,250],[164,220],[172,190]],
+    legs: [[0,0],[313,0],[313,430],[313,470],[305,520],[293,566],[0,566]],
+  },
+  90: {
+    arms: [[0,0],[260,0],[260,180],[263,205],[263,228],[257,253],[243,280],[0,280]],
+    legs: [[0,0],[252,0],[252,427],[260,465],[265,500],[260,540],[250,570],[0,570]],
+  },
+  135: {
+    arms: [[0,0],[177,0],[177,180],[165,205],[148,238],[132,269],[0,269]],
+    legs: [[0,0],[184,0],[184,427],[195,475],[194,520],[183,571],[0,571]],
+  },
+};
+
+const MASK_PRIORITY = ['shoulders', 'arms_lo', 'arms_up', 'chest', 'back', 'core', 'glutes', 'legs_up', 'legs_lo'];
+
+// Standalone files have an opaque origin in some browsers. Embed the classic
+// view as well, so switching from the 3D figure never needs a local web server.
+function anatomyImage(name) {
+  const inline=typeof document==='undefined'?null:document.getElementById('character-asset-'+name);
+  return inline?.textContent?'data:image/webp;base64,'+inline.textContent:'assets/anatomy/'+name;
+}
+
+function muscleMaskStyle(angle, layer) {
+  const n = String(angle).padStart(3, '0');
+  const previous = MASK_PRIORITY.slice(0, MASK_PRIORITY.indexOf(layer.mask));
+  const images = [layer.mask, ...previous].map(mask => `var(--anatomy-${n}-${mask},url(assets/anatomy/${n}-${mask}.png))`).join(',');
+  const standard = previous.length ? ['subtract', ...previous.map(() => 'add')].join(',') : 'add';
+  const webkit = previous.length ? ['source-out', ...previous.map(() => 'source-over')].join(',') : 'source-over';
+  return `-webkit-mask-image:${images};-webkit-mask-composite:${webkit};mask-image:${images};mask-composite:${standard};`;
+}
+
+function muscleLayers(angle) {
+  const mirrored = angle > 180;
+  const sourceAngle = mirrored ? 360 - angle : angle;
+  const contours = splitContours[sourceAngle] || {};
+  const project = points => points?.map(([x, y]) => [mirrored ? 480 - x : x, y]);
+  const layers = [
+    { muscle: 'chest', mask: 'chest' }, { muscle: 'back', mask: 'back' },
+    { muscle: 'shoulders', mask: 'shoulders' }, { muscle: 'forearms', mask: 'arms_lo' },
+    { muscle: 'core', mask: 'core' }, { muscle: 'glutes', mask: 'glutes' },
+    { muscle: 'calves', mask: 'legs_lo' },
+  ];
+  if (sourceAngle === 180) layers.push({ muscle: 'triceps', mask: 'arms_up' }, { muscle: 'hamstrings', mask: 'legs_up' });
+  else {
+    const arms = project(contours.arms);
+    layers.push({ muscle: 'biceps', mask: 'arms_up', contour: arms }, { muscle: 'triceps', mask: 'arms_up', contour: arms, inverse: true });
+    if (sourceAngle === 0) layers.push({ muscle: 'quads', mask: 'legs_up' });
+    else {
+      const legs = project(contours.legs);
+      layers.push({ muscle: 'quads', mask: 'legs_up', contour: legs }, { muscle: 'hamstrings', mask: 'legs_up', contour: legs, inverse: true });
+    }
+  }
+  return layers;
+}
+
+function muscleClipPath(layer) {
+  if (!layer.contour) return '';
+  const contour = layer.contour.map(([x, y], i) => `${i ? 'L' : 'M'}${(x / 480).toFixed(6)},${(y / 800).toFixed(6)}`).join(' ') + ' Z';
+  return (layer.inverse ? 'M0,0 H1 V1 H0 Z ' : '') + contour;
+}
+
+/* ===== js\views\exercise-muscles.js ===== */
+
+
+
+
+// Для каждой мышцы выбираем сторону, где она хорошо видна.
+const rearMuscles = new Set(['back', 'triceps', 'glutes', 'hamstrings', 'calves']);
+const projections = new Map();
+for (const angle of [0, 180]) {
+  const view = angle ? 'back' : 'front';
+  // В standalone одна общая ссылка на встроенную картинку для всего списка.
+  const file = (angle ? '180' : '000') + '-body.webp';
+  if (typeof document !== 'undefined' && document.documentElement?.style) {
+    document.documentElement.style.setProperty('--muscle-' + view, `url("${new URL(anatomyImage(file), document.baseURI).href}")`);
+  }
+  for (const layer of muscleLayers(angle)) {
+    if (rearMuscles.has(layer.muscle) !== Boolean(angle)) continue;
+    // Шорты закрывают ягодицы, штатная маска прозрачна. Контур задан в CSS.
+    let style = layer.muscle === 'glutes' ? '' : muscleMaskStyle(angle, layer);
+    if (layer.contour) {
+      const points = layer.contour.map(([x, y]) => `${x / 4.8}% ${y / 8}%`);
+      style += `clip-path:polygon(${points.join(',')});`;
+    }
+    projections.set(layer.muscle, { view, style });
+  }
+}
+
+function muscleGroups(ex) {
+  const entries = Object.entries(exerciseMuscles(ex)).filter(([key, weight]) => projections.has(key) && weight > 0);
+  entries.sort((a, b) => b[1] - a[1]);
+  const main = [], extra = [];
+  for (const [key, weight] of entries) (weight === entries[0][1] ? main : extra).push(key);
+  return { main, extra };
+}
+
+function muscleNames(keys) {
+  return keys.map(key => MUSCLE_LABEL[key]).join(', ');
+}
+
+function figures(main, extra = []) {
+  return ['front', 'back'].map(view => {
+    const layers = [...main, ...extra].map(key => {
+      const layer = projections.get(key);
+      if (layer.view !== view) return '';
+      return `<span class="muscle-zone ${main.includes(key) ? 'is-main' : 'is-extra'}" data-muscle-zone="${key}" style="${layer.style}"></span>`;
+    }).join('');
+    return layers ? `<span class="muscle-figure muscle-figure--${view}">${layers}</span>` : '';
+  }).join('');
+}
+
+function muscleThumb(ex, interactive = false) {
+  const { main } = muscleGroups(ex);
+  if (!main.length) return '';
+  const focus = main.length > 1 ? 'full' : main[0];
+  const label = 'Основная нагрузка — ' + muscleNames(main);
+  const image = `<span class="muscle-thumb" data-focus="${focus}" role="img" aria-label="${label}">${figures(main)}</span>`;
+  if (!interactive) return image;
+  return `<button type="button" class="muscle-open" data-action="exercise-muscles" data-id="${escapeHtml(ex.id)}"
+    aria-label="Показать мышцы · ${escapeHtml(ex.name)} · ${label}">${image}</button>`;
+}
+
+function musclePanel(ex) {
+  const { main, extra } = muscleGroups(ex);
+  if (!main.length) return '';
+  return `<div class="muscle-panel">
+    <div class="muscle-figures" aria-hidden="true">${figures(main, extra)}</div>
+    <div class="muscle-legend">
+      <div class="is-main"><span>Основная нагрузка</span>${muscleNames(main)}</div>
+      ${extra.length ? `<div class="is-extra"><span>Также работают</span>${muscleNames(extra)}</div>` : ''}
+      ${ex.custom || ex.id === 'sport-other' ? '<small>Примерная схема по выбранной группе</small>' : ''}
+    </div>
+  </div>`;
+}
+
 /* ===== js\ui.js ===== */
 /* ============================================================
    UI-инфраструктура: роутер, навигация, шторки, тосты, действия
@@ -9127,6 +9348,36 @@ function isActive() {
   return !!activeSession();
 }
 
+function hasPendingSets(item) {
+  return item.sets.some(set => !set.done);
+}
+
+function nextPendingItem(items, item) {
+  const index = items.indexOf(item);
+  return items.slice(index + 1).find(hasPendingSets) || items.slice(0, index).find(hasPendingSets) || null;
+}
+
+// Храним id карточки в черновике, так как упражнение может повторяться.
+function currentSessionItem(session = activeSession()) {
+  if (!session) return null;
+  const items = session.workout.items;
+  const current = items.find(item => item.id === session.currentItemId);
+  if (current) return current;
+
+  // Старые черновики не хранят позицию. Учитываем и работу не по порядку.
+  let latest = null, time = -1;
+  for (const item of items) {
+    for (const set of item.sets) {
+      if (set.done && num(set.completedAt) >= time) {
+        latest = item;
+        time = num(set.completedAt);
+      }
+    }
+  }
+  if (!latest || hasPendingSets(latest)) return latest;
+  return nextPendingItem(items, latest) || latest;
+}
+
 /* ---------- создание ---------- */
 function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '', source = lastPerformance(exerciseId)) {
   const plan = suggestionFor(exerciseId, reps, sets, source);
@@ -9212,7 +9463,8 @@ function addExercise(exerciseId, opts = {}) {
   } else {
     s.workout.items.push(item);
   }
-  s.workout.items.forEach((it, i) => (it.collapsed = i !== s.workout.items.indexOf(item) ? it.collapsed : false));
+  item.collapsed = false;
+  s.currentItemId = item.id;
   save();
   return item;
 }
@@ -9220,7 +9472,11 @@ function addExercise(exerciseId, opts = {}) {
 function removeItem(itemId) {
   const s = activeSession();
   if (!s) return;
-  s.workout.items = s.workout.items.filter((it) => it.id !== itemId);
+  const items = s.workout.items;
+  const index = items.findIndex(it => it.id === itemId);
+  if (index < 0) return;
+  items.splice(index, 1);
+  if (s.currentItemId === itemId) s.currentItemId = (items[index] || items[index - 1])?.id;
   save();
 }
 
@@ -9232,6 +9488,7 @@ function moveItem(itemId, dir) {
   const j = i + dir;
   if (i < 0 || j < 0 || j >= items.length) return;
   [items[i], items[j]] = [items[j], items[i]];
+  s.currentItemId = itemId;
   save();
 }
 
@@ -9242,6 +9499,7 @@ function replaceExercise(itemId, newExerciseId) {
   if (!it) return;
   const replacement = makeItem(newExerciseId, it.sets.length, it.targetReps, it.rest, it.note);
   Object.assign(it, replacement, { id: it.id });
+  s.currentItemId = itemId;
   save();
 }
 
@@ -9252,6 +9510,7 @@ function addSet(itemId, copyFrom = null) {
   const it = s.workout.items.find((x) => x.id === itemId);
   if (!it) return;
   const last = copyFrom || it.sets[it.sets.length - 1];
+  s.currentItemId = itemId;
   it.sets.push({
     id: uid('s'),
     weight: last ? num(last.weight) : 0,
@@ -9273,6 +9532,7 @@ function removeSet(itemId, setId) {
   const index = it.sets.findIndex(x => x.id === setId);
   const removed = it.sets[index];
   if (!removed) return;
+  s.currentItemId = itemId;
   it.sets = it.sets.filter((x) => x.id !== setId);
   save();
   const workoutId = s.workout.id;
@@ -9292,6 +9552,7 @@ function updateSet(itemId, setId, patch) {
   for (const key of ['weight', 'reps', 'duration', 'distance']) if (key in patch) patch[key] = Math.max(0, num(patch[key]));
   if ('duration' in patch) patch.durationUnit = durationUnit(exerciseById(it.exerciseId));
   Object.assign(set, patch);
+  s.currentItemId = itemId;
   save();
 }
 
@@ -9311,10 +9572,12 @@ function completeSet(itemId, setId, { startRest = true } = {}) {
   const isPr = checkPr(it.exerciseId, set);
   set.done = true;
   set.completedAt = Date.now();
+  const nextItem = hasPendingSets(it) ? null : nextPendingItem(s.workout.items, it);
+  s.currentItemId = (nextItem || it).id;
+  if (nextItem) nextItem.collapsed = false;
   haptic('heavy');
   save();
 
-  let nextItem = null;
   let restStarted = false;
   const rest = restFor(it, state.settings, settings.restSec);
   if (startRest && settings.autoTimer && rest !== 'off') {
@@ -9322,11 +9585,6 @@ function completeSet(itemId, setId, { startRest = true } = {}) {
       label: exerciseById(it.exerciseId)?.name || '',
       title: `${it.sets.filter((x) => x.done).length} подход готов`,
     }) !== false;
-  }
-  if (it.sets.every((x) => x.done)) {
-    // переходим к следующему упражнению
-    const idx = s.workout.items.indexOf(it);
-    nextItem = s.workout.items[idx + 1] || null;
   }
   return { item: it, set, nextItem, isPr, restStarted };
 }
@@ -9338,6 +9596,7 @@ function uncompleteSet(itemId, setId) {
   const set = it?.sets.find((x) => x.id === setId);
   if (set) {
     set.done = false;
+    s.currentItemId = itemId;
     haptic();
     save();
   }
@@ -10248,6 +10507,7 @@ function chooseGroup({ title = 'Группа мышц', current = null } = {}) {
 
 
 
+
 const SEARCH = new WeakMap();
 let lastGroup = 'all';
 let lastQuery = '';
@@ -10269,7 +10529,7 @@ function exerciseRow(ex, opts = {}) {
   const g = GROUPS[ex.group] || GROUPS.chest;
   const last = lastPerformance(ex.id);
   return `<button class="pick-row" data-action="pick-exercise" data-id="${ex.id}">
-    <span class="pick-ic" style="background:${g.color}1f;color:${g.color}">${icon(eqIcon(ex.eq), 19)}</span>
+    ${muscleThumb(ex)}
     <span class="grow" style="min-width:0">
       <span class="pick-name ellipsis">${escapeHtml(ex.name)}</span>
       <span class="pick-sub">${g.label} · ${equipmentLabel(ex.eq)}${last ? (last.best.weight ? ` · ${last.sets.length} подх. × ${last.best.weight} кг` : ` · ${last.sets.length} подх.`) : ''}</span>
@@ -10277,10 +10537,6 @@ function exerciseRow(ex, opts = {}) {
     ${ex.custom ? '<span class="badge badge--info">своё</span>' : ''}
     <span class="pick-plus">${icon('plus', 18)}</span>
   </button>`;
-}
-
-function eqIcon(eq) {
-  return EQUIPMENT[eq]?.icon || 'dumbbell';
 }
 
 /**
@@ -10493,6 +10749,7 @@ function showWorkoutSummary(w) {
 
 
 
+
 let clockTimer = null;
 let restUnsub = null;
 let restSheetOpen = false;
@@ -10552,8 +10809,62 @@ function renderSession() {
       startClock();
       mountRestPill();
       bindSetInputs();
+      restoreSessionPosition(s);
     },
   };
+}
+
+// Если пользователь только прокрутил тренировку и ушёл, без ввода,
+// запоминаем карточку, занимающую больше всего места на экране.
+function rememberVisibleExercise() {
+  const session = activeSession();
+  const view = document.querySelector('.session-view');
+  if (!session || !view) return;
+  const header = document.querySelector('.top--session').offsetHeight;
+  const current = currentSessionItem(session);
+  let largest = 0, id;
+  for (const card of view.querySelectorAll('[data-item-card]')) {
+    const box = card.getBoundingClientRect();
+    const visible = Math.min(box.bottom, window.innerHeight) - Math.max(box.top, header);
+    if (card.dataset.itemCard === current?.id && visible > 0) return;
+    if (visible > largest) {
+      largest = visible;
+      id = card.dataset.itemCard;
+    }
+  }
+  if (id) {
+    session.currentItemId = id;
+    save();
+  }
+}
+
+function restoreSessionPosition(session) {
+  const view = document.querySelector('.session-view');
+  if (!view) return;
+  const remember = event => {
+    const id = event.target.closest('[data-item-card]')?.dataset.itemCard;
+    if (id && session.currentItemId !== id) {
+      session.currentItemId = id;
+      save();
+    }
+  };
+  view.addEventListener('focusin', remember);
+  view.addEventListener('click', remember);
+  const item = currentSessionItem(session);
+  if (!item) return;
+  const card = [...view.querySelectorAll('[data-item-card]')].find(el => el.dataset.itemCard === item.id);
+  if (!card) return;
+
+  // При перерисовке оставляем видимую карточку на месте. Для длинного
+  // списка подходов выводим в видимую область и ближайший пустой подход.
+  const row = card.querySelector('.setrow[data-set]:not(.is-done)') || [...card.querySelectorAll('.setrow[data-set]')].at(-1);
+  const header = document.querySelector('.top--session').offsetHeight;
+  const box = card.getBoundingClientRect();
+  const bottom = (row || card).getBoundingClientRect().bottom;
+  const limit = window.innerHeight - 130; // запас под плавающий таймер
+  const atStart = card === view.querySelector('[data-item-card]') && window.scrollY === 0;
+  if ((atStart || (box.top >= header && box.top < header + 115)) && bottom <= limit) return;
+  window.scrollBy({ top: Math.max(box.top - header - 16, bottom - limit), behavior: 'instant' });
 }
 
 /* ---------- карточка упражнения ---------- */
@@ -10608,9 +10919,9 @@ function itemCard(it, idx, count) {
 
   return `<div class="ex-card ${done ? 'is-complete' : ''} ${collapsed ? 'is-collapsed' : ''}" data-item-card="${it.id}">
     <div class="ex-head" data-action="toggle-collapse" data-item="${it.id}">
-      <div class="ex-idx" style="background:${g.color}22;color:${g.color}">${done ? icon('check', 16) : idx + 1}</div>
+      ${muscleThumb(ex, true)}
       <div class="grow">
-        <div class="ex-name">${escape(ex?.name || 'Упражнение')}</div>
+        <div class="ex-name"><span style="color:${g.color}">${done ? icon('check', 14) : (idx + 1) + '.'}</span> ${escape(ex?.name || 'Упражнение')}</div>
         <div class="ex-sub">${g.label} · цель ${it.sets.length}×${target}${ex?.time ? sportMode ? ' мин' : ' ' + rUnit : ''}</div>
       </div>
       <div class="ex-head__right">
@@ -11072,9 +11383,8 @@ function renderProgramDetail(params) {
             ${d.items
               .map((it, ii) => {
                 const ex = exerciseById(it.exerciseId);
-                const g = ex ? GROUPS[ex.group] : GROUPS.chest;
                 return `<div class="day-item">
-                  <span class="day-item__dot" style="background:${g.color}"></span>
+                  ${muscleThumb(ex, true) || '<span></span>'}
                   <span class="day-item__name">${escapeHtml(ex?.name || it.exerciseId)}</span>
                   <span class="day-item__sets num">${it.sets}×${escapeHtml(String(it.reps))}${it.time ? 'с' : ''}</span>
                   ${restButton(it, 'program', i + ':' + ii)}
@@ -11182,7 +11492,7 @@ function renderProgramEdit(params) {
               ? d.items
                   .map(
                     (it, ii) => `<div class="edit-item">
-              <span class="day-item__name">${escapeHtml(exerciseName(it.exerciseId))}</span>
+              <span class="day-item__name">${muscleThumb(exerciseById(it.exerciseId), true)}${escapeHtml(exerciseName(it.exerciseId))}</span>
               ${restButton(it, 'program', di + ':' + ii)}
               <input class="mini-input" type="number" min="1" max="10" value="${it.sets}" data-sets="${di}:${ii}" aria-label="Подходы"> ×
               <input class="mini-input" value="${escapeHtml(String(it.reps))}" data-reps="${di}:${ii}" aria-label="Повторения">
@@ -11238,6 +11548,7 @@ function renderProgramEdit(params) {
 /* ============================================================
    Журнал: календарь, история тренировок, детали
    ============================================================ */
+
 
 
 
@@ -11513,7 +11824,7 @@ function renderWorkoutDetail(params) {
           const best = it.sets.reduce((b, s) => (e1rm(num(s.weight), num(s.reps)) > e1rm(num(b.weight), num(b.reps)) ? s : b), it.sets[0] || {});
           return `<div class="card wo-ex">
           <div class="row">
-            <span class="pick-ic" style="background:${g.color}1f;color:${g.color}">${icon('dumbbell', 17)}</span>
+            ${muscleThumb(ex, true)}
             <div class="grow" style="min-width:0">
               <div class="h3 ellipsis">${escapeHtml(ex?.name || it.exerciseId)}</div>
               <div class="muted">${g.label} · ${it.sets.length} ${plural(it.sets.length, 'подход', 'подхода', 'подходов')}</div>
@@ -11885,76 +12196,6 @@ const LABEL_META = [
   { key: 'core', x: 168, y: 196, side: 'r' },
   { key: 'legs', x: 178, y: 400, side: 'r' },
 ];
-
-/* ===== js\anatomy-regions.js ===== */
-// Проекции отдельных мышц на существующую фигуру 480×800.
-// Контуры ограничиваются исходными альфа-масками; парные мышцы
-// получают непересекающиеся участки вместо общего цвета всей конечности.
-const splitContours = {
-  0: {
-    arms: [[140,0],[340,0],[340,190],[346,220],[366,250],[380,279],[100,279],[114,250],[134,220],[140,190]],
-  },
-  45: {
-    arms: [[160,0],[332,0],[332,190],[335,220],[352,250],[363,280],[136,280],[147,250],[164,220],[172,190]],
-    legs: [[0,0],[313,0],[313,430],[313,470],[305,520],[293,566],[0,566]],
-  },
-  90: {
-    arms: [[0,0],[260,0],[260,180],[263,205],[263,228],[257,253],[243,280],[0,280]],
-    legs: [[0,0],[252,0],[252,427],[260,465],[265,500],[260,540],[250,570],[0,570]],
-  },
-  135: {
-    arms: [[0,0],[177,0],[177,180],[165,205],[148,238],[132,269],[0,269]],
-    legs: [[0,0],[184,0],[184,427],[195,475],[194,520],[183,571],[0,571]],
-  },
-};
-
-const MASK_PRIORITY = ['shoulders', 'arms_lo', 'arms_up', 'chest', 'back', 'core', 'glutes', 'legs_up', 'legs_lo'];
-
-// Standalone files have an opaque origin in some browsers. Embed the classic
-// view as well, so switching from the 3D figure never needs a local web server.
-function anatomyImage(name) {
-  const inline=typeof document==='undefined'?null:document.getElementById('character-asset-'+name);
-  return inline?.textContent?'data:image/webp;base64,'+inline.textContent:'assets/anatomy/'+name;
-}
-
-function muscleMaskStyle(angle, layer) {
-  const n = String(angle).padStart(3, '0');
-  const previous = MASK_PRIORITY.slice(0, MASK_PRIORITY.indexOf(layer.mask));
-  const images = [layer.mask, ...previous].map(mask => `var(--anatomy-${n}-${mask},url(assets/anatomy/${n}-${mask}.png))`).join(',');
-  const standard = previous.length ? ['subtract', ...previous.map(() => 'add')].join(',') : 'add';
-  const webkit = previous.length ? ['source-out', ...previous.map(() => 'source-over')].join(',') : 'source-over';
-  return `-webkit-mask-image:${images};-webkit-mask-composite:${webkit};mask-image:${images};mask-composite:${standard};`;
-}
-
-function muscleLayers(angle) {
-  const mirrored = angle > 180;
-  const sourceAngle = mirrored ? 360 - angle : angle;
-  const contours = splitContours[sourceAngle] || {};
-  const project = points => points?.map(([x, y]) => [mirrored ? 480 - x : x, y]);
-  const layers = [
-    { muscle: 'chest', mask: 'chest' }, { muscle: 'back', mask: 'back' },
-    { muscle: 'shoulders', mask: 'shoulders' }, { muscle: 'forearms', mask: 'arms_lo' },
-    { muscle: 'core', mask: 'core' }, { muscle: 'glutes', mask: 'glutes' },
-    { muscle: 'calves', mask: 'legs_lo' },
-  ];
-  if (sourceAngle === 180) layers.push({ muscle: 'triceps', mask: 'arms_up' }, { muscle: 'hamstrings', mask: 'legs_up' });
-  else {
-    const arms = project(contours.arms);
-    layers.push({ muscle: 'biceps', mask: 'arms_up', contour: arms }, { muscle: 'triceps', mask: 'arms_up', contour: arms, inverse: true });
-    if (sourceAngle === 0) layers.push({ muscle: 'quads', mask: 'legs_up' });
-    else {
-      const legs = project(contours.legs);
-      layers.push({ muscle: 'quads', mask: 'legs_up', contour: legs }, { muscle: 'hamstrings', mask: 'legs_up', contour: legs, inverse: true });
-    }
-  }
-  return layers;
-}
-
-function muscleClipPath(layer) {
-  if (!layer.contour) return '';
-  const contour = layer.contour.map(([x, y], i) => `${i ? 'L' : 'M'}${(x / 480).toFixed(6)},${(y / 800).toFixed(6)}`).join(' ') + ' Z';
-  return (layer.inverse ? 'M0,0 H1 V1 H0 Z ' : '') + contour;
-}
 
 /* ===== js\character\assets.js ===== */
 // Static asset access for both the PWA and file:// standalone build.
@@ -14749,6 +14990,7 @@ function importHealthSheet(from) {
 
 
 
+
 let period = 'month';
 const progressPanels = new Set();
 let stepsDaysLimit = 30;
@@ -14929,7 +15171,7 @@ function renderProgress() {
           ${sports
             .map(
               (sp) => `<div class="gbar">
-                <span class="gbar__dot" style="background:${GROUPS.sport.color}"></span>
+                ${muscleThumb(exerciseById(sp.id), true)}
                 <span class="gbar__label" style="width:auto;flex:1">${escapeHtml(sp.name)}</span>
                 <span class="gbar__val num" style="width:auto">${fmtMinutes(sp.minutes * 60)}</span>
                 <span class="badge" style="margin-left:8px">${sp.sessions}</span>
@@ -14949,9 +15191,8 @@ function renderProgress() {
         <div class="pad"><div class="card list">
           ${top
             .map((t) => {
-              const g = GROUPS[t.group] || GROUPS.chest;
               return `<button class="list__row" data-action="open-exercise" data-id="${t.exerciseId}">
-                <span class="list__icon" style="background:${g.color}1a;color:${g.color}">${icon('dumbbell', 17)}</span>
+                ${muscleThumb(exerciseById(t.exerciseId))}
                 <span class="grow"><span class="list__label ellipsis" style="display:block">${escapeHtml(t.name)}</span><span class="list__sub">${t.sessions} ${plural(t.sessions, 'тренировка', 'тренировки', 'тренировок')} · ${t.sets} подх. · макс ${fmt(t.best)} кг</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;
@@ -14967,8 +15208,8 @@ function renderProgress() {
         <div class="pad"><div class="card list">
           ${recs
             .map(
-              (r, i) => `<button class="list__row" data-action="open-exercise" data-id="${r.exerciseId}">
-              <span class="list__icon ${i === 0 ? 'list__icon--accent' : ''}">${icon('trophy', 17)}</span>
+              (r) => `<button class="list__row" data-action="open-exercise" data-id="${r.exerciseId}">
+              ${muscleThumb(exerciseById(r.exerciseId))}
               <span class="grow"><span class="list__label ellipsis" style="display:block">${escapeHtml(r.name)}</span><span class="list__sub">${fmt(r.weight)} кг × ${r.reps} · ${fmtDate(r.date)}</span></span>
               <span class="badge badge--accent">${Math.round(r.e1rm)} кг</span>
             </button>`
@@ -15184,7 +15425,8 @@ function openMuscleSheet(muscle) {
     ? cur.top
         .map(
           (t) => `<div class="mrow">
-            <span class="mrow__name">${escapeHtml(exerciseName(t.id))}</span>
+            ${muscleThumb(exerciseById(t.id), true)}
+            <span class="mrow__name grow">${escapeHtml(exerciseName(t.id))}</span>
             <span class="mrow__val num">${t.sets} ${plural(t.sets, "подход", "подхода", "подходов")}</span>
           </div>`
         )
@@ -15244,7 +15486,8 @@ function comparisonHtml(data) {
       <div class="mrow"><span>Тренировок</span><span>${previous.workouts} → ${current.workouts}</span></div>
       <div class="mrow"><span>Дней с тренировками</span><span>${previous.days} → ${current.days}</span></div>
       <div class="tiny" style="margin-top:12px">Лучший рабочий подход каждого упражнения: прошлый → текущий период. Повторы сравнивайте с учётом веса.</div>
-      ${data.exercises.map(e => `<div class="mrow"><span class="mrow__name">${escapeHtml(e.name)}</span><span class="num">${fmt(e.before.weight)}×${e.before.reps} → ${fmt(e.now.weight)}×${e.now.reps}</span></div>`).join('') || '<div class="muted" style="margin-top:8px">Пока нет одинаковых упражнений в обоих периодах.</div>'}
+      ${data.exercises.map(e => `<div class="mrow">${muscleThumb(exerciseById(e.id), true)}
+            <span class="mrow__name grow">${escapeHtml(e.name)}</span><span class="num">${fmt(e.before.weight)}×${e.before.reps} → ${fmt(e.now.weight)}×${e.now.reps}</span></div>`).join('') || '<div class="muted" style="margin-top:8px">Пока нет одинаковых упражнений в обоих периодах.</div>'}
     </div></details></div>`;
 }
 
@@ -16164,7 +16407,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.2 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.3 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -16328,7 +16571,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.2',
+    sub: 'Дневник тренировок v2.17.3',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -16536,12 +16779,9 @@ function applyTheme() {
 
 
 
+
 let filterGroup = 'all';
 let query = '';
-
-function eqIcon$2(eq) {
-  return EQUIPMENT[eq]?.icon || 'dumbbell';
-}
 
 function renderExercises() {
   const list = allExercises()
@@ -16576,7 +16816,7 @@ function renderExercises() {
             <div class="card list">
               ${exs.map(
                 (ex) => `<button class="list__row" data-action="open-exercise" data-id="${ex.id}">
-                  <span class="list__icon" style="background:${GROUPS[g].color}1a;color:${GROUPS[g].color}">${icon(eqIcon$2(ex.eq), 17)}</span>
+                  ${muscleThumb(ex)}
                   <span class="grow">
                     <span class="list__label" style="display:block">${escapeHtml(ex.name)}</span>
                     <span class="list__sub">${equipmentLabel(ex.eq)} · ${levelLabel(ex.level)}${ex.custom ? ' · своё' : ''}</span>
@@ -16656,8 +16896,7 @@ function renderExerciseDetail(params) {
   const body = `
     <div class="pad">
       <div class="ex-hero" style="background:linear-gradient(140deg, ${g.color}26, transparent 70%)">
-        <div class="ex-hero__ic" style="background:${g.color}22;color:${g.color}">${icon(eqIcon$2(ex.eq), 30)}</div>
-        <div class="h1" style="font-size:24px;margin-top:12px">${escapeHtml(ex.name)}</div>
+        <div class="h1" style="font-size:24px;overflow-wrap:anywhere">${escapeHtml(ex.name)}</div>
         <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
           <span class="badge" style="background:${g.color}1f;color:${g.color}">${g.label}</span>
           ${equipmentLabel(ex.eq) !== g.label ? `<span class="badge">${equipmentLabel(ex.eq)}</span>` : ''}
@@ -16665,6 +16904,7 @@ function renderExerciseDetail(params) {
           ${ex.compound ? '<span class="badge badge--accent">Базовое</span>' : '<span class="badge">Изолирующее</span>'}
           ${ex.custom ? '<span class="badge badge--info">Своё</span>' : ''}
         </div>
+        ${musclePanel(ex)}
       </div>
 
       ${restButton({ exerciseId: ex.id }, 'exercise')}
@@ -16672,8 +16912,8 @@ function renderExerciseDetail(params) {
       ${
         recs.sessions && !ex.time && !ex.sport
           ? `<div class="metrics" style="margin-top:14px">
-              <div class="metric"><div class="metric__v">${fmtNum$3(recs.maxWeight)}<small>кг</small></div><div class="metric__l">Макс. вес</div></div>
-              <div class="metric"><div class="metric__v">${fmtNum$3(recs.best1rm)}<small>кг</small></div><div class="metric__l">1ПМ (расчёт)</div></div>
+              <div class="metric"><div class="metric__v">${fmtNum$2(recs.maxWeight)}<small>кг</small></div><div class="metric__l">Макс. вес</div></div>
+              <div class="metric"><div class="metric__v">${fmtNum$2(recs.best1rm)}<small>кг</small></div><div class="metric__l">1ПМ (расчёт)</div></div>
               <div class="metric"><div class="metric__v">${recs.sessions}</div><div class="metric__l">Тренировок</div></div>
             </div>`
           : ''
@@ -16698,7 +16938,7 @@ function renderExerciseDetail(params) {
             ${alts.map((a) => {
               const ag = GROUPS[a.group] || g;
               return `<button class="list__row" data-action="open-exercise" data-id="${a.id}">
-                <span class="list__icon" style="background:${ag.color}1a;color:${ag.color}">${icon(eqIcon$2(a.eq), 17)}</span>
+                ${muscleThumb(a)}
                 <span class="grow"><span class="list__label" style="display:block">${escapeHtml(a.name)}</span><span class="list__sub">${ag.label} · ${equipmentLabel(a.eq)}</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;
@@ -16718,7 +16958,7 @@ function renderExerciseDetail(params) {
                   <div class="grow">
                     <div class="hist-sets">${h.sets.map((s) => `<span class="set-pill">${formatSet(s, ex)}</span>`).join('')}</div>
                   </div>
-                  <div class="hist-row__vol num">${ex.time || ex.sport ? fmtNum$3(h.sets.reduce((n, s) => n + setMinutes(s, ex), 0)) + ' мин' : Math.round(h.volume)}</div>
+                  <div class="hist-row__vol num">${ex.time || ex.sport ? fmtNum$2(h.sets.reduce((n, s) => n + setMinutes(s, ex), 0)) + ' мин' : Math.round(h.volume)}</div>
                 </div>`
               )
               .join('')}
@@ -16739,7 +16979,7 @@ function renderExerciseDetail(params) {
   };
 }
 
-function fmtNum$3(n) {
+function fmtNum$2(n) {
   const v = Number(n) || 0;
   return Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
 }
@@ -16882,7 +17122,7 @@ function matchExercise(name) {
 const DATE_RE = /^(\d{1,2})[.\/-](\d{1,2})(?:[.\/-](\d{2,4}))?$/;
 const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TEXT_RE = /^(\d{1,2})\s+(янв|фев|мар|апр|ма[йя]|июн|июл|авг|сен|окт|ноя|дек)[а-я]*\.?\s*(\d{4})?/i;
-const MONTHS$4 = { янв: 1, фев: 2, мар: 3, апр: 4, май: 5, мая: 5, июн: 6, июл: 7, авг: 8, сен: 9, окт: 10, ноя: 11, дек: 12 };
+const MONTHS$3 = { янв: 1, фев: 2, мар: 3, апр: 4, май: 5, мая: 5, июн: 6, июл: 7, авг: 8, сен: 9, окт: 10, ноя: 11, дек: 12 };
 const SET_RE = /(?:^|[\s,;])(\d+(?:[.,]\d+)?)\s*(?:кг|kg|x|×|\*)\s*(\d+)(?:\s*(?:х|раз|повт\.?))?(?=[\s,;]|$)/gi;
 const REPS_ONLY_RE = /^(?:[^\d,;]+?)\s*((?:\d+\s*[,;]\s*)+\d+)$/;
 const MEASURE_RE = /(рост|вес|талия|живот|грудь|бёдра|бедра|бицепс|шея|бедро|голень|жир|ширина\s+плеч|предплечье|запястье|щиколотка|лодыжка|длина\s+руки|длина\s+ноги|hips|waist|belly|abdomen|wrist|ankle|chest|weight|height|shoulders|forearm|inseam|arm\s*length)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|см|cm|%)?/i;
@@ -16961,7 +17201,7 @@ function parseHistoryText(text) {
     }
     m = clean.match(DATE_TEXT_RE);
     if (m) {
-      const mon = MONTHS$4[(m[2] || '').toLowerCase().slice(0, 3)];
+      const mon = MONTHS$3[(m[2] || '').toLowerCase().slice(0, 3)];
       const y = m[3] ? Number(m[3]) : new Date().getFullYear();
       if (mon) return isoDate(new Date(y, mon - 1, Number(m[1])));
     }
@@ -17576,25 +17816,12 @@ function normalizeForeignWorkout(raw) {
 
 
 
-/** Иконка по виду спорта */
-function sportIcon(id) {
-  if (id.includes('football') || id.includes('hockey')) return 'target';
-  if (id.includes('volleyball') || id.includes('basketball')) return 'target';
-  if (id.includes('tennis') || id.includes('badminton')) return 'switch';
-  if (id.includes('swimming')) return 'volume';
-  if (id.includes('running') || id.includes('hiking')) return 'trendUp';
-  if (id.includes('cycling')) return 'repeat';
-  if (id.includes('martial')) return 'bolt';
-  if (id.includes('dance')) return 'sparkles';
-  if (id.includes('yoga')) return 'heart';
-  return 'target';
-}
 
 function openSportPicker({ onPick = null } = {}) {
   const body = `<div class="sport-grid">
     ${SPORTS.map(
       (s) => `<button class="sport-pick" data-sport="${s.id}">
-        <span class="sport-pick__ic">${icon(sportIcon(s.id), 18)}</span>
+        ${muscleThumb({ id: s.id, sport: true })}
         <span class="grow">${escapeHtml(s.name)}
           <span class="sport-pick__meta">${Object.keys(s.load).filter((g) => g !== 'cardio').length} групп мышц${s.dist ? ' · дистанция' : ''}</span>
         </span>
@@ -17770,6 +17997,7 @@ function addSportToSession(sport) {
 
 
 
+
 /* ---------- хранилище навигации ---------- */
 const history = [];
 
@@ -17882,7 +18110,7 @@ function paint() {
     console.error('mount', e);
   }
   lastMountedView = ui.view;
-  window.scrollTo({ top: 0 });
+  if (ui.view !== 'session') window.scrollTo({ top: 0 });
 }
 
 setRenderer(paint);
@@ -17923,7 +18151,14 @@ action('open-session', () => {
 action('open-program', (el) => navigate('program', { id: el.dataset.id }));
 action('edit-program', (el) => navigate('program-edit', { id: el.dataset.id }));
 action('open-workout', (el) => navigate('workout', { id: el.dataset.id }));
-action('open-exercise', (el) => navigate('exercise', { id: el.dataset.id }));
+action('open-exercise', (el) => {
+  closeSheets();
+  navigate('exercise', { id: el.dataset.id });
+});
+action('exercise-muscles', (el) => {
+  const ex = exerciseById(el.dataset.id);
+  if (ex) sheet({ title: ex.name, body: musclePanel(ex) });
+});
 
 /* таймер */
 action('exercise-rest', editExerciseRest);
@@ -18318,6 +18553,7 @@ action('leave-session', async () => {
     danger: false,
   });
   if (!choice) return;
+  rememberVisibleExercise();
   navigate('today');
 });
 action('close-summary', () => {
@@ -18637,6 +18873,7 @@ window.addEventListener('popstate', () => {
 
 // защита от случайного закрытия во время тренировки
 window.addEventListener('beforeunload', (e) => {
+  if (ui.view === 'session') rememberVisibleExercise();
   save({ immediate: true });
   if (activeSession() && !reloadingForUpdate) {
     e.preventDefault();
@@ -18646,7 +18883,10 @@ window.addEventListener('beforeunload', (e) => {
 
 // обновление «сегодня» после возврата
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) save({ immediate: true });
+  if (document.hidden) {
+    if (ui.view === 'session') rememberVisibleExercise();
+    save({ immediate: true });
+  }
   if (!document.hidden) {
     if (lastCalendarDay !== isoDate(new Date())) { lastCalendarDay = isoDate(new Date()); if (['today', 'progress'].includes(ui.view)) paint(); }
     if (activeSession() && ui.view === 'session') paint();

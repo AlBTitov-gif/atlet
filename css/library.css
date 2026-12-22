@@ -45,13 +45,113 @@
   padding: 18px 16px;
   border: 1px solid var(--line);
 }
-.ex-hero__ic {
-  width: 58px;
-  height: 58px;
-  border-radius: 18px;
-  display: grid;
-  place-items: center;
+.muscle-panel, .muscle-thumb {
+  --primary-zone: #ff414c;
+  --secondary-zone: #ffb325;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
+.muscle-panel {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.ex-hero .muscle-panel {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-strong);
+}
+.muscle-figures {
+  display: flex;
+  width: min(100%, 248px);
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--r-md);
+}
+.muscle-figures:has(> :only-child) { width: 124px; }
+.muscle-figures > :only-child { width: 100%; }
+.muscle-figure {
+  position: relative;
+  display: block;
+  width: 50%;
+  aspect-ratio: 3 / 5;
+  flex: none;
+}
+.muscle-figure::before, .muscle-zone {
+  position: absolute;
+  inset: 0;
+}
+.muscle-figure::before {
+  content: "";
+  background: var(--figure) center / contain no-repeat;
+  filter: grayscale(1) brightness(1.18);
+}
+.muscle-figure--front { --figure: var(--muscle-front); }
+.muscle-figure--back { --figure: var(--muscle-back); }
+.muscle-panel .is-main, .muscle-thumb .is-main { --zone: var(--primary-zone); }
+.muscle-panel .is-extra { --zone: var(--secondary-zone); }
+.muscle-zone {
+  background: var(--zone);
+  opacity: .78;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.muscle-zone[data-muscle-zone="glutes"] {
+  clip-path: polygon(37.5% 42%, 49% 42.6%, 50% 43.5%, 51% 42.6%, 62.5% 42%, 65% 47%, 65% 49.5%, 62% 51%, 57% 51.6%, 53% 51.4%, 50% 50.2%, 47% 51.4%, 43% 51.6%, 38% 51%, 35% 49.5%, 35% 47%);
+}
+/* Маски бёдер захватывают часть голени ниже колена. */
+.muscle-zone[data-muscle-zone="quads"], .muscle-zone[data-muscle-zone="hamstrings"] {
+  clip-path: polygon(0 0, 100% 0, 100% 65%, 65% 65%, 59% 63%, 53% 65%, 47% 65%, 41% 63%, 35% 65%, 0 65%);
+}
+.muscle-legend {
+  flex: 1 1 135px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.muscle-legend > div { flex: 1 1 124px; }
+.muscle-legend span, .muscle-legend small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.muscle-legend span::before {
+  content: "";
+  display: inline-block;
+  margin-right: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--zone);
+}
+.muscle-open { flex: none; border-radius: var(--r-sm); }
+.muscle-open:active { opacity: .7; }
+.muscle-thumb {
+  width: 52px;
+  height: 54px;
+  overflow: hidden;
+  flex: none;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  pointer-events: none;
+}
+.muscle-thumb .muscle-figure {
+  width: 124%;
+  top: 42%;
+}
+.muscle-thumb[data-focus="forearms"] .muscle-figure { width: 112%; top: 24%; }
+.muscle-thumb[data-focus="glutes"] .muscle-figure { width: 165%; top: 6%; }
+.muscle-thumb[data-focus="quads"] .muscle-figure,
+.muscle-thumb[data-focus="hamstrings"] .muscle-figure { width: 150%; top: -21%; }
+.muscle-thumb[data-focus="calves"] .muscle-figure { width: 156%; top: -65%; }
+.muscle-thumb[data-focus="full"] .muscle-figure { width: 50%; top: 0; }
+.muscle-thumb .muscle-zone { opacity: .93; }
+.list__row:has(.muscle-thumb) { padding-block: 9px; }
+.list__row:has(.muscle-thumb) .grow { overflow-wrap: anywhere; }
 .cues {
   counter-reset: cue;
   display: flex;
@@ -207,14 +307,6 @@
 }
 .pick-row:active {
   background: var(--surface-2);
-}
-.pick-ic {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  flex: none;
 }
 .pick-name {
   display: block;

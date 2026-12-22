@@ -4,21 +4,18 @@
 import { state } from '../store.js';
 import { formatSet, setMinutes } from '../activity.js';
 import { restButton } from './exercise-rest.js';
+import { muscleThumb, musclePanel } from './exercise-muscles.js';
 import { icon } from '../icons.js';
 import { escapeHtml, fmtDate, fmtDuration, haptic } from '../utils.js';
 import {
   allExercises, exerciseById, exerciseHistory, personalRecords, exerciseName, exerciseGroup, lastPerformance,
 } from '../analytics.js';
-import { GROUPS, GROUP_ORDER, EQUIPMENT, equipmentLabel, levelLabel } from '../exercises.js';
+import { GROUPS, GROUP_ORDER, equipmentLabel, levelLabel } from '../exercises.js';
 import { topbar, emptyState, refresh } from '../ui.js';
 import { openExercisePicker, createCustomExercise } from './picker.js';
 
 let filterGroup = 'all';
 let query = '';
-
-function eqIcon(eq) {
-  return EQUIPMENT[eq]?.icon || 'dumbbell';
-}
 
 export default function renderExercises() {
   const list = allExercises()
@@ -53,7 +50,7 @@ export default function renderExercises() {
             <div class="card list">
               ${exs.map(
                 (ex) => `<button class="list__row" data-action="open-exercise" data-id="${ex.id}">
-                  <span class="list__icon" style="background:${GROUPS[g].color}1a;color:${GROUPS[g].color}">${icon(eqIcon(ex.eq), 17)}</span>
+                  ${muscleThumb(ex)}
                   <span class="grow">
                     <span class="list__label" style="display:block">${escapeHtml(ex.name)}</span>
                     <span class="list__sub">${equipmentLabel(ex.eq)} · ${levelLabel(ex.level)}${ex.custom ? ' · своё' : ''}</span>
@@ -133,8 +130,7 @@ export function renderExerciseDetail(params) {
   const body = `
     <div class="pad">
       <div class="ex-hero" style="background:linear-gradient(140deg, ${g.color}26, transparent 70%)">
-        <div class="ex-hero__ic" style="background:${g.color}22;color:${g.color}">${icon(eqIcon(ex.eq), 30)}</div>
-        <div class="h1" style="font-size:24px;margin-top:12px">${escapeHtml(ex.name)}</div>
+        <div class="h1" style="font-size:24px;overflow-wrap:anywhere">${escapeHtml(ex.name)}</div>
         <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
           <span class="badge" style="background:${g.color}1f;color:${g.color}">${g.label}</span>
           ${equipmentLabel(ex.eq) !== g.label ? `<span class="badge">${equipmentLabel(ex.eq)}</span>` : ''}
@@ -142,6 +138,7 @@ export function renderExerciseDetail(params) {
           ${ex.compound ? '<span class="badge badge--accent">Базовое</span>' : '<span class="badge">Изолирующее</span>'}
           ${ex.custom ? '<span class="badge badge--info">Своё</span>' : ''}
         </div>
+        ${musclePanel(ex)}
       </div>
 
       ${restButton({ exerciseId: ex.id }, 'exercise')}
@@ -175,7 +172,7 @@ export function renderExerciseDetail(params) {
             ${alts.map((a) => {
               const ag = GROUPS[a.group] || g;
               return `<button class="list__row" data-action="open-exercise" data-id="${a.id}">
-                <span class="list__icon" style="background:${ag.color}1a;color:${ag.color}">${icon(eqIcon(a.eq), 17)}</span>
+                ${muscleThumb(a)}
                 <span class="grow"><span class="list__label" style="display:block">${escapeHtml(a.name)}</span><span class="list__sub">${ag.label} · ${equipmentLabel(a.eq)}</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;

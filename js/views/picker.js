@@ -2,10 +2,11 @@
    Выбор упражнения: поиск, группы, свои упражнения
    ============================================================ */
 import { state, save } from '../store.js';
+import { muscleThumb } from './exercise-muscles.js';
 import { icon } from '../icons.js';
 import { escapeHtml, uid, haptic } from '../utils.js';
 import { allExercises, exerciseGroup, lastPerformance } from '../analytics.js';
-import { GROUPS, GROUP_ORDER, EQUIPMENT, equipmentLabel } from '../exercises.js';
+import { GROUPS, GROUP_ORDER, equipmentLabel } from '../exercises.js';
 import { sheet, promptDialog, toast, topSheet } from '../ui.js';
 import { chooseGroup } from './group-picker.js';
 
@@ -30,7 +31,7 @@ export function exerciseRow(ex, opts = {}) {
   const g = GROUPS[ex.group] || GROUPS.chest;
   const last = lastPerformance(ex.id);
   return `<button class="pick-row" data-action="pick-exercise" data-id="${ex.id}">
-    <span class="pick-ic" style="background:${g.color}1f;color:${g.color}">${icon(eqIcon(ex.eq), 19)}</span>
+    ${muscleThumb(ex)}
     <span class="grow" style="min-width:0">
       <span class="pick-name ellipsis">${escapeHtml(ex.name)}</span>
       <span class="pick-sub">${g.label} · ${equipmentLabel(ex.eq)}${last ? (last.best.weight ? ` · ${last.sets.length} подх. × ${last.best.weight} кг` : ` · ${last.sets.length} подх.`) : ''}</span>
@@ -38,10 +39,6 @@ export function exerciseRow(ex, opts = {}) {
     ${ex.custom ? '<span class="badge badge--info">своё</span>' : ''}
     <span class="pick-plus">${icon('plus', 18)}</span>
   </button>`;
-}
-
-function eqIcon(eq) {
-  return EQUIPMENT[eq]?.icon || 'dumbbell';
 }
 
 /**
