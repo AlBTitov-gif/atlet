@@ -1,7 +1,7 @@
 /* ============================================================
    Service worker: офлайн-работа приложения
    ============================================================ */
-const VERSION = 'atlet-v2.17.2';
+const VERSION = 'atlet-v2.17.3';
 const CORE = [
   './',
   './index.html',
@@ -12,6 +12,8 @@ const CORE = [
   './css/library.css',
   './css/programs.css',
   './css/journal.css',
+  './assets/calendar-sports.webp',
+  './assets/muscle-closeups.webp',
   './css/progress.css',
   './css/character.css',
   './css/original.css',
@@ -51,7 +53,7 @@ const CORE = [
   './js/character/original-canvas.js',
   './js/character/original-gestures.js',
   './js/main.js',
-  './js/app-update.js?v=2.17.2',
+  './js/app-update.js?v=2.17.3',
   './js/utils.js',
   './js/store.js',
   './js/photos.js',
@@ -85,10 +87,12 @@ const CORE = [
   './js/views/summary.js',
   './js/views/programs.js',
   './js/views/journal.js',
+  './js/views/calendar-activity.js',
   './js/views/muscle-chart.js',
   './js/views/progress.js',
   './js/views/profile.js',
   './js/views/exercises.js',
+  './js/views/exercise-muscles.js',
   './js/views/picker.js',
   './js/views/group-picker.js',
   './js/views/measure.js',

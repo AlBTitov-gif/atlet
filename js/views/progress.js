@@ -2,6 +2,7 @@
    Прогресс: графики, группы мышц, рекорды, замеры и фото
    ============================================================ */
 import { state } from '../store.js';
+import { muscleThumb } from './exercise-muscles.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, num, fmt, fmtVolume, fmtMinutes, fmtDate, fmtDateShort, fmtWeight, isoDate, addDays,
@@ -10,7 +11,7 @@ import {
 } from '../utils.js';
 import {
   weekSummary, weeklySeries, weeklyCount, groupVolume, topExercises, topRecords, totalStats,
-  currentStreak, finishedWorkouts, exerciseName, exerciseGroup, weightSeries, measurementSeries,
+  currentStreak, finishedWorkouts, exerciseById, exerciseName, exerciseGroup, weightSeries, measurementSeries,
   workoutVolume, workoutSets, workoutDuration,
 } from '../analytics.js';
 import { GROUPS, GROUP_ORDER, MUSCLE_GROUPS } from '../exercises.js';
@@ -211,7 +212,7 @@ export default function renderProgress() {
           ${sports
             .map(
               (sp) => `<div class="gbar">
-                <span class="gbar__dot" style="background:${GROUPS.sport.color}"></span>
+                ${muscleThumb(exerciseById(sp.id), true)}
                 <span class="gbar__label" style="width:auto;flex:1">${escapeHtml(sp.name)}</span>
                 <span class="gbar__val num" style="width:auto">${fmtMinutes(sp.minutes * 60)}</span>
                 <span class="badge" style="margin-left:8px">${sp.sessions}</span>
@@ -231,9 +232,8 @@ export default function renderProgress() {
         <div class="pad"><div class="card list">
           ${top
             .map((t) => {
-              const g = GROUPS[t.group] || GROUPS.chest;
               return `<button class="list__row" data-action="open-exercise" data-id="${t.exerciseId}">
-                <span class="list__icon" style="background:${g.color}1a;color:${g.color}">${icon('dumbbell', 17)}</span>
+                ${muscleThumb(exerciseById(t.exerciseId))}
                 <span class="grow"><span class="list__label ellipsis" style="display:block">${escapeHtml(t.name)}</span><span class="list__sub">${t.sessions} ${plural(t.sessions, 'тренировка', 'тренировки', 'тренировок')} · ${t.sets} подх. · макс ${fmt(t.best)} кг</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;
@@ -249,8 +249,8 @@ export default function renderProgress() {
         <div class="pad"><div class="card list">
           ${recs
             .map(
-              (r, i) => `<button class="list__row" data-action="open-exercise" data-id="${r.exerciseId}">
-              <span class="list__icon ${i === 0 ? 'list__icon--accent' : ''}">${icon('trophy', 17)}</span>
+              (r) => `<button class="list__row" data-action="open-exercise" data-id="${r.exerciseId}">
+              ${muscleThumb(exerciseById(r.exerciseId))}
               <span class="grow"><span class="list__label ellipsis" style="display:block">${escapeHtml(r.name)}</span><span class="list__sub">${fmt(r.weight)} кг × ${r.reps} · ${fmtDate(r.date)}</span></span>
               <span class="badge badge--accent">${Math.round(r.e1rm)} кг</span>
             </button>`
@@ -466,7 +466,8 @@ export function openMuscleSheet(muscle) {
     ? cur.top
         .map(
           (t) => `<div class="mrow">
-            <span class="mrow__name">${escapeHtml(exerciseName(t.id))}</span>
+            ${muscleThumb(exerciseById(t.id), true)}
+            <span class="mrow__name grow">${escapeHtml(exerciseName(t.id))}</span>
             <span class="mrow__val num">${t.sets} ${plural(t.sets, "подход", "подхода", "подходов")}</span>
           </div>`
         )
@@ -526,7 +527,8 @@ function comparisonHtml(data) {
       <div class="mrow"><span>Тренировок</span><span>${previous.workouts} → ${current.workouts}</span></div>
       <div class="mrow"><span>Дней с тренировками</span><span>${previous.days} → ${current.days}</span></div>
       <div class="tiny" style="margin-top:12px">Лучший рабочий подход каждого упражнения: прошлый → текущий период. Повторы сравнивайте с учётом веса.</div>
-      ${data.exercises.map(e => `<div class="mrow"><span class="mrow__name">${escapeHtml(e.name)}</span><span class="num">${fmt(e.before.weight)}×${e.before.reps} → ${fmt(e.now.weight)}×${e.now.reps}</span></div>`).join('') || '<div class="muted" style="margin-top:8px">Пока нет одинаковых упражнений в обоих периодах.</div>'}
+      ${data.exercises.map(e => `<div class="mrow">${muscleThumb(exerciseById(e.id), true)}
+            <span class="mrow__name grow">${escapeHtml(e.name)}</span><span class="num">${fmt(e.before.weight)}×${e.before.reps} → ${fmt(e.now.weight)}×${e.now.reps}</span></div>`).join('') || '<div class="muted" style="margin-top:8px">Пока нет одинаковых упражнений в обоих периодах.</div>'}
     </div></details></div>`;
 }
 

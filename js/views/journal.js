@@ -2,6 +2,8 @@
    Журнал: календарь, история тренировок, детали
    ============================================================ */
 import { state, save } from '../store.js';
+import { calendarActivities, activityNames, activityPicture, activityLegend } from './calendar-activity.js';
+import { muscleThumb } from './exercise-muscles.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, uid, plural, fmtVolume, fmtMinutes, fmtDate, fmtDateFull, fmtDuration, fmtDateShort,
@@ -9,17 +11,18 @@ import {
 } from '../utils.js';
 import {
   finishedWorkouts, workoutVolume, workoutSets, workoutReps, workoutDuration, workoutGroups,
-  exerciseById, exerciseName, exerciseGroup, isSportExercise,
+  exerciseById,
 } from '../analytics.js';
 import { GROUPS, GROUP_ORDER } from '../exercises.js';
-import { topbar, emptyState, refresh, go, sheet, toast, confirmDialog, promptDialog, closeSheets } from '../ui.js';
+import { topbar, emptyState, refresh, sheet, toast, confirmDialog, promptDialog, closeSheets } from '../ui.js';
 import { repeatWorkout, startSession } from '../session.js';
 
 let monthCursor = new Date();
-let expandedCal = false;
+let expandedCal = true;
 
 export default function renderJournal() {
   const all = finishedWorkouts();
+  const days = calendarActivities(all, isoDate(monthCursor).slice(0, 7));
   const byMonth = new Map();
   for (const w of all) {
     const ym = (w.date || isoDate(w.startedAt)).slice(0, 7);
@@ -29,7 +32,7 @@ export default function renderJournal() {
 
   const body = `
     <div class="pad" style="margin-top:4px">
-      ${calendar(all)}
+      ${calendar(all, days)}
     </div>
     <div class="section-title"><h2>История</h2><span class="muted">${all.length} ${plural(all.length, 'тренировка', 'тренировки', 'тренировок')}</span></div>
     <div class="pad">
@@ -83,14 +86,8 @@ export default function renderJournal() {
           refresh();
         });
       }
-      for (const b of document.querySelectorAll('[data-cal-day]')) {
-        b.addEventListener('click', () => {
-          const d = b.dataset.calDay;
-          const ws = finishedWorkouts().filter((w) => (w.date || isoDate(w.startedAt)) === d);
-          if (!ws.length) return;
-          if (ws.length === 1) go('workout', { id: ws[0].id });
-          else openDaySheet(d, ws);
-        });
+      for (const b of document.querySelectorAll('[data-cal-day]:not([disabled]):not([data-action])')) {
+        b.addEventListener('click', () => openDaySheet(b.dataset.calDay, days.get(b.dataset.calDay)));
       }
     },
   };
@@ -98,7 +95,7 @@ export default function renderJournal() {
 
 const calendarLabels = { gym: 'Зал', sport: 'Спорт', mixed: 'Зал и спорт' };
 
-function calendar(all) {
+function calendar(all, trainedDays) {
   const first = new Date(monthCursor.getFullYear(), monthCursor.getMonth(), 1);
   const last = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 0);
   const startOffset = (first.getDay() + 6) % 7;
@@ -106,25 +103,8 @@ function calendar(all) {
   for (let i = 0; i < startOffset; i++) days.push(null);
   for (let d = 1; d <= last.getDate(); d++) days.push(new Date(monthCursor.getFullYear(), monthCursor.getMonth(), d));
 
-  const trainedDays = new Map();
-  for (const w of all) {
-    const d = w.date || isoDate(w.startedAt);
-    const cur = trainedDays.get(d) || { gym: false, sport: false, vol: 0 };
-    const items = w.items || [];
-    const completed = items.filter(item => item.sets?.some(set => set.done));
-    // В старых записях может не быть отметок о выполнении подходов.
-    for (const item of completed.length ? completed : items) {
-      if (isSportExercise(item.exerciseId)) cur.sport = true;
-      else cur.gym = true;
-    }
-    if (!items.length) cur.gym = true;
-    cur.vol += workoutVolume(w);
-    trainedDays.set(d, cur);
-  }
-
   const todayIso = isoDate(new Date());
   const weeks = Math.ceil(days.length / 7);
-  const maxVol = Math.max(1, ...[...trainedDays.values()].map((v) => v.vol));
   const limitWeeks = expandedCal ? weeks : 5;
   const shownDays = days.slice(0, limitWeeks * 7);
 
@@ -163,12 +143,14 @@ function calendar(all) {
           const isToday = iso === todayIso;
           const future = iso > todayIso;
           const kind = tr?.sport ? (tr.gym ? 'mixed' : 'sport') : 'gym';
-          const level = tr ? 0.72 + 0.28 * tr.vol / maxVol : 0;
+          const label = tr ? [calendarLabels[kind], activityNames(tr)].filter(Boolean).join(', ') : '';
+          const target = tr?.workouts.length === 1
+            ? `data-action="open-workout" data-id="${escapeHtml(tr.workouts[0].id)}"` : '';
           return `<button class="cal__cell ${isToday ? 'is-today' : ''} ${tr ? 'has-workout' : ''} ${future ? 'is-future' : ''}"
-            data-cal-day="${iso}" ${tr ? `data-activity="${kind}"` : 'disabled'}
-            aria-label="${fmtDate(d)}${tr ? ', ' + calendarLabels[kind] : ''}"
-            style="${tr ? '--lvl:' + level.toFixed(2) : ''}">
-            ${d.getDate()}
+            data-cal-day="${iso}" ${tr ? `data-activity="${kind}"` : 'disabled'} ${target}
+            aria-label="${fmtDate(d)}${label ? ', ' + escapeHtml(label) : ''}" ${label ? `title="${escapeHtml(label)}"` : ''}>
+            <span class="cal-date">${d.getDate()}</span>
+            ${tr ? activityPicture(tr) : ''}
           </button>`;
         })
         .join('')}
@@ -178,12 +160,9 @@ function calendar(all) {
         ? `<button class="cal__more" data-cal-toggle>${expandedCal ? 'Свернуть' : 'Показать все дни'} ${icon(expandedCal ? 'chevronUp' : 'chevronDown', 15)}</button>`
         : ''
     }
-    <div class="cal__legend">
-      ${Object.entries(calendarLabels).map(([kind, label]) =>
-        `<span><i data-activity="${kind}" aria-hidden="true"></i>${label}</span>`).join('')}
-    </div>
+    ${activityLegend(trainedDays.values())}
     <div class="cal__foot">
-      Тренировок за месяц — ${monthCount.get(curKey) || 0} · Дней с занятиями — ${[...trainedDays.keys()].filter(k => k.startsWith(curKey)).length}
+      Тренировок за месяц — ${monthCount.get(curKey) || 0} · Дней с занятиями — ${trainedDays.size}
     </div>
   </div>`;
 }
@@ -208,13 +187,12 @@ function journalRow(w) {
   </button>`;
 }
 
-function openDaySheet(iso, ws) {
+function openDaySheet(iso, day) {
+  const count = day.workouts.length;
   sheet({
     title: fmtDate(parseDate(iso)),
-    sub: `${ws.length} тренировки`,
-    body: `<div class="card list">${ws
-      .map((w) => `<button class="list__row" data-action="open-workout" data-id="${w.id}"><span class="list__icon">${icon('dumbbell', 17)}</span><span class="grow"><span class="list__label" style="display:block">${escapeHtml(w.name)}</span><span class="list__sub">${fmtVolume(workoutVolume(w))} · ${workoutSets(w)} подходов</span></span>${icon('chevronRight', 18, 'list__chev')}</button>`)
-      .join('')}</div>`,
+    sub: `${count} ${plural(count, 'тренировка', 'тренировки', 'тренировок')}`,
+    body: `${activityLegend([day])}<div class="card list">${day.workouts.map(journalRow).join('')}</div>`,
   });
 }
 
@@ -245,6 +223,7 @@ export function renderWorkoutDetail(params) {
           </div>
           ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
         </div>
+        ${activityLegend(calendarActivities([w]).values())}
         <div class="metrics" style="margin-top:14px">
           <div class="metric"><div class="metric__v">${fmtVolume(vol)}</div><div class="metric__l">Объём</div></div>
           <div class="metric"><div class="metric__v">${fmtMinutes(dur)}</div><div class="metric__l">Время</div></div>
@@ -282,7 +261,7 @@ export function renderWorkoutDetail(params) {
           const best = it.sets.reduce((b, s) => (e1rm(num(s.weight), num(s.reps)) > e1rm(num(b.weight), num(b.reps)) ? s : b), it.sets[0] || {});
           return `<div class="card wo-ex">
           <div class="row">
-            <span class="pick-ic" style="background:${g.color}1f;color:${g.color}">${icon('dumbbell', 17)}</span>
+            ${muscleThumb(ex, true)}
             <div class="grow" style="min-width:0">
               <div class="h3 ellipsis">${escapeHtml(ex?.name || it.exerciseId)}</div>
               <div class="muted">${g.label} · ${it.sets.length} ${plural(it.sets.length, 'подход', 'подхода', 'подходов')}</div>

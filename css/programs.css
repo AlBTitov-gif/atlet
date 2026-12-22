@@ -101,12 +101,8 @@
   font-size: 13.5px;
   color: var(--text-2);
 }
-.day-item__dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  flex: none;
-}
+.day-item .muscle-open { grid-row: span 2; }
+.day-card__items .muscle-thumb { width: 46px; height: 48px; }
 .day-item__sets {
   font-size: 12px;
   color: var(--text-3);
@@ -148,6 +144,9 @@
   grid-column: 2 / 4;
 }
 .edit-item .day-item__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   grid-column: 1 / 4;
 }
 .edit-item [data-action="remove-day-item"] {

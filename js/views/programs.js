@@ -6,7 +6,7 @@ import { restButton } from './exercise-rest.js';
 import { icon } from '../icons.js';
 import { escapeHtml, uid, plural, fmtDuration, haptic } from '../utils.js';
 import { exerciseById, exerciseName, countInProgram, lastWorkoutForProgram, nextProgramDay } from '../analytics.js';
-import { GROUPS, equipmentLabel } from '../exercises.js';
+import { muscleThumb } from './exercise-muscles.js';
 import { GOALS, LEVEL_LABEL, programMeta, programExerciseCount } from '../templates.js';
 import { topbar, emptyState, sheet, promptDialog, toast, refresh, go } from '../ui.js';
 import { openExercisePicker } from './picker.js';
@@ -167,9 +167,8 @@ export function renderProgramDetail(params) {
             ${d.items
               .map((it, ii) => {
                 const ex = exerciseById(it.exerciseId);
-                const g = ex ? GROUPS[ex.group] : GROUPS.chest;
                 return `<div class="day-item">
-                  <span class="day-item__dot" style="background:${g.color}"></span>
+                  ${muscleThumb(ex, true) || '<span></span>'}
                   <span class="day-item__name">${escapeHtml(ex?.name || it.exerciseId)}</span>
                   <span class="day-item__sets num">${it.sets}×${escapeHtml(String(it.reps))}${it.time ? 'с' : ''}</span>
                   ${restButton(it, 'program', i + ':' + ii)}
@@ -277,7 +276,7 @@ export function renderProgramEdit(params) {
               ? d.items
                   .map(
                     (it, ii) => `<div class="edit-item">
-              <span class="day-item__name">${escapeHtml(exerciseName(it.exerciseId))}</span>
+              <span class="day-item__name">${muscleThumb(exerciseById(it.exerciseId), true)}${escapeHtml(exerciseName(it.exerciseId))}</span>
               ${restButton(it, 'program', di + ':' + ii)}
               <input class="mini-input" type="number" min="1" max="10" value="${it.sets}" data-sets="${di}:${ii}" aria-label="Подходы"> ×
               <input class="mini-input" value="${escapeHtml(String(it.reps))}" data-reps="${di}:${ii}" aria-label="Повторения">

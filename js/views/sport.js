@@ -8,26 +8,13 @@ import { sheet, toast, go, confirmDialog, closeSheets } from '../ui.js';
 import { activeSession, startSession, addExercise, discardSession } from '../session.js';
 import { state, save } from '../store.js';
 import { uid, isoDate } from '../utils.js';
-
-/** Иконка по виду спорта */
-function sportIcon(id) {
-  if (id.includes('football') || id.includes('hockey')) return 'target';
-  if (id.includes('volleyball') || id.includes('basketball')) return 'target';
-  if (id.includes('tennis') || id.includes('badminton')) return 'switch';
-  if (id.includes('swimming')) return 'volume';
-  if (id.includes('running') || id.includes('hiking')) return 'trendUp';
-  if (id.includes('cycling')) return 'repeat';
-  if (id.includes('martial')) return 'bolt';
-  if (id.includes('dance')) return 'sparkles';
-  if (id.includes('yoga')) return 'heart';
-  return 'target';
-}
+import { muscleThumb } from './exercise-muscles.js';
 
 export function openSportPicker({ onPick = null } = {}) {
   const body = `<div class="sport-grid">
     ${SPORTS.map(
       (s) => `<button class="sport-pick" data-sport="${s.id}">
-        <span class="sport-pick__ic">${icon(sportIcon(s.id), 18)}</span>
+        ${muscleThumb({ id: s.id, sport: true })}
         <span class="grow">${escapeHtml(s.name)}
           <span class="sport-pick__meta">${Object.keys(s.load).filter((g) => g !== 'cardio').length} групп мышц${s.dist ? ' · дистанция' : ''}</span>
         </span>

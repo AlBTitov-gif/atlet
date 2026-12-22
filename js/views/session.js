@@ -4,6 +4,7 @@
 import { state, save } from '../store.js';
 import { durationUnit, formatSet } from '../activity.js';
 import { restButton } from './exercise-rest.js';
+import { muscleThumb } from './exercise-muscles.js';
 import { icon } from '../icons.js';
 import { fmtDuration, fmtVolume, num, fmtDateFull, plural, haptic, fmtWeight, fmtDate, isoDate } from '../utils.js';
 import {
@@ -13,7 +14,7 @@ import { GROUPS } from '../exercises.js';
 import { restTimer, settings, applySettings } from '../timer.js';
 import { openSystemTimerSetup } from './system-timer.js';
 import {
-  activeSession, completeSet, uncompleteSet, addSet, removeSet, updateSet, addExercise,
+  activeSession, currentSessionItem, completeSet, uncompleteSet, addSet, removeSet, updateSet, addExercise,
   removeItem, moveItem, finishSession, discardSession, sessionStats, syncTimerSettings,
 } from '../session.js';
 import { topbar, sheet, confirmDialog, toast, refresh, closeSheets } from '../ui.js';
@@ -79,8 +80,62 @@ export default function renderSession() {
       startClock();
       mountRestPill();
       bindSetInputs();
+      restoreSessionPosition(s);
     },
   };
+}
+
+// Если пользователь только прокрутил тренировку и ушёл, без ввода,
+// запоминаем карточку, занимающую больше всего места на экране.
+export function rememberVisibleExercise() {
+  const session = activeSession();
+  const view = document.querySelector('.session-view');
+  if (!session || !view) return;
+  const header = document.querySelector('.top--session').offsetHeight;
+  const current = currentSessionItem(session);
+  let largest = 0, id;
+  for (const card of view.querySelectorAll('[data-item-card]')) {
+    const box = card.getBoundingClientRect();
+    const visible = Math.min(box.bottom, window.innerHeight) - Math.max(box.top, header);
+    if (card.dataset.itemCard === current?.id && visible > 0) return;
+    if (visible > largest) {
+      largest = visible;
+      id = card.dataset.itemCard;
+    }
+  }
+  if (id) {
+    session.currentItemId = id;
+    save();
+  }
+}
+
+function restoreSessionPosition(session) {
+  const view = document.querySelector('.session-view');
+  if (!view) return;
+  const remember = event => {
+    const id = event.target.closest('[data-item-card]')?.dataset.itemCard;
+    if (id && session.currentItemId !== id) {
+      session.currentItemId = id;
+      save();
+    }
+  };
+  view.addEventListener('focusin', remember);
+  view.addEventListener('click', remember);
+  const item = currentSessionItem(session);
+  if (!item) return;
+  const card = [...view.querySelectorAll('[data-item-card]')].find(el => el.dataset.itemCard === item.id);
+  if (!card) return;
+
+  // При перерисовке оставляем видимую карточку на месте. Для длинного
+  // списка подходов выводим в видимую область и ближайший пустой подход.
+  const row = card.querySelector('.setrow[data-set]:not(.is-done)') || [...card.querySelectorAll('.setrow[data-set]')].at(-1);
+  const header = document.querySelector('.top--session').offsetHeight;
+  const box = card.getBoundingClientRect();
+  const bottom = (row || card).getBoundingClientRect().bottom;
+  const limit = window.innerHeight - 130; // запас под плавающий таймер
+  const atStart = card === view.querySelector('[data-item-card]') && window.scrollY === 0;
+  if ((atStart || (box.top >= header && box.top < header + 115)) && bottom <= limit) return;
+  window.scrollBy({ top: Math.max(box.top - header - 16, bottom - limit), behavior: 'instant' });
 }
 
 /* ---------- карточка упражнения ---------- */
@@ -135,9 +190,9 @@ function itemCard(it, idx, count) {
 
   return `<div class="ex-card ${done ? 'is-complete' : ''} ${collapsed ? 'is-collapsed' : ''}" data-item-card="${it.id}">
     <div class="ex-head" data-action="toggle-collapse" data-item="${it.id}">
-      <div class="ex-idx" style="background:${g.color}22;color:${g.color}">${done ? icon('check', 16) : idx + 1}</div>
+      ${muscleThumb(ex, true)}
       <div class="grow">
-        <div class="ex-name">${escape(ex?.name || 'Упражнение')}</div>
+        <div class="ex-name"><span style="color:${g.color}">${done ? icon('check', 14) : (idx + 1) + '.'}</span> ${escape(ex?.name || 'Упражнение')}</div>
         <div class="ex-sub">${g.label} · цель ${it.sets.length}×${target}${ex?.time ? sportMode ? ' мин' : ' ' + rUnit : ''}</div>
       </div>
       <div class="ex-head__right">

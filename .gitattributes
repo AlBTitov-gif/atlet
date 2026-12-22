@@ -1,3 +1,5 @@
 # These are typed arrays. A byte that looks like a newline is model data.
 assets/character/*.bin binary
 assets/character/*.webp binary
+assets/calendar-sports.webp binary
+assets/muscle-closeups.webp binary
