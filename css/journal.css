@@ -192,6 +192,37 @@
 }
 
 /* детали тренировки */
+.wo-heading .h2 { overflow-wrap: anywhere; }
+.wo-picture {
+  position: relative;
+  align-self: flex-start;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: #080a0c;
+}
+.wo-picture .cal-art { font-size: 60px; }
+.wo-picture .cal-art > * { min-width: 0; flex: 1; }
+.wo-picture .cal-more {
+  top: auto;
+  bottom: 1px;
+  background: #080a0c;
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+.wo-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 3px;
+}
+@media (max-width: 360px) {
+  .wo-detail .btn-row .btn { padding-inline: 8px; gap: 5px; }
+  .wo-detail .metric { padding-inline: 7px; }
+}
 .gbar {
   display: flex;
   align-items: center;

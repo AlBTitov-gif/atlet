@@ -2699,6 +2699,37 @@ html.timer-alert .rest-pill {
 }
 
 /* детали тренировки */
+.wo-heading .h2 { overflow-wrap: anywhere; }
+.wo-picture {
+  position: relative;
+  align-self: flex-start;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: #080a0c;
+}
+.wo-picture .cal-art { font-size: 60px; }
+.wo-picture .cal-art > * { min-width: 0; flex: 1; }
+.wo-picture .cal-more {
+  top: auto;
+  bottom: 1px;
+  background: #080a0c;
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+.wo-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 3px;
+}
+@media (max-width: 360px) {
+  .wo-detail .btn-row .btn { padding-inline: 8px; gap: 5px; }
+  .wo-detail .metric { padding-inline: 7px; }
+}
 .gbar {
   display: flex;
   align-items: center;
@@ -11917,18 +11948,24 @@ function renderWorkoutDetail(params) {
   const sets = workoutSets(w);
   const dur = workoutDuration(w);
   const maxGroup = Math.max(1, ...groups.map((g) => g.sets));
+  const [activity] = calendarActivities([w]).values();
+  const label = activity && activityNames(activity);
+  const pictureAttrs = label && label !== w.name
+    ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
 
   const body = `
-    <div class="pad">
+    <div class="pad wo-detail">
       <div class="card card--pad">
-        <div class="row">
+        <div class="row wo-heading">
+          ${activity ? `<span class="wo-picture" ${pictureAttrs}>${activityPicture(activity)}</span>` : ''}
           <div class="grow">
-            <div class="tiny">${fmtDateFull(w.date)}</div>
-            <div class="h2" style="margin-top:2px">${escapeHtml(w.name)}</div>
+            <div class="h2">${escapeHtml(w.name)}</div>
+            <div class="wo-meta">
+              <span class="tiny">${fmtDateFull(w.date)}</span>
+              ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
+            </div>
           </div>
-          ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
         </div>
-        ${activityLegend(calendarActivities([w]).values())}
         <div class="metrics" style="margin-top:14px">
           <div class="metric"><div class="metric__v">${fmtVolume(vol)}</div><div class="metric__l">Объём</div></div>
           <div class="metric"><div class="metric__v">${fmtMinutes(dur)}</div><div class="metric__l">Время</div></div>
@@ -16549,7 +16586,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.4 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.5 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -16713,7 +16750,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.4',
+    sub: 'Дневник тренировок v2.17.5',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>

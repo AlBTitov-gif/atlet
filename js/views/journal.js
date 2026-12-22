@@ -212,18 +212,24 @@ export function renderWorkoutDetail(params) {
   const sets = workoutSets(w);
   const dur = workoutDuration(w);
   const maxGroup = Math.max(1, ...groups.map((g) => g.sets));
+  const [activity] = calendarActivities([w]).values();
+  const label = activity && activityNames(activity);
+  const pictureAttrs = label && label !== w.name
+    ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
 
   const body = `
-    <div class="pad">
+    <div class="pad wo-detail">
       <div class="card card--pad">
-        <div class="row">
+        <div class="row wo-heading">
+          ${activity ? `<span class="wo-picture" ${pictureAttrs}>${activityPicture(activity)}</span>` : ''}
           <div class="grow">
-            <div class="tiny">${fmtDateFull(w.date)}</div>
-            <div class="h2" style="margin-top:2px">${escapeHtml(w.name)}</div>
+            <div class="h2">${escapeHtml(w.name)}</div>
+            <div class="wo-meta">
+              <span class="tiny">${fmtDateFull(w.date)}</span>
+              ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
+            </div>
           </div>
-          ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
         </div>
-        ${activityLegend(calendarActivities([w]).values())}
         <div class="metrics" style="margin-top:14px">
           <div class="metric"><div class="metric__v">${fmtVolume(vol)}</div><div class="metric__l">Объём</div></div>
           <div class="metric"><div class="metric__v">${fmtMinutes(dur)}</div><div class="metric__l">Время</div></div>
