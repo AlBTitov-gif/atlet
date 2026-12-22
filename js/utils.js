@@ -124,6 +124,15 @@ export function parseDate(iso) {
 export function sameDay(a, b) {
   return isoDate(a) === isoDate(b);
 }
+
+// Дата без времени остаётся тем же календарным днём при смене часового пояса.
+export function validInstallDate(value) {
+  return typeof value === 'string' && /^20\d\d-\d\d-\d\d$/.test(value) && isoDate(parseDate(value)) === value;
+}
+
+export function earliestInstallDate(...dates) {
+  return [...dates.filter(validInstallDate), isoDate()].sort()[0];
+}
 export function daysBetween(a, b) {
   return Math.round((startOfDay(b) - startOfDay(a)) / 86400000);
 }

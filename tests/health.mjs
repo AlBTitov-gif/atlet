@@ -94,7 +94,9 @@ assert.deepEqual(inspectBackup(JSON.stringify(old)).labs,[]);
 assert.deepEqual(migrate(old).labs,[]);
 assert.throws(()=>inspectBackup(JSON.stringify({...old,labs:[{...high,value:'bad'}]})));
 state.labs.push({...normal,date:'2015-03-02'});
-assert.equal(progressRange('all',isoDate()).from,'2015-03-02');
+state.firstInstallDate = '2021-06-02';
+assert.equal(progressRange('all',isoDate()).from,'2021-06-02');
+assert.ok(state.labs.some(row => row.date === '2015-03-02'));
 const before = structuredClone([state.measurements,state.settings,state.labs]);
 const logger = console.error;
 try {

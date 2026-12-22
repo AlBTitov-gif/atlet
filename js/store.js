@@ -1,8 +1,8 @@
 /* ============================================================
    Хранилище: единый стейт в localStorage + подписки
    ============================================================ */
-import { debounce, uid } from './utils.js';
-import { photosForExport, storePhotos, saveImportBackup, clearPhotoStorage, discardPortrait, storedPortrait, validPortraitFit } from './photos.js';
+import { debounce, uid, isoDate, earliestInstallDate, validInstallDate } from './utils.js';
+import { photosForExport, storePhotos, saveImportBackup, readImportBackup, clearPhotoStorage, discardPortrait, storedPortrait, validPortraitFit } from './photos.js';
 import { alignSportDuration } from './activity.js';
 import { characterSettings } from './character.js';
 import { originalSettings } from './character/original-look.js';
@@ -10,6 +10,8 @@ import { checkedLabs } from './health.js';
 
 const KEY = 'atlet.state.v1';
 const BACKUP_KEY = 'atlet.backup.v1';
+const INSTALL_KEY = 'atlet.firstInstall.v1';
+let checkLegacyInstall = false;
 const portraitSlots = ['portrait','freePortrait'];
 export const SCHEMA_VERSION = 1;
 
@@ -48,6 +50,7 @@ export function defaultSettings() {
 export function defaultState() {
   return {
     v: SCHEMA_VERSION,
+    firstInstallDate: isoDate(),
     settings: defaultSettings(),
     customExercises: [],
     programs: [],
@@ -106,10 +109,19 @@ function safeParse(raw) {
   }
 }
 
+function installFromMetadata(data) {
+  // В старых версиях встроенные программы создавались при первом запуске.
+  // Их дата не зависит от того, за сколько лет были импортированы шаги и замеры.
+  const presets = !validInstallDate(data?.firstInstallDate) && Array.isArray(data?.programs)
+    ? data.programs.filter(p => p?.preset && Number.isFinite(p.createdAt)).map(p => isoDate(p.createdAt)) : [];
+  return earliestInstallDate(data?.firstInstallDate, ...presets);
+}
+
 export function migrate(data) {
   if (!data || typeof data !== 'object') return defaultState();
   const base = defaultState();
   const next = deepMerge(base, data);
+  next.firstInstallDate = installFromMetadata(data);
   next.settings = { ...base.settings, ...(data.settings || {}) };
   if (next.settings.character) {
     const original=next.settings.character;
@@ -173,7 +185,31 @@ export function load() {
   } else {
     state = defaultState();
   }
+  let saved;
+  try { saved = localStorage.getItem(INSTALL_KEY); } catch {}
+  checkLegacyInstall = !!parsed && !validInstallDate(saved) && !validInstallDate(parsed.firstInstallDate);
+  state.firstInstallDate = earliestInstallDate(state.firstInstallDate, saved, globalThis.atletInstalledOn);
+  if (saved !== state.firstInstallDate) rememberInstallDate();
   return state;
+}
+
+function rememberInstallDate() {
+  try { localStorage.setItem(INSTALL_KEY, state.firstInstallDate); } catch {}
+}
+
+// Синхронизация старых версий убирала createdAt у встроенных программ.
+// Один раз при обновлении ищем эту отметку в локальной копии до обмена.
+export async function recoverFirstInstall() {
+  if (!checkLegacyInstall) return false;
+  checkLegacyInstall = false;
+  const raw = await readImportBackup('before-cloud').catch(() => null);
+  if (!raw) return false;
+  const date = installFromMetadata(safeParse(raw));
+  if (date >= state.firstInstallDate) return false;
+  state.firstInstallDate = date;
+  rememberInstallDate();
+  save({ immediate: true });
+  return true;
 }
 
 function persistNow() {
@@ -239,14 +275,16 @@ export function emit(type, detail) {
 export function replaceState(next) {
   const previous = state;
   state = migrate(next);
+  state.firstInstallDate = earliestInstallDate(previous.firstInstallDate, state.firstInstallDate);
   if (!save({ immediate: true })) { state = previous; throw new Error(storageStatus.error); }
+  rememberInstallDate();
   lastUndo = null;
 }
 
 export async function resetAll() {
   await clearPhotoStorage();
   lastUndo = null;
-  state = defaultState();
+  state = { ...defaultState(), firstInstallDate: state.firstInstallDate };
   try {
     localStorage.removeItem(KEY);
     localStorage.removeItem(BACKUP_KEY);

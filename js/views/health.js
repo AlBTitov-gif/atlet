@@ -142,7 +142,7 @@ export function renderHealth({from, to, steps, endurance, total, progressPanels}
     <div class="health-note">* Доля цели по зачётным минутам. Активность по записям дневника. Дни без записей дают 0. Выполнение целей не исключает отклонений в анализах.</div>
     ${guideMarkup(age, settings.gender)}
     ${healthButton('new','+ Добавить анализ',true)}
-    ${resultRows || '<div class="health-note">За период анализов нет. Для старых результатов выберите «Всё».</div>'}
+    ${resultRows || '<div class="health-note">За выбранный период анализов нет.</div>'}
     <div class="health-note">Сравнение по границам бланка не является диагнозом. Для динамики лучше использовать одну лабораторию. При подключении личного облака анализы и замеры синхронизируются, включая изменения и удаления. Они также входят в резервную копию.</div>
     <button class="link" data-action="cloud-sync">Синхронизация с личным облаком</button>
     ${actions}${healthButton('export','Скачать замеры и анализы за период')}`);
@@ -251,7 +251,7 @@ function importHealthSheet(from) {
       source = text;
       const batch = parse();
       preview.innerHTML = `<b>Новых значений · ${batch.preview.length}</b> · повторов · ${batch.duplicates}
-        ${batch.preview.some(r => r.date < from) ? '<p>Для старых дат выберите период «Всё».</p>' : ''}
+        ${batch.preview.some(r => r.date < from) ? '<p>Часть записей датирована раньше выбранного периода. Они сохранятся в дневнике.</p>' : ''}
         ${batch.preview.slice(0,30).map(r => `<p>${healthDay(r.date)} · ${r.label}<br><b>${healthValue(r.value)} ${r.unit === 'текст' ? '' : r.unit}</b> ${r.low != null || r.high != null ? labCaption(r) : ''}</p>`).join('')}
         ${batch.preview.length > 30 ? 'Показаны первые 30 значений' : ''}`;
       apply.disabled = !batch.preview.length;

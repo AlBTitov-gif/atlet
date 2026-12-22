@@ -342,9 +342,9 @@ export function sportBreakdown(fromIso, toIso = isoDate(new Date())) {
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** Лучший расчётный максимум по каждому упражнению (за всё время) */
-function bestE1rmMap() {
+function bestE1rmMap(workouts = finishedWorkouts()) {
   const best = {};
-  for (const w of finishedWorkouts()) {
+  for (const w of workouts) {
     for (const it of w.items || []) {
       for (const s of it.sets || []) {
         if (!s.done) continue;
@@ -453,8 +453,7 @@ function sportNameSafe(ex) {
 }
 
 /** Статистика по мышцам с учётом интенсивности */
-export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 0, bins = null } = {}) {
-  const best = bestE1rmMap();
+export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decayDays = 0, bins = null, periodBest = false } = {}) {
   const out = {};
   for (const m of MUSCLES) {
     out[m] = {
@@ -467,6 +466,7 @@ export function muscleSessionStats(fromIso, toIso = isoDate(new Date()), { decay
     const d = w.date || isoDate(w.startedAt);
     return d >= fromIso && d <= toIso;
   });
+  const best = bestE1rmMap(periodBest ? list : undefined);
   for (const w of list) {
     const d = w.date || isoDate(w.startedAt);
     const index = bins?.findIndex(bin => bin.from <= d && d <= bin.to);
