@@ -98,7 +98,7 @@ assert.equal(heading.match(/Конный спорт/g).length, 1);
 assert.doesNotMatch(horse, /cal-key/);
 assert.equal(horse.match(/data-photo="sport-equestrian"/g).length, 1);
 assert.match(horse, /wo-ex.*data-action="exercise-muscles".*data-muscle-zone="core"/s);
-const bars = html => html.split('<div class="gbar">').slice(1).map(row => {
+const bars = html => html.split('<div class="gbar">').slice(1).filter(row => row.includes('wo-load__photo')).map(row => {
   const [, label] = row.match(/class="wo-load__photo" title="([^"]+)"/);
   const [, key] = row.match(/data-muscle-zone="([a-z]+)"/);
   const [, load] = row.match(/style="--load:(\d+)"/);
@@ -121,15 +121,41 @@ for (const { id, name } of SPORTS) {
   assert.deepEqual(bars(html), expected, name);
   assert.doesNotMatch(html, /class="gbar__label"/);
 }
-assert.doesNotMatch(detail('Зал', gym, { ...sport, sets: [{ done: false }] }), /wo-load/);
+const press = (count, weight = 60) => ({
+  exerciseId: 'bench-press', sets: Array.from({ length: count }, () => ({ done: true, weight, reps: 8 })),
+});
+const three = press(3);
+const saved = structuredClone(three);
+const strength = detail('Грудь', three, { ...sport, sets: [{ done: false }] });
+assert.deepEqual(three, saved);
+assert.deepEqual(bars(strength), [['Грудь', 100], ['Трицепс', 35], ['Плечи', 25]]);
+assert.doesNotMatch(strength.split('<h2>Упражнения</h2>')[0], /class="gbar__label"|Плавание/);
+assert.deepEqual(bars(detail('Повтор', press(1), press(2))), bars(strength));
+assert.deepEqual(bars(detail('Два веса', press(1, 30), press(1, 60)))[0], ['Грудь', 50]);
+assert.deepEqual(bars(detail('Больше трёх', press(5)))[0], ['Грудь', 100]);
+assert.deepEqual(bars(detail('Пропуск', { ...gym, sets: [{ done: false, weight: 99, reps: 8 }] })), []);
+assert.deepEqual(bars(detail('Планка', { exerciseId: 'plank', sets: [{ done: true, duration: 60 }] })), [['Пресс', 17]]);
+assert.deepEqual(bars(detail('Старая запись', { exerciseId: 'pull-up', sets: [{ reps: 10 }] })),
+  [['Спина', 33], ['Бицепс', 15], ['Предплечья', 7]]);
+const allMuscles = new Set();
+for (const ex of baseExercises().filter(ex => ex.group !== 'cardio')) {
+  const rows = bars(detail(ex.name, { exerciseId: ex.id, sets: [{ done: true, weight: 20, reps: 8, duration: 60 }] }));
+  const expected = Object.keys(exerciseMuscles(ex)).map(key => MUSCLE_LABEL[key]);
+  assert.deepEqual(rows.map(([label]) => label).sort(), expected.sort(), ex.name);
+  rows.forEach(([label]) => allMuscles.add(label));
+}
+assert.equal(allMuscles.size, 11);
 assert.doesNotMatch(detail('Дорожка', done('treadmill')), /wo-load/);
+assert.deepEqual(bars(detail('Разминка и жим', done('treadmill'), three)), bars(strength));
 assert.equal(detail('Два вида спорта', football, sport).match(/wo-load__name/g).length, 2);
 const mixed = detail('Зал & спорт', football, gym, shoulder);
-assert.match(mixed, /wo-load__name">Футбол.*Подходы по группам мышц.*gbar__label">Грудь/s);
+assert.match(mixed, /wo-load__name">Силовые упражнения.*wo-load__name">Футбол/s);
+assert.deepEqual(bars(mixed), [...bars(detail('Зал', gym, shoulder)), ...bars(detail('Футбол', football))]);
 assert.match(mixed, /wo-picture.*sport-football.*data-muscle-zone="chest".*data-muscle-zone="shoulders".*Зал &amp; спорт/s);
 assert.match(mixed, /wo-ex.*data-id="bench-press".*data-muscle-zone="chest"/s);
 assert.doesNotMatch(detail('Без подходов'), /cal-key|undefined/);
 state.customExercises = [{ id: 'my-lift', group: 'chest', custom: true }];
+assert.deepEqual(bars(detail('Своё', { ...press(1), exerciseId: 'my-lift' })), [['Грудь', 33]]);
 assert.match(activityPicture(calendarActivities([workout(1, done('my-lift'))]).get(date(1))), /chest/);
 console.log('PASS: calendar pictures for every exercise and sport, mixed dates, primary muscles, legacy and custom entries');
 console.log('PASS: journal distinguishes gym, sport, mixed days, skipped sets and unfinished workouts');
