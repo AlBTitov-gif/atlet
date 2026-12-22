@@ -13,6 +13,20 @@ for (const ex of allExercises()) {
   assert.match(exerciseRow(ex), /muscle-thumb/);
   const weights = exerciseMuscles(ex);
   const max = Math.max(...Object.values(weights));
+  assert.doesNotMatch(panel, /mask-image|clip-path|polygon\(/);
+  const views = [...panel.matchAll(/muscle-figure--(front|back)"><svg viewBox="0 0 480 800"[^>]*>(.*?)<\/svg>/gs)];
+  assert.ok(views.length > 0 && views.length <= 2, ex.name);
+  for (const [, view, paths] of views) {
+    for (const [, key, d] of paths.matchAll(/<path [^>]*data-muscle-zone="(\w+)" d="([^"]+)"/g)) {
+      const rear = ['back', 'triceps', 'glutes', 'hamstrings', 'calves'].includes(key);
+      assert.equal(view, rear ? 'back' : 'front', key);
+      const count = ['back', 'core'].includes(key) ? 1 : 2;
+      assert.equal(d.match(/M/g)?.length, count, key);
+      assert.equal(d.match(/Z/g)?.length, count, key);
+      assert.match(d, /C/);
+    }
+  }
+  assert.equal(panel.match(/<path class="muscle-zone /g)?.length, Object.keys(weights).length);
   assert.equal(panel.match(/data-muscle-zone=/g).length, Object.keys(weights).length);
   for (const [key, weight] of Object.entries(weights)) {
     const group = weight === max ? 'main' : 'extra';
