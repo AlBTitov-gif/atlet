@@ -4,6 +4,7 @@
 import { state, save } from '../store.js';
 import { calendarActivities, activityNames, activityPicture, activityLegend } from './calendar-activity.js';
 import { muscleThumb } from './exercise-muscles.js';
+import { sportMuscleLoads } from '../muscles.js';
 import { icon } from '../icons.js';
 import {
   escapeHtml, uid, plural, fmtVolume, fmtMinutes, fmtDate, fmtDateFull, fmtDuration, fmtDateShort,
@@ -11,7 +12,7 @@ import {
 } from '../utils.js';
 import {
   finishedWorkouts, workoutVolume, workoutSets, workoutReps, workoutDuration, workoutGroups,
-  exerciseById,
+  exerciseById, isSportExercise,
 } from '../analytics.js';
 import { GROUPS, GROUP_ORDER } from '../exercises.js';
 import { topbar, emptyState, refresh, sheet, toast, confirmDialog, promptDialog, closeSheets } from '../ui.js';
@@ -199,6 +200,22 @@ function openDaySheet(iso, day) {
 /* ============================================================
    Детали тренировки
    ============================================================ */
+function sportMuscleBars(sports, showNames) {
+  if (!sports.length) return '';
+  return `<div class="section-title" style="padding-left:0"><h2>Группы мышц</h2></div>
+    <div class="card card--pad wo-load">
+      ${sports.map(({ symbol, name }) => `
+        ${showNames ? `<div class="wo-load__name">${escapeHtml(name)}</div>` : ''}
+        ${sportMuscleLoads(symbol).map(({ label, percent }) => `
+          <div class="gbar">
+            <span class="gbar__label">${label}</span>
+            <span class="gbar__track" aria-hidden="true"><span class="gbar__fill" style="width:${percent}%"></span></span>
+            <span class="gbar__val num">${percent}%</span>
+          </div>`).join('')}`).join('')}
+      <div class="wo-load__note">Примерная нагрузка для каждой группы по шкале от 0 до 100%.</div>
+    </div>`;
+}
+
 export function renderWorkoutDetail(params) {
   const w = (state.workouts || []).find((x) => x.id === params.id);
   if (!w) {
@@ -207,12 +224,13 @@ export function renderWorkoutDetail(params) {
       mount() {},
     };
   }
-  const groups = workoutGroups(w);
+  const groups = workoutGroups(w).filter(g => g.group !== 'sport');
   const vol = workoutVolume(w);
   const sets = workoutSets(w);
   const dur = workoutDuration(w);
   const maxGroup = Math.max(1, ...groups.map((g) => g.sets));
   const [activity] = calendarActivities([w]).values();
+  const sports = activity ? [...activity.symbols.values()].filter(item => isSportExercise(item.symbol)) : [];
   const label = activity && activityNames(activity);
   const pictureAttrs = label && label !== w.name
     ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
@@ -241,9 +259,10 @@ export function renderWorkoutDetail(params) {
         </div>
       </div>
 
+      ${sportMuscleBars(sports, sports.length > 1 || sports[0]?.name !== w.name || groups.length > 0)}
       ${
         groups.length
-          ? `<div class="section-title" style="padding-left:0"><h2>Группы мышц</h2></div>
+          ? `<div class="section-title" style="padding-left:0"><h2>${sports.length ? 'Подходы по группам мышц' : 'Группы мышц'}</h2></div>
           <div class="card card--pad">
             ${groups
               .map(

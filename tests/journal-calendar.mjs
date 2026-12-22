@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { calendarActivities, activityNames, activityPicture, activityLegend } from '../js/views/calendar-activity.js';
 import { SPORTS } from '../js/sports.js';
+import { exerciseMuscles, MUSCLE_LABEL } from '../js/muscles.js';
 import { baseExercises } from '../js/exercises.js';
 import { state } from '../js/store.js';
 import { isoDate } from '../js/utils.js';
@@ -97,7 +98,28 @@ assert.equal(heading.match(/Конный спорт/g).length, 1);
 assert.doesNotMatch(horse, /cal-key/);
 assert.equal(horse.match(/data-photo="sport-equestrian"/g).length, 1);
 assert.match(horse, /wo-ex.*data-action="exercise-muscles".*data-muscle-zone="core"/s);
+const bars = html => [...html.matchAll(/class="gbar__label">([^<]+)<\/span>\s*<span class="gbar__track" aria-hidden="true"><span class="gbar__fill" style="width:(\d+)%"><\/span><\/span>\s*<span class="gbar__val num">(\d+)%/g)]
+  .map(([, label, width, value]) => {
+    assert.equal(width, value);
+    return [label, Number(value)];
+  });
+assert.deepEqual(bars(horse), [
+  ['Пресс', 90], ['Спина', 60], ['Бицепс бедра', 60], ['Ягодицы', 50],
+  ['Квадрицепс', 50], ['Голень', 30], ['Предплечья', 20],
+]);
+for (const { id, name } of SPORTS) {
+  const expected = Object.entries(exerciseMuscles({ id, sport: true }))
+    .map(([key, weight]) => [MUSCLE_LABEL[key], Math.round(weight * 100)])
+    .sort((a, b) => b[1] - a[1]);
+  const html = detail(name, done(id), done(id));
+  assert.deepEqual(bars(html), expected, name);
+  assert.doesNotMatch(html, /gbar__label">Спорт/);
+}
+assert.doesNotMatch(detail('Зал', gym, { ...sport, sets: [{ done: false }] }), /wo-load/);
+assert.doesNotMatch(detail('Дорожка', done('treadmill')), /wo-load/);
+assert.equal(detail('Два вида спорта', football, sport).match(/wo-load__name/g).length, 2);
 const mixed = detail('Зал & спорт', football, gym, shoulder);
+assert.match(mixed, /wo-load__name">Футбол.*Подходы по группам мышц.*gbar__label">Грудь/s);
 assert.match(mixed, /wo-picture.*sport-football.*data-muscle-zone="chest".*data-muscle-zone="shoulders".*Зал &amp; спорт/s);
 assert.match(mixed, /wo-ex.*data-id="bench-press".*data-muscle-zone="chest"/s);
 assert.doesNotMatch(detail('Без подходов'), /cal-key|undefined/);
