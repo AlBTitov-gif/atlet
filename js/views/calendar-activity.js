@@ -5,17 +5,14 @@ import { escapeHtml, isoDate } from '../utils.js';
 import { icon } from '../icons.js';
 import { muscleGroups, musclePicture } from './exercise-muscles.js';
 
-// Системные цветные пиктограммы доступны и в автономном файле.
-const activitySymbols = new Map(Object.entries({
-  'sport-football': '⚽', 'sport-volleyball': '🏐', 'sport-basketball': '🏀',
-  'sport-tennis': '🎾', 'sport-table-tennis': '🏓', 'sport-badminton': '🏸',
-  'sport-hockey': '🏒', 'sport-swimming': '🏊', 'sport-running': '🏃',
-  'sport-cycling': '🚴', 'sport-equestrian': '🏇', 'sport-cross-country-skiing': '🎿',
-  'sport-skiing': '⛷️', 'sport-martial': '🥊', 'sport-gym-dance': '💃',
-  'sport-hiking': '🥾', 'sport-yoga': '🧘', 'sport-other': '🏅',
-  treadmill: '👟', 'walking-treadmill': '🚶', bike: '🚲', rower: '🚣',
-  elliptical: '💓', 'jump-rope': '➰', sprint: '🏁',
-}));
+// Порядок кадров на общей фотографии 5 × 5, слева направо.
+const calendarPhotos = [
+  'sport-football', 'sport-volleyball', 'sport-basketball', 'sport-tennis', 'sport-table-tennis',
+  'sport-badminton', 'sport-hockey', 'sport-swimming', 'sport-running', 'sport-cycling',
+  'sport-equestrian', 'sport-cross-country-skiing', 'sport-skiing', 'sport-martial', 'sport-gym-dance',
+  'sport-hiking', 'sport-yoga', 'sport-other', 'treadmill', 'walking-treadmill',
+  'bike', 'rower', 'elliptical', 'jump-rope', 'sprint',
+];
 
 export function calendarActivities(workouts, month = '') {
   const catalog = new Map(allExercises().map(ex => [ex.id, ex]));
@@ -36,7 +33,7 @@ export function calendarActivities(workouts, month = '') {
       if (sport) day.sport = true;
       else day.gym = true;
       if (!ex) continue;
-      const symbol = activitySymbols.get(ex.id) || (sport ? '🏅' : ex.custom && ex.group === 'cardio' ? '💓' : '');
+      const symbol = calendarPhotos.includes(ex.id) ? ex.id : sport ? 'sport-other' : '';
       if (symbol) day.symbols.set(ex.id, { symbol, name: ex.name });
       else for (const key of muscleGroups(ex).main) day.muscles.add(key);
     }
@@ -51,7 +48,10 @@ export function activityNames(day) {
 }
 
 function symbolImage(item) {
-  return `<span class="cal-symbol">${item.symbol}</span>`;
+  const index = calendarPhotos.indexOf(item.symbol);
+  const x = (index % 5) * 25;
+  const y = Math.floor(index / 5) * 25;
+  return `<span class="cal-symbol" data-photo="${item.symbol}" style="background-position:${x}% ${y}%"></span>`;
 }
 
 export function activityPicture(day) {

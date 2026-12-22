@@ -12,6 +12,7 @@ const CORE = [
   './css/library.css',
   './css/programs.css',
   './css/journal.css',
+  './assets/calendar-sports.webp',
   './css/progress.css',
   './css/character.css',
   './css/original.css',

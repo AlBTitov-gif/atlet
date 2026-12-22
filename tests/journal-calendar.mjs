@@ -50,13 +50,14 @@ const days = calendarActivities([
 ], month);
 const art = n => activityPicture(days.get(date(n)));
 assert.equal(days.size, 8);
-assert.equal(art(1).match(/⚽/gu).length, 1);
+assert.equal(art(1).match(/data-photo="sport-football"/g).length, 1);
 assert.doesNotMatch(art(1), /muscle-zone/);
+assert.doesNotMatch(activityLegend(days.values()), /\p{Extended_Pictographic}/u);
 assert.equal(activityNames(days.get(date(2))), 'Грудь, Плечи');
 assert.equal(art(2).match(/data-muscle-zone="chest"/g).length, 1);
 assert.match(art(2), /data-muscle-zone="shoulders"/);
 assert.doesNotMatch(art(2), /triceps/);
-assert.match(art(3), /⚽/u);
+assert.match(art(3), /data-photo="sport-football"/);
 assert.match(art(3), /data-muscle-zone="chest"/);
 assert.equal(activityNames(days.get(date(4))), 'Грудь');
 assert.match(art(5), /\+1/);
@@ -68,7 +69,13 @@ const symbols = new Set();
 for (const ex of [...SPORTS, ...baseExercises()]) {
   const day = calendarActivities([workout(1, done(ex.id))]).get(date(1));
   assert.ok(activityNames(day), ex.name);
-  if (ex.id.startsWith('sport-')) symbols.add(day.symbols.get(ex.id).symbol);
+  if (ex.id.startsWith('sport-')) {
+    const picture = activityPicture(day);
+    assert.ok(picture.includes(`data-photo="${ex.id}"`));
+    const coords = picture.match(/background-position:(\d+)% (\d+)%/);
+    assert.ok(coords && coords.slice(1).every(n => Number(n) <= 100 && Number(n) % 25 === 0));
+    symbols.add(coords[0]);
+  }
 }
 assert.equal(symbols.size, SPORTS.length);
 state.customExercises = [{ id: 'my-lift', group: 'chest', custom: true }];
