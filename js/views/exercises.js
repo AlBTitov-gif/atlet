@@ -4,7 +4,8 @@
 import { state } from '../store.js';
 import { formatSet, setMinutes } from '../activity.js';
 import { restButton } from './exercise-rest.js';
-import { muscleThumb, musclePanel } from './exercise-muscles.js';
+import { musclePanel } from './exercise-muscles.js';
+import { activityThumb } from './calendar-activity.js';
 import { icon } from '../icons.js';
 import { escapeHtml, fmtDate, fmtDuration, haptic } from '../utils.js';
 import {
@@ -50,7 +51,7 @@ export default function renderExercises() {
             <div class="card list">
               ${exs.map(
                 (ex) => `<button class="list__row" data-action="open-exercise" data-id="${ex.id}">
-                  ${muscleThumb(ex)}
+                  ${activityThumb(ex)}
                   <span class="grow">
                     <span class="list__label" style="display:block">${escapeHtml(ex.name)}</span>
                     <span class="list__sub">${equipmentLabel(ex.eq)} · ${levelLabel(ex.level)}${ex.custom ? ' · своё' : ''}</span>
@@ -172,7 +173,7 @@ export function renderExerciseDetail(params) {
             ${alts.map((a) => {
               const ag = GROUPS[a.group] || g;
               return `<button class="list__row" data-action="open-exercise" data-id="${a.id}">
-                ${muscleThumb(a)}
+                ${activityThumb(a)}
                 <span class="grow"><span class="list__label" style="display:block">${escapeHtml(a.name)}</span><span class="list__sub">${ag.label} · ${equipmentLabel(a.eq)}</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;

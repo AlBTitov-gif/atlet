@@ -113,6 +113,7 @@
   max-width: 100%;
   aspect-ratio: 1;
 }
+.muscle-thumb > .cal-symbol { width: 100%; }
 .cal-art > .cal-symbol:not(:only-child) { width: 50%; }
 .cal__cell:has(.cal-symbol):has(.muscle-photos) .cal-date { justify-self: start; padding-left: 4px; }
 .cal__cell:has(.muscle-photos) .cal-symbol {

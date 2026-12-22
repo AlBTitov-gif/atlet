@@ -2,7 +2,7 @@ import { allExercises } from '../analytics.js';
 import { isSport } from '../sports.js';
 import { MUSCLE_LABEL } from '../muscles.js';
 import { escapeHtml, isoDate } from '../utils.js';
-import { muscleGroups, musclePicture } from './exercise-muscles.js';
+import { muscleGroups, musclePicture, muscleThumb } from './exercise-muscles.js';
 
 // Порядок кадров на общей фотографии 5 × 5, слева направо.
 const calendarPhotos = [
@@ -51,6 +51,16 @@ function symbolImage(item) {
   const x = (index % 5) * 25;
   const y = Math.floor(index / 5) * 25;
   return `<span class="cal-symbol" data-photo="${item.symbol}" style="background-position:${x}% ${y}%"></span>`;
+}
+
+// В списках выбирают вид спорта, а в разборе нагрузки смотрят мышцы.
+export function activityThumb(ex, interactive = false) {
+  if (!isSport(ex)) return muscleThumb(ex, interactive);
+  const symbol = calendarPhotos.includes(ex.id) ? ex.id : 'sport-other';
+  const image = `<span class="muscle-thumb" aria-hidden="true">${symbolImage({ symbol })}</span>`;
+  if (!interactive) return image;
+  return `<button type="button" class="muscle-open" data-action="exercise-muscles" data-id="${escapeHtml(ex.id)}"
+    aria-label="Показать мышцы · ${escapeHtml(ex.name)}">${image}</button>`;
 }
 
 export function activityPicture(day) {

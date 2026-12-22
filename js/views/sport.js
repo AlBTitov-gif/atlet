@@ -9,7 +9,7 @@ import { sheet, toast, go, confirmDialog, closeSheets } from '../ui.js';
 import { activeSession, startSession, addExercise, discardSession } from '../session.js';
 import { state, save } from '../store.js';
 import { uid, isoDate } from '../utils.js';
-import { muscleThumb } from './exercise-muscles.js';
+import { activityThumb } from './calendar-activity.js';
 
 export function openSportPicker({ onPick = null } = {}) {
   const body = `<div class="sport-grid">
@@ -17,7 +17,7 @@ export function openSportPicker({ onPick = null } = {}) {
       (s) => {
         const count = sportMuscleLoads(s.id).length;
         return `<button class="sport-pick" data-sport="${s.id}">
-          ${muscleThumb({ id: s.id, sport: true })}
+          ${activityThumb(s)}
           <span class="grow">${escapeHtml(s.name)}
             <span class="sport-pick__meta">${count} ${plural(count, 'группа', 'группы', 'групп')} мышц${s.dist ? ' · дистанция' : ''}</span>
           </span>

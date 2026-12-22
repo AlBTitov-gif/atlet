@@ -2,7 +2,7 @@
    Выбор упражнения: поиск, группы, свои упражнения
    ============================================================ */
 import { state, save } from '../store.js';
-import { muscleThumb } from './exercise-muscles.js';
+import { activityThumb } from './calendar-activity.js';
 import { icon } from '../icons.js';
 import { escapeHtml, uid, haptic } from '../utils.js';
 import { allExercises, exerciseGroup, lastPerformance } from '../analytics.js';
@@ -31,7 +31,7 @@ export function exerciseRow(ex, opts = {}) {
   const g = GROUPS[ex.group] || GROUPS.chest;
   const last = lastPerformance(ex.id);
   return `<button class="pick-row" data-action="pick-exercise" data-id="${ex.id}">
-    ${muscleThumb(ex)}
+    ${activityThumb(ex)}
     <span class="grow" style="min-width:0">
       <span class="pick-name ellipsis">${escapeHtml(ex.name)}</span>
       <span class="pick-sub">${g.label} · ${equipmentLabel(ex.eq)}${last ? (last.best.weight ? ` · ${last.sets.length} подх. × ${last.best.weight} кг` : ` · ${last.sets.length} подх.`) : ''}</span>

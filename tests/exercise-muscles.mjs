@@ -3,8 +3,23 @@ import { allExercises, exerciseById } from '../js/analytics.js';
 import { GROUP_ORDER } from '../js/exercises.js';
 import { MUSCLES, MUSCLE_LABEL, exerciseMuscles } from '../js/muscles.js';
 import { muscleThumb, musclePanel, musclePicture } from '../js/views/exercise-muscles.js';
-import { renderExerciseDetail } from '../js/views/exercises.js';
+import renderExercises, { renderExerciseDetail } from '../js/views/exercises.js';
+import { SPORTS } from '../js/sports.js';
+import { activityThumb } from '../js/views/calendar-activity.js';
 import { exerciseRow } from '../js/views/picker.js';
+
+const library = renderExercises().html;
+for (const sport of SPORTS) {
+  const ex = exerciseById(sport.id);
+  const row = library.split(`data-id="${sport.id}"`)[1].split('</button>')[0];
+  for (const html of [row, exerciseRow(ex), activityThumb(sport), activityThumb(ex, true)]) {
+    assert.ok(html.includes(`data-photo="${sport.id}"`), sport.name);
+    assert.doesNotMatch(html, /data-muscle-zone/);
+  }
+  assert.ok(activityThumb(ex, true).includes(`data-action="exercise-muscles" data-id="${sport.id}"`));
+}
+assert.match(activityThumb({ group: 'sport', id: 'custom-test' }), /data-photo="sport-other"/);
+assert.match(exerciseRow(exerciseById('curl')), /data-muscle-zone="biceps"/);
 
 const seen = new Set();
 for (const ex of allExercises()) {

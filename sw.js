@@ -1,7 +1,7 @@
 /* ============================================================
    Service worker: офлайн-работа приложения
    ============================================================ */
-const VERSION = 'atlet-v2.17.8';
+const VERSION = 'atlet-v2.17.9';
 const CORE = [
   './',
   './index.html',
@@ -53,7 +53,7 @@ const CORE = [
   './js/character/original-canvas.js',
   './js/character/original-gestures.js',
   './js/main.js',
-  './js/app-update.js?v=2.17.8',
+  './js/app-update.js?v=2.17.9',
   './js/utils.js',
   './js/store.js',
   './js/photos.js',

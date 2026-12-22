@@ -2613,6 +2613,7 @@ html.timer-alert .rest-pill {
   max-width: 100%;
   aspect-ratio: 1;
 }
+.muscle-thumb > .cal-symbol { width: 100%; }
 .cal-art > .cal-symbol:not(:only-child) { width: 50%; }
 .cal__cell:has(.cal-symbol):has(.muscle-photos) .cal-date { justify-self: start; padding-left: 4px; }
 .cal__cell:has(.muscle-photos) .cal-symbol {
@@ -10665,6 +10666,94 @@ function openSystemTimerSetup({ transfer = false } = {}) {
   return sh;
 }
 
+/* ===== js\views\calendar-activity.js ===== */
+
+
+
+
+
+
+// Порядок кадров на общей фотографии 5 × 5, слева направо.
+const calendarPhotos = [
+  'sport-football', 'sport-volleyball', 'sport-basketball', 'sport-tennis', 'sport-table-tennis',
+  'sport-badminton', 'sport-hockey', 'sport-swimming', 'sport-running', 'sport-cycling',
+  'sport-equestrian', 'sport-cross-country-skiing', 'sport-skiing', 'sport-martial', 'sport-gym-dance',
+  'sport-hiking', 'sport-yoga', 'sport-other', 'treadmill', 'walking-treadmill',
+  'bike', 'rower', 'elliptical', 'jump-rope', 'sprint',
+];
+
+function calendarActivities(workouts, month = '') {
+  const catalog = new Map(allExercises().map(ex => [ex.id, ex]));
+  const days = new Map();
+  for (const w of workouts) {
+    if (!w.finishedAt) continue;
+    const date = w.date || isoDate(w.startedAt);
+    if (!date.startsWith(month)) continue;
+    const day = days.get(date) || { workouts: [], muscles: new Set(), symbols: new Map(), sport: false, gym: false };
+    day.workouts.push(w);
+    const items = w.items || [];
+    // Старые импорты без признака done сохраняем. Явно пропущенные подходы не учитываем.
+    for (const item of items) {
+      const sets = item.sets || [];
+      if (sets.some(set => 'done' in set) && !sets.some(set => set.done)) continue;
+      const ex = catalog.get(item.exerciseId);
+      const sport = isSport(ex || { id: item.exerciseId });
+      if (sport) day.sport = true;
+      else day.gym = true;
+      if (!ex) continue;
+      const symbol = calendarPhotos.includes(ex.id) ? ex.id : sport ? 'sport-other' : '';
+      if (symbol) day.symbols.set(ex.id, { symbol, name: ex.name });
+      else for (const key of muscleGroups(ex).main) day.muscles.add(key);
+    }
+    days.set(date, day);
+  }
+  return days;
+}
+
+function activityNames(day) {
+  return [...day.symbols.values()].map(item => item.name)
+    .concat([...day.muscles].map(key => MUSCLE_LABEL[key])).join(', ');
+}
+
+function symbolImage(item) {
+  const index = calendarPhotos.indexOf(item.symbol);
+  const x = (index % 5) * 25;
+  const y = Math.floor(index / 5) * 25;
+  return `<span class="cal-symbol" data-photo="${item.symbol}" style="background-position:${x}% ${y}%"></span>`;
+}
+
+// В списках выбирают вид спорта, а в разборе нагрузки смотрят мышцы.
+function activityThumb(ex, interactive = false) {
+  if (!isSport(ex)) return muscleThumb(ex, interactive);
+  const symbol = calendarPhotos.includes(ex.id) ? ex.id : 'sport-other';
+  const image = `<span class="muscle-thumb" aria-hidden="true">${symbolImage({ symbol })}</span>`;
+  if (!interactive) return image;
+  return `<button type="button" class="muscle-open" data-action="exercise-muscles" data-id="${escapeHtml(ex.id)}"
+    aria-label="Показать мышцы · ${escapeHtml(ex.name)}">${image}</button>`;
+}
+
+function activityPicture(day) {
+  const symbols = [...day.symbols.values()];
+  const muscles = [...day.muscles];
+  const muscle = muscles.length ? musclePicture(muscles.slice(0, 4)) : '';
+  const count = muscle ? 1 : 2;
+  const images = symbols.slice(0, count).map(symbolImage).join('') + muscle;
+  const more = Math.max(0, symbols.length - count) + Math.max(0, muscles.length - 4);
+  return `<span class="cal-art" aria-hidden="true">${images || musclePicture(['equipment'])}</span>${more > 0 ? `<small class="cal-more" aria-hidden="true">+${more}</small>` : ''}`;
+}
+
+function activityLegend(days) {
+  const entries = new Map();
+  for (const day of days) {
+    for (const [id, item] of day.symbols) entries.set(id, [symbolImage(item), item.name]);
+    for (const key of day.muscles) entries.set(key, [musclePicture([key]), MUSCLE_LABEL[key]]);
+  }
+  if (!entries.size) return '';
+  return `<div class="cal-key">${[...entries.values()].map(([image, label]) =>
+    `<span class="cal-key__item"><span aria-hidden="true">${image}</span>${escapeHtml(label)}</span>`
+  ).join('')}</div>`;
+}
+
 /* ===== js\views\group-picker.js ===== */
 /* ============================================================
    Выбор группы мышц
@@ -10743,7 +10832,7 @@ function exerciseRow(ex, opts = {}) {
   const g = GROUPS[ex.group] || GROUPS.chest;
   const last = lastPerformance(ex.id);
   return `<button class="pick-row" data-action="pick-exercise" data-id="${ex.id}">
-    ${muscleThumb(ex)}
+    ${activityThumb(ex)}
     <span class="grow" style="min-width:0">
       <span class="pick-name ellipsis">${escapeHtml(ex.name)}</span>
       <span class="pick-sub">${g.label} · ${equipmentLabel(ex.eq)}${last ? (last.best.weight ? ` · ${last.sets.length} подх. × ${last.best.weight} кг` : ` · ${last.sets.length} подх.`) : ''}</span>
@@ -11756,84 +11845,6 @@ function renderProgramEdit(params) {
       }
     },
   };
-}
-
-/* ===== js\views\calendar-activity.js ===== */
-
-
-
-
-
-
-// Порядок кадров на общей фотографии 5 × 5, слева направо.
-const calendarPhotos = [
-  'sport-football', 'sport-volleyball', 'sport-basketball', 'sport-tennis', 'sport-table-tennis',
-  'sport-badminton', 'sport-hockey', 'sport-swimming', 'sport-running', 'sport-cycling',
-  'sport-equestrian', 'sport-cross-country-skiing', 'sport-skiing', 'sport-martial', 'sport-gym-dance',
-  'sport-hiking', 'sport-yoga', 'sport-other', 'treadmill', 'walking-treadmill',
-  'bike', 'rower', 'elliptical', 'jump-rope', 'sprint',
-];
-
-function calendarActivities(workouts, month = '') {
-  const catalog = new Map(allExercises().map(ex => [ex.id, ex]));
-  const days = new Map();
-  for (const w of workouts) {
-    if (!w.finishedAt) continue;
-    const date = w.date || isoDate(w.startedAt);
-    if (!date.startsWith(month)) continue;
-    const day = days.get(date) || { workouts: [], muscles: new Set(), symbols: new Map(), sport: false, gym: false };
-    day.workouts.push(w);
-    const items = w.items || [];
-    // Старые импорты без признака done сохраняем. Явно пропущенные подходы не учитываем.
-    for (const item of items) {
-      const sets = item.sets || [];
-      if (sets.some(set => 'done' in set) && !sets.some(set => set.done)) continue;
-      const ex = catalog.get(item.exerciseId);
-      const sport = isSport(ex || { id: item.exerciseId });
-      if (sport) day.sport = true;
-      else day.gym = true;
-      if (!ex) continue;
-      const symbol = calendarPhotos.includes(ex.id) ? ex.id : sport ? 'sport-other' : '';
-      if (symbol) day.symbols.set(ex.id, { symbol, name: ex.name });
-      else for (const key of muscleGroups(ex).main) day.muscles.add(key);
-    }
-    days.set(date, day);
-  }
-  return days;
-}
-
-function activityNames(day) {
-  return [...day.symbols.values()].map(item => item.name)
-    .concat([...day.muscles].map(key => MUSCLE_LABEL[key])).join(', ');
-}
-
-function symbolImage(item) {
-  const index = calendarPhotos.indexOf(item.symbol);
-  const x = (index % 5) * 25;
-  const y = Math.floor(index / 5) * 25;
-  return `<span class="cal-symbol" data-photo="${item.symbol}" style="background-position:${x}% ${y}%"></span>`;
-}
-
-function activityPicture(day) {
-  const symbols = [...day.symbols.values()];
-  const muscles = [...day.muscles];
-  const muscle = muscles.length ? musclePicture(muscles.slice(0, 4)) : '';
-  const count = muscle ? 1 : 2;
-  const images = symbols.slice(0, count).map(symbolImage).join('') + muscle;
-  const more = Math.max(0, symbols.length - count) + Math.max(0, muscles.length - 4);
-  return `<span class="cal-art" aria-hidden="true">${images || musclePicture(['equipment'])}</span>${more > 0 ? `<small class="cal-more" aria-hidden="true">+${more}</small>` : ''}`;
-}
-
-function activityLegend(days) {
-  const entries = new Map();
-  for (const day of days) {
-    for (const [id, item] of day.symbols) entries.set(id, [symbolImage(item), item.name]);
-    for (const key of day.muscles) entries.set(key, [musclePicture([key]), MUSCLE_LABEL[key]]);
-  }
-  if (!entries.size) return '';
-  return `<div class="cal-key">${[...entries.values()].map(([image, label]) =>
-    `<span class="cal-key__item"><span aria-hidden="true">${image}</span>${escapeHtml(label)}</span>`
-  ).join('')}</div>`;
 }
 
 /* ===== js\views\journal.js ===== */
@@ -15290,6 +15301,7 @@ function importHealthSheet(from) {
 
 
 
+
 let period = 'month';
 const progressPanels = new Set();
 let stepsDaysLimit = 30;
@@ -15471,7 +15483,7 @@ function renderProgress() {
           ${sports
             .map(
               (sp) => `<div class="gbar">
-                ${muscleThumb(exerciseById(sp.id), true)}
+                ${activityThumb(exerciseById(sp.id), true)}
                 <span class="gbar__label" style="width:auto;flex:1">${escapeHtml(sp.name)}</span>
                 <span class="gbar__val num" style="width:auto">${fmtMinutes(sp.minutes * 60)}</span>
                 <span class="badge" style="margin-left:8px">${sp.sessions}</span>
@@ -15492,7 +15504,7 @@ function renderProgress() {
           ${top
             .map((t) => {
               return `<button class="list__row" data-action="open-exercise" data-id="${t.exerciseId}">
-                ${muscleThumb(exerciseById(t.exerciseId))}
+                ${activityThumb(exerciseById(t.exerciseId))}
                 <span class="grow"><span class="list__label ellipsis" style="display:block">${escapeHtml(t.name)}</span><span class="list__sub">${t.sessions} ${plural(t.sessions, 'тренировка', 'тренировки', 'тренировок')} · ${t.sets} подх. · макс ${fmt(t.best)} кг</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;
@@ -16707,7 +16719,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.8 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.9 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -16871,7 +16883,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.8',
+    sub: 'Дневник тренировок v2.17.9',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -17080,6 +17092,7 @@ function applyTheme() {
 
 
 
+
 let filterGroup = 'all';
 let query = '';
 
@@ -17116,7 +17129,7 @@ function renderExercises() {
             <div class="card list">
               ${exs.map(
                 (ex) => `<button class="list__row" data-action="open-exercise" data-id="${ex.id}">
-                  ${muscleThumb(ex)}
+                  ${activityThumb(ex)}
                   <span class="grow">
                     <span class="list__label" style="display:block">${escapeHtml(ex.name)}</span>
                     <span class="list__sub">${equipmentLabel(ex.eq)} · ${levelLabel(ex.level)}${ex.custom ? ' · своё' : ''}</span>
@@ -17238,7 +17251,7 @@ function renderExerciseDetail(params) {
             ${alts.map((a) => {
               const ag = GROUPS[a.group] || g;
               return `<button class="list__row" data-action="open-exercise" data-id="${a.id}">
-                ${muscleThumb(a)}
+                ${activityThumb(a)}
                 <span class="grow"><span class="list__label" style="display:block">${escapeHtml(a.name)}</span><span class="list__sub">${ag.label} · ${equipmentLabel(a.eq)}</span></span>
                 ${icon('chevronRight', 18, 'list__chev')}
               </button>`;
@@ -18124,7 +18137,7 @@ function openSportPicker({ onPick = null } = {}) {
       (s) => {
         const count = sportMuscleLoads(s.id).length;
         return `<button class="sport-pick" data-sport="${s.id}">
-          ${muscleThumb({ id: s.id, sport: true })}
+          ${activityThumb(s)}
           <span class="grow">${escapeHtml(s.name)}
             <span class="sport-pick__meta">${count} ${plural(count, 'группа', 'группы', 'групп')} мышц${s.dist ? ' · дистанция' : ''}</span>
           </span>
