@@ -63,10 +63,11 @@ function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '', s
   };
 }
 
-export function startSession({ name, programId = null, dayIndex = null, programDay = null, items = [], notes = '' } = {}) {
+export function startSession({ name, customName = false, programId = null, dayIndex = null, programDay = null, items = [], notes = '' } = {}) {
   const w = {
     id: uid('w'),
     name: name || 'Тренировка',
+    customName,
     programId,
     dayIndex,
     date: isoDate(new Date()),
@@ -92,7 +93,8 @@ export function dayToItems(day) {
 export function startFromProgramDay(program, day, extra = {}) {
   const items = dayToItems(day);
   return startSession({
-    name: extra.name || `${day.name}${day.focus ? ' · ' + day.focus : ''}`,
+    name: extra.name || day.name || day.focus,
+    customName: !!extra.name,
     programId: program.id,
     dayIndex: program.days.indexOf(day),
     items,
@@ -358,6 +360,7 @@ export function repeatWorkout(workout, { sameDate = false } = {}) {
   ));
   return startSession({
     name: workout.name,
+    customName: workout.customName,
     programId: workout.programId || null,
     dayIndex: workout.dayIndex ?? null,
     items,

@@ -31,6 +31,7 @@ import renderPrograms, {
   renderProgramDetail, renderProgramEdit, createProgramFlow,
 } from './views/programs.js';
 import renderJournal, { renderWorkoutDetail } from './views/journal.js';
+import { workoutTitle } from './views/calendar-activity.js';
 import renderProgress from './views/progress.js';
 import { openOriginalEditor } from './views/original-figure.js';
 import renderProfile, {
@@ -438,6 +439,7 @@ action('session-date', () => {
   const s = activeSession();
   if (!s) return;
   const w = s.workout;
+  const title = workoutTitle(w);
   const d0 = w.date || isoDate(new Date());
   const t0 = w.time || (w.startedAt ? new Date(w.startedAt).toTimeString().slice(0, 5) : '19:00');
   const elapsedMin = w.startedAt ? Math.round((Date.now() - w.startedAt) / 60000) : 0;
@@ -458,7 +460,7 @@ action('session-date', () => {
     </div>
     <div class="field" style="margin-top:10px">
       <div class="field__label">Название</div>
-      <input class="input" data-field="n" value="${escapeHtml(w.name || '')}" maxlength="40">
+      <input class="input" data-field="n" value="${escapeHtml(title)}" maxlength="160">
     </div>
     <div class="btn-row" style="margin-top:16px">
       <button class="btn btn--soft" data-close>Отмена</button>
@@ -482,7 +484,10 @@ action('session-date', () => {
       alignSportDuration(w, mins);
       if (w.startedAt) w.finishedAt = w.startedAt + mins * 60000;
     }
-    if (n) w.name = n;
+    if (n && n !== title) {
+      w.name = n;
+      w.customName = true;
+    }
     save({ immediate: true });
     sh.close('save');
     paint();
@@ -510,7 +515,7 @@ action('workout-menu', (el) => {
       <span class="grow"><span class="list__label" style="display:block;color:#ff6b6b">Удалить</span></span>
     </button>
   </div>`;
-  const sh = sheet({ title: w.name || 'Тренировка', sub: fmtDateFull(w.date), body });
+  const sh = sheet({ title: workoutTitle(w), sub: fmtDateFull(w.date), body });
   sh.el.querySelector('[data-wm="when"]').addEventListener('click', () => {
     sh.close();
     openWorkoutWhenSheet(w, () => refresh());
@@ -802,10 +807,11 @@ action('delete-program', async (el) => {
 action('share-workout', async (el) => {
   const w = (state.workouts || []).find((x) => x.id === el.dataset.id);
   if (!w) return;
-  const text = shareText(w);
+  const title = workoutTitle(w);
+  const text = shareText(w, title);
   if (navigator.share) {
     try {
-      await navigator.share({ title: w.name, text });
+      await navigator.share({ title, text });
       return;
     } catch {}
   }
@@ -857,8 +863,8 @@ function deleteWorkoutWithUndo(id) {
 }
 
 /* ---------- helpers ---------- */
-function shareText(w) {
-  const lines = [`${w.name} · ${fmtDate(w.date)}`, `Объём: ${Math.round(workoutVolume(w))} кг · ${workoutSets(w)} подходов`];
+function shareText(w, title) {
+  const lines = [`${title} · ${fmtDate(w.date)}`, `Объём: ${Math.round(workoutVolume(w))} кг · ${workoutSets(w)} подходов`];
   const rows = [];
   for (const it of w.items || []) {
     const best = (it.sets || []).reduce((b, s) => (num(s.weight) > num(b?.weight) ? s : b), null);

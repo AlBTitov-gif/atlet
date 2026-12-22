@@ -2,7 +2,7 @@
    Журнал: календарь, история тренировок, детали
    ============================================================ */
 import { state, save } from '../store.js';
-import { calendarActivities, activityNames, activityPicture, activityLegend, workoutPicture, workoutRows } from './calendar-activity.js';
+import { calendarActivities, activityNames, activityPicture, activityLegend, workoutPicture, workoutRows, workoutTitle } from './calendar-activity.js';
 import { musclePicture, muscleThumb } from './exercise-muscles.js';
 import { sportMuscleLoads } from '../muscles.js';
 import { icon } from '../icons.js';
@@ -174,11 +174,11 @@ function monthShort(ym) {
   return names[m - 1] + ' ' + String(y).slice(2);
 }
 
-function journalRow(w, picture) {
+function journalRow(w, picture, title) {
   return `<button class="list__row" data-action="open-workout" data-id="${w.id}">
     ${picture}
     <span class="grow" style="min-width:0">
-      <span class="list__label ellipsis" style="display:block">${escapeHtml(w.name)}</span>
+      <span class="list__label" style="display:block;overflow-wrap:anywhere">${escapeHtml(title)}</span>
       <span class="list__sub ellipsis" style="display:block">${weekdayShort(w.date)}, ${fmtDate(w.date)} · ${workoutSets(w)} подх. · ${fmtVolume(workoutVolume(w))}</span>
     </span>
     ${icon('chevronRight', 18, 'list__chev')}
@@ -197,11 +197,11 @@ function openDaySheet(iso, day) {
 /* ============================================================
    Детали тренировки
    ============================================================ */
-function workoutMuscleBars(w, sports, strength) {
+function workoutMuscleBars(title, sports, strength) {
   const sections = sports.map(({ symbol, name }) => ({ name, rows: sportMuscleLoads(symbol) }));
   if (strength.length) sections.unshift({ name: 'Силовые упражнения', rows: strength });
   if (!sections.length) return '';
-  const showNames = sections.length > 1 || (!strength.length && sections[0].name !== w.name);
+  const showNames = sections.length > 1 || (!strength.length && sections[0].name !== title);
   return `<div class="section-title" style="padding-left:0"><h2>Группы мышц</h2></div>
     <div class="card card--pad wo-load">
       ${sections.map(({ name, rows }) => `
@@ -232,15 +232,16 @@ export function renderWorkoutDetail(params) {
   const sets = workoutSets(w);
   const dur = workoutDuration(w);
   const [activity] = calendarActivities([w]).values();
+  const title = workoutTitle(w, activity);
   const sports = activity ? [...activity.symbols.values()].filter(item => isSportExercise(item.symbol)) : [];
 
   const body = `
     <div class="pad wo-detail">
       <div class="card card--pad">
         <div class="row wo-heading">
-          ${workoutPicture(w, activity)}
+          ${workoutPicture(title, activity)}
           <div class="grow">
-            <div class="h2">${escapeHtml(w.name)}</div>
+            <div class="h2">${escapeHtml(title)}</div>
             <div class="wo-meta">
               <span class="tiny">${fmtDateFull(w.date)}</span>
               ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
@@ -258,7 +259,7 @@ export function renderWorkoutDetail(params) {
         </div>
       </div>
 
-      ${workoutMuscleBars(w, sports, strength)}
+      ${workoutMuscleBars(title, sports, strength)}
       ${cardio ? `<div class="section-title" style="padding-left:0"><h2>${strength.length || sports.length ? 'Подходы' : 'Группы мышц'}</h2></div>
         <div class="card card--pad">
           <div class="gbar">

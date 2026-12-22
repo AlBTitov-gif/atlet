@@ -20,11 +20,11 @@ export function calendarActivities(workouts, month = '') {
   });
 }
 
-function groupActivities(workouts, keyFor) {
+function groupActivities(workouts, keyFor, planned = false) {
   const catalog = new Map(allExercises().map(ex => [ex.id, ex]));
   const groups = new Map();
   for (const w of workouts) {
-    if (!w.finishedAt) continue;
+    if (!planned && !w.finishedAt) continue;
     const key = keyFor(w);
     if (key == null) continue;
     const day = groups.get(key) || { workouts: [], muscles: new Set(), symbols: new Map(), sport: false, gym: false };
@@ -33,7 +33,7 @@ function groupActivities(workouts, keyFor) {
     // Старые импорты без признака done сохраняем. Явно пропущенные подходы не учитываем.
     for (const item of items) {
       const sets = item.sets || [];
-      if (sets.some(set => 'done' in set) && !sets.some(set => set.done)) continue;
+      if (!planned && sets.some(set => 'done' in set) && !sets.some(set => set.done)) continue;
       const ex = catalog.get(item.exerciseId);
       const sport = isSport(ex || { id: item.exerciseId });
       if (sport) day.sport = true;
@@ -48,10 +48,34 @@ function groupActivities(workouts, keyFor) {
   return groups;
 }
 
-export function workoutPicture(w, activity) {
+const groupNames = new Set([...Object.values(MUSCLE_LABEL), 'Руки', 'Ноги', 'Спорт', 'Кардио'].map(s => s.toLowerCase()));
+
+export function workoutTitle(w, activity) {
+  const name = w.name?.trim() || 'Тренировка';
+  if (w.customName) return name;
+  const parts = name.toLowerCase().split(/\s*[+·,]\s*/);
+  const generic = /^(свободная тренировка|тренировка|импорт|импортированная тренировка)$/i.test(name);
+  const programName = w.programId && (w.customName === false || name.includes(' · '));
+  if (!programName && !generic && !parts.every(part => groupNames.has(part))) return name;
+
+  // До завершения показываем план, в истории — те же основные мышцы, что на миниатюре.
+  activity ??= groupActivities([w], item => item, !w.finishedAt).get(w);
+  if (!activity) return name;
+  const muscles = [...activity.muscles].map(key => MUSCLE_LABEL[key].toLowerCase());
+  // Сохраняем порядок групп из названия программы, добавляя новые по порядку упражнений.
+  const labels = new Set([...parts.filter(part => muscles.includes(part)), ...muscles]);
+  for (const { symbol, name } of activity.symbols.values()) {
+    if (isSport({ id: symbol })) labels.add(name.toLowerCase());
+  }
+  if (!labels.size) return name;
+  const title = [...labels].join(' + ');
+  return title[0].toUpperCase() + title.slice(1);
+}
+
+export function workoutPicture(title, activity) {
   if (!activity) return '';
   const label = activityNames(activity);
-  const attrs = label && label !== w.name
+  const attrs = label && label !== title
     ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
   return `<span class="wo-picture" ${attrs}>${activityPicture(activity)}</span>`;
 }
@@ -59,7 +83,11 @@ export function workoutPicture(w, activity) {
 export function workoutRows(workouts, renderRow) {
   // В один день может быть несколько разных тренировок.
   const activities = groupActivities(workouts, w => w);
-  return workouts.map(w => renderRow(w, workoutPicture(w, activities.get(w)))).join('');
+  return workouts.map(w => {
+    const activity = activities.get(w);
+    const title = workoutTitle(w, activity);
+    return renderRow(w, workoutPicture(title, activity), title);
+  }).join('');
 }
 
 export function activityNames(day) {

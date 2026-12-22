@@ -6,6 +6,7 @@ import { escapeHtml, fmtVolume, fmtMinutes, fmtDateFull } from '../utils.js';
 import { workoutVolume, workoutSets, workoutDuration, workoutGroups } from '../analytics.js';
 import { GROUPS } from '../exercises.js';
 import { sheet } from '../ui.js';
+import { workoutTitle } from './calendar-activity.js';
 
 export function showWorkoutSummary(w) {
   if (!w) return null;
@@ -20,7 +21,7 @@ export function showWorkoutSummary(w) {
     body: `<div class="summary">
       <div class="summary__hero">${icon('check', 30)}</div>
       <div class="summary__title">Отличная работа!</div>
-      <div class="summary__sub">${escapeHtml(w.name)}</div>
+      <div class="summary__sub">${escapeHtml(workoutTitle(w))}</div>
       <div class="metrics" style="margin-top:18px">
         ${vol > 0 ? `<div class="metric metric--accent"><div class="metric__v">${fmtVolume(vol)}</div><div class="metric__l">Объём</div></div>` : ''}
         <div class="metric"><div class="metric__v">${fmtMinutes(dur)}</div><div class="metric__l">Время</div></div>
