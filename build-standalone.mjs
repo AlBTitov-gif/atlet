@@ -27,7 +27,8 @@ const cssFiles = [
   'css/original.css',
 ];
 const css = cssFiles.map((f) => `/* ${f} */\n` + read(f)).join('\n')
-  .replace('../assets/calendar-sports.webp', 'data:image/webp;base64,' + fs.readFileSync('assets/calendar-sports.webp').toString('base64'));
+  .replace(/\.\.\/assets\/(calendar-sports|muscle-closeups)\.webp/g, (_, name) =>
+    'data:image/webp;base64,' + fs.readFileSync(`assets/${name}.webp`).toString('base64'));
 
 /* ---------- разбор импортов/экспортов ---------- */
 const IMPORT_RE = /^import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"];?[ \t]*$/gm;

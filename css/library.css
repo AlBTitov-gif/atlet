@@ -45,14 +45,12 @@
   padding: 18px 16px;
   border: 1px solid var(--line);
 }
-.muscle-panel, .muscle-thumb {
+.muscle-panel {
   --primary-zone: #ff414c;
   --secondary-zone: #ffb325;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.muscle-panel {
   flex-wrap: wrap;
   gap: 14px;
 }
@@ -88,7 +86,7 @@
 }
 .muscle-figure--front { --figure: var(--muscle-front); }
 .muscle-figure--back { --figure: var(--muscle-back); }
-.muscle-panel .is-main, .muscle-thumb .is-main { --zone: var(--primary-zone); }
+.muscle-panel .is-main { --zone: var(--primary-zone); }
 .muscle-panel .is-extra { --zone: var(--secondary-zone); }
 .muscle-zone {
   background: var(--zone);
@@ -131,6 +129,8 @@
 .muscle-open { flex: none; border-radius: var(--r-sm); }
 .muscle-open:active { opacity: .7; }
 .muscle-thumb {
+  display: grid;
+  place-items: center;
   width: 52px;
   height: 54px;
   overflow: hidden;
@@ -139,17 +139,32 @@
   background: var(--surface-3);
   pointer-events: none;
 }
-.muscle-thumb .muscle-figure {
-  width: 124%;
-  top: 42%;
+.muscle-photos {
+  width: 100%;
+  aspect-ratio: 1;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: #080a0c;
+  overflow: hidden;
 }
-.muscle-thumb[data-focus="forearms"] .muscle-figure { width: 112%; top: 24%; }
-.muscle-thumb[data-focus="glutes"] .muscle-figure { width: 165%; top: 6%; }
-.muscle-thumb[data-focus="quads"] .muscle-figure,
-.muscle-thumb[data-focus="hamstrings"] .muscle-figure { width: 150%; top: -21%; }
-.muscle-thumb[data-focus="calves"] .muscle-figure { width: 156%; top: -65%; }
-.muscle-thumb[data-focus="full"] .muscle-figure { width: 50%; top: 0; }
-.muscle-thumb .muscle-zone { opacity: .93; }
+.muscle-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  background: url(../assets/muscle-closeups.webp) no-repeat;
+  background-size: 400% 300%;
+}
+.muscle-photo:only-child { grid-column: span 2; }
+.muscle-photos[data-count="2"] .muscle-photo {
+  position: absolute;
+  width: 55%;
+  border-radius: 15%;
+  box-shadow: 0 0 0 1px #080a0c;
+}
+.muscle-photos[data-count="2"] .muscle-photo:first-child { left: 0; top: 3%; }
+.muscle-photos[data-count="2"] .muscle-photo:last-child { right: 0; bottom: 3%; }
+.muscle-photos[data-count="3"] .muscle-photo:last-child { grid-column: span 2; width: 50%; justify-self: center; }
 .list__row:has(.muscle-thumb) { padding-block: 9px; }
 .list__row:has(.muscle-thumb) .grow { overflow-wrap: anywhere; }
 .cues {

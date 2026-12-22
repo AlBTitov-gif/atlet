@@ -46,10 +46,12 @@ const days = calendarActivities([
   workout(7, { ...gym, sets: [{ done: false }] }),
   { ...workout(8, gym), finishedAt: null },
   workout(9, done('curl'), done('pushdown')),
+  workout(10, done('curl'), done('curl')),
+  workout(11, gym, shoulder, done('pull-up'), done('squat'), done('curl')),
   { ...workout(10, gym), date: '1999-01-01' },
 ], month);
 const art = n => activityPicture(days.get(date(n)));
-assert.equal(days.size, 8);
+assert.equal(days.size, 10);
 assert.equal(art(1).match(/data-photo="sport-football"/g).length, 1);
 assert.doesNotMatch(art(1), /muscle-zone/);
 assert.doesNotMatch(activityLegend(days.values()), /\p{Extended_Pictographic}/u);
@@ -64,7 +66,13 @@ assert.match(art(5), /\+1/);
 assert.match(activityLegend([days.get(date(5))]), /Баскетбол/);
 assert.match(art(6), /quads/);
 assert.doesNotMatch(art(7), /data-muscle-zone/);
-assert.match(art(9), /figure--front.*figure--back/);
+assert.match(art(7), /data-equipment/);
+assert.match(art(9), /data-count="2".*data-muscle-zone="biceps".*data-muscle-zone="triceps"/);
+assert.match(art(10), /data-count="1".*data-muscle-zone="biceps"/);
+assert.doesNotMatch(art(10), /muscle-figure/);
+assert.equal(art(11).match(/data-muscle-zone=/g).length, 4);
+assert.match(art(11), /\+1/);
+assert.match(activityLegend([days.get(date(11))]), /Бицепс/);
 const symbols = new Set();
 for (const ex of [...SPORTS, ...baseExercises()]) {
   const day = calendarActivities([workout(1, done(ex.id))]).get(date(1));

@@ -2,7 +2,6 @@ import { allExercises } from '../analytics.js';
 import { isSport } from '../sports.js';
 import { MUSCLE_LABEL } from '../muscles.js';
 import { escapeHtml, isoDate } from '../utils.js';
-import { icon } from '../icons.js';
 import { muscleGroups, musclePicture } from './exercise-muscles.js';
 
 // Порядок кадров на общей фотографии 5 × 5, слева направо.
@@ -56,11 +55,12 @@ function symbolImage(item) {
 
 export function activityPicture(day) {
   const symbols = [...day.symbols.values()];
-  const muscle = day.muscles.size ? musclePicture([...day.muscles]) : '';
+  const muscles = [...day.muscles];
+  const muscle = muscles.length ? musclePicture(muscles.slice(0, 4)) : '';
   const count = muscle ? 1 : 2;
   const images = symbols.slice(0, count).map(symbolImage).join('') + muscle;
-  const more = symbols.length - count;
-  return `<span class="cal-art" aria-hidden="true">${images || icon('dumbbell', 21)}</span>${more > 0 ? `<small class="cal-more" aria-hidden="true">+${more}</small>` : ''}`;
+  const more = Math.max(0, symbols.length - count) + Math.max(0, muscles.length - 4);
+  return `<span class="cal-art" aria-hidden="true">${images || musclePicture(['equipment'])}</span>${more > 0 ? `<small class="cal-more" aria-hidden="true">+${more}</small>` : ''}`;
 }
 
 export function activityLegend(days) {

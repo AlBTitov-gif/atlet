@@ -47,26 +47,30 @@ function figures(main, extra = []) {
   }).join('');
 }
 
-// В календаре несколько основных мышц могут делить один ракурс.
+// Порядок крупных планов в muscle-closeups.webp, четыре столбца и три ряда.
+const musclePhotos = [
+  'biceps', 'triceps', 'forearms', 'shoulders',
+  'chest', 'back', 'core', 'glutes',
+  'quads', 'hamstrings', 'calves', 'equipment',
+];
+
 export function musclePicture(keys) {
-  const sides = ['front', 'back'].map(view => {
-    const visible = keys.filter(key => projections.get(key)?.view === view);
-    if (!visible.length) return '';
-    const lower = visible.filter(key => ['glutes', 'hamstrings', 'quads', 'calves'].includes(key));
-    let focus = visible[0];
-    if (lower.length && visible.length > 1) focus = lower.length === visible.length ? 'legs' : 'body';
-    else if (visible.includes('forearms')) focus = 'forearms';
-    return `<span class="muscle-thumb" data-focus="${focus}">${figures(visible)}</span>`;
+  const photos = keys.map(key => {
+    const index = musclePhotos.indexOf(key);
+    if (index < 0) return '';
+    const x = (index % 4) * 100 / 3;
+    const y = Math.floor(index / 4) * 50;
+    const attr = key === 'equipment' ? 'data-equipment' : `data-muscle-zone="${key}"`;
+    return `<span class="muscle-photo" ${attr} style="background-position:${x}% ${y}%"></span>`;
   });
-  return `<span class="cal-muscles">${sides.join('')}</span>`;
+  return `<span class="muscle-photos" data-count="${keys.length}">${photos.join('')}</span>`;
 }
 
 export function muscleThumb(ex, interactive = false) {
   const { main } = muscleGroups(ex);
   if (!main.length) return '';
-  const focus = main.length > 1 ? 'full' : main[0];
   const label = 'Основная нагрузка — ' + muscleNames(main);
-  const image = `<span class="muscle-thumb" data-focus="${focus}" role="img" aria-label="${label}">${figures(main)}</span>`;
+  const image = `<span class="muscle-thumb" role="img" aria-label="${label}">${musclePicture(main)}</span>`;
   if (!interactive) return image;
   return `<button type="button" class="muscle-open" data-action="exercise-muscles" data-id="${escapeHtml(ex.id)}"
     aria-label="Показать мышцы · ${escapeHtml(ex.name)} · ${label}">${image}</button>`;

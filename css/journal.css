@@ -93,7 +93,7 @@
   box-shadow: 0 0 0 1px var(--accent);
 }
 .cal-date { grid-row: 1; }
-.cal-art, .cal-muscles {
+.cal-art {
   display: flex;
   justify-content: center;
   align-items: center;
@@ -114,14 +114,14 @@
   aspect-ratio: 1;
 }
 .cal-art > .cal-symbol:not(:only-child) { width: 50%; }
-.cal__cell:has(.cal-symbol):has(.cal-muscles) .cal-date { justify-self: start; padding-left: 4px; }
-.cal__cell:has(.cal-muscles) .cal-symbol {
+.cal__cell:has(.cal-symbol):has(.muscle-photos) .cal-date { justify-self: start; padding-left: 4px; }
+.cal__cell:has(.muscle-photos) .cal-symbol {
   position: absolute;
   right: 2px;
   top: 0;
   width: 17px;
 }
-.cal__cell:has(.cal-muscles) .cal-more {
+.cal__cell:has(.muscle-photos) .cal-more {
   background: #080a0c;
   padding: 1px;
   border-radius: 4px;
@@ -129,44 +129,7 @@
   bottom: 1px;
   right: 1px;
 }
-.cal-art .cal-muscles { width: 100%; max-width: 1em; }
-.cal-muscles .muscle-thumb {
-  border-radius: 0;
-  width: 100%;
-  aspect-ratio: 1;
-  height: auto;
-  background: #080a0c;
-  isolation: isolate;
-}
-/* Крупный план и полупрозрачная окраска сохраняют рельеф мышц. */
-.cal-muscles .muscle-figure::before { filter: grayscale(.85) contrast(1.12); }
-.cal-muscles .muscle-zone { mix-blend-mode: overlay; opacity: .82; }
-.cal-muscles .muscle-thumb:only-child .muscle-figure { width: 183%; top: 68%; }
-.cal-muscles [data-focus="biceps"]:only-child .muscle-figure,
-.cal-muscles [data-focus="triceps"]:only-child .muscle-figure { width: 144%; top: 46%; }
-.cal-muscles [data-focus="forearms"]:only-child .muscle-figure { width: 117%; top: 24%; }
-.cal-muscles [data-focus="glutes"]:only-child .muscle-figure { width: 206%; top: 7%; }
-.cal-muscles [data-focus="quads"]:only-child .muscle-figure,
-.cal-muscles [data-focus="hamstrings"]:only-child .muscle-figure { width: 188%; top: -25%; }
-.cal-muscles [data-focus="calves"]:only-child .muscle-figure { width: 182%; top: -81%; }
-.cal-muscles .muscle-thumb:not(:only-child) {
-  width: 50%;
-  aspect-ratio: 3 / 5;
-}
-.cal-muscles .muscle-thumb:not(:only-child) .muscle-figure { width: 142%; top: 29%; }
-.cal-muscles .muscle-thumb:not(:only-child):is([data-focus="glutes"], [data-focus="legs"], [data-focus="quads"], [data-focus="hamstrings"], [data-focus="calves"]) .muscle-figure { top: -19%; }
-.cal-muscles .muscle-thumb:not(:only-child)[data-focus="body"] .muscle-figure,
-.cal-muscles [data-focus="body"] .muscle-figure { width: 100%; top: 0; }
-.cal-muscles [data-focus="body"]:only-child .muscle-figure { width: 60%; }
-.cal-muscles [data-focus="legs"]:only-child .muscle-figure { width: 114%; top: -26%; }
-.cal-muscles [data-muscle-zone="shoulders"] { background: #2dd4bf; }
-.cal-muscles [data-muscle-zone="back"] { background: #5b9dff; }
-.cal-muscles [data-muscle-zone="biceps"], .cal-muscles [data-muscle-zone="triceps"] { background: #ffcd42; }
-.cal-muscles [data-muscle-zone="forearms"] { background: #fc8a43; }
-.cal-muscles [data-muscle-zone="glutes"] { background: #ff76b3; }
-.cal-muscles [data-muscle-zone="core"] { background: #fc8a43; }
-.cal-muscles [data-muscle-zone="quads"], .cal-muscles [data-muscle-zone="hamstrings"] { background: #b59aff; }
-.cal-muscles [data-muscle-zone="calves"] { background: #95cfef; }
+.cal-art .muscle-photos { max-width: 1em; }
 .cal__cell:has(.cal-more) .cal-date { justify-self: start; padding-left: 1px; }
 .cal-more {
   position: absolute;

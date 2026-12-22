@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { allExercises, exerciseById } from '../js/analytics.js';
 import { GROUP_ORDER } from '../js/exercises.js';
 import { MUSCLES, MUSCLE_LABEL, exerciseMuscles } from '../js/muscles.js';
-import { muscleThumb, musclePanel } from '../js/views/exercise-muscles.js';
+import { muscleThumb, musclePanel, musclePicture } from '../js/views/exercise-muscles.js';
 import { renderExerciseDetail } from '../js/views/exercises.js';
 import { exerciseRow } from '../js/views/picker.js';
 
@@ -23,8 +23,16 @@ for (const ex of allExercises()) {
   }
 }
 assert.deepEqual(seen, new Set(MUSCLES));
-assert.match(muscleThumb(exerciseById('curl')), /figure--front/);
-assert.match(muscleThumb(exerciseById('pushdown')), /figure--back/);
+const frames = MUSCLES.map(key => {
+  const picture = musclePicture([key]);
+  assert.ok(picture.includes(`data-muscle-zone="${key}"`));
+  return picture.match(/background-position:([\d.]+% [\d.]+%)/)[1];
+});
+assert.equal(new Set(frames).size, MUSCLES.length);
+assert.match(muscleThumb(exerciseById('curl')), /data-muscle-zone="biceps" style="background-position:0% 0%"/);
+assert.match(muscleThumb(exerciseById('pushdown')), /data-muscle-zone="triceps" style="background-position:33\.33/);
+assert.match(musclePanel(exerciseById('curl')), /figure--front/);
+assert.match(musclePanel(exerciseById('pushdown')), /figure--back/);
 assert.match(muscleThumb(exerciseById('hip-thrust')), /data-muscle-zone="glutes"/);
 assert.match(musclePanel(exerciseById('bench-press')), /Грудь.*\s+.*Трицепс, Плечи/);
 assert.doesNotMatch(musclePanel(exerciseById('plank')), /Также работают/);
