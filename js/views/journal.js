@@ -3,7 +3,7 @@
    ============================================================ */
 import { state, save } from '../store.js';
 import { calendarActivities, activityNames, activityPicture, activityLegend } from './calendar-activity.js';
-import { muscleThumb } from './exercise-muscles.js';
+import { musclePicture, muscleThumb } from './exercise-muscles.js';
 import { sportMuscleLoads } from '../muscles.js';
 import { icon } from '../icons.js';
 import {
@@ -206,10 +206,10 @@ function sportMuscleBars(sports, showNames) {
     <div class="card card--pad wo-load">
       ${sports.map(({ symbol, name }) => `
         ${showNames ? `<div class="wo-load__name">${escapeHtml(name)}</div>` : ''}
-        ${sportMuscleLoads(symbol).map(({ label, percent }) => `
+        ${sportMuscleLoads(symbol).map(({ key, label, percent }) => `
           <div class="gbar">
-            <span class="gbar__label">${label}</span>
-            <span class="gbar__track" aria-hidden="true"><span class="gbar__fill" style="width:${percent}%"></span></span>
+            <button type="button" class="wo-load__photo" title="${label}" aria-label="${label}">${musclePicture([key])}</button>
+            <span class="gbar__track" aria-hidden="true"><span class="gbar__fill" style="--load:${percent}"></span></span>
             <span class="gbar__val num">${percent}%</span>
           </div>`).join('')}`).join('')}
       <div class="wo-load__note">Примерная нагрузка для каждой группы по шкале от 0 до 100%.</div>
@@ -322,7 +322,11 @@ export function renderWorkoutDetail(params) {
         back: 'go-back',
         actions: `<button class="btn btn--icon btn--soft" data-action="workout-menu" data-id="${w.id}" aria-label="Меню">${icon('dots', 20)}</button>`,
       }) + `<div class="view">${body}</div>`,
-    mount() {},
+    mount() {
+      for (const photo of document.querySelectorAll('.wo-load__photo')) {
+        photo.addEventListener('click', () => toast(photo.title, 'info', 1600));
+      }
+    },
   };
 }
 import { formatSet } from '../activity.js';

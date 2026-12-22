@@ -98,11 +98,17 @@ assert.equal(heading.match(/Конный спорт/g).length, 1);
 assert.doesNotMatch(horse, /cal-key/);
 assert.equal(horse.match(/data-photo="sport-equestrian"/g).length, 1);
 assert.match(horse, /wo-ex.*data-action="exercise-muscles".*data-muscle-zone="core"/s);
-const bars = html => [...html.matchAll(/class="gbar__label">([^<]+)<\/span>\s*<span class="gbar__track" aria-hidden="true"><span class="gbar__fill" style="width:(\d+)%"><\/span><\/span>\s*<span class="gbar__val num">(\d+)%/g)]
-  .map(([, label, width, value]) => {
-    assert.equal(width, value);
-    return [label, Number(value)];
-  });
+const bars = html => html.split('<div class="gbar">').slice(1).map(row => {
+  const [, label] = row.match(/class="wo-load__photo" title="([^"]+)"/);
+  const [, key] = row.match(/data-muscle-zone="([a-z]+)"/);
+  const [, load] = row.match(/style="--load:(\d+)"/);
+  const [, value] = row.match(/class="gbar__val num">(\d+)%/);
+  assert.equal(MUSCLE_LABEL[key], label);
+  assert.ok(row.includes(`aria-label="${label}"`));
+  assert.equal(load, value);
+  assert.ok(Number(load) > 0 && Number(load) <= 100);
+  return [label, Number(value)];
+});
 assert.deepEqual(bars(horse), [
   ['Пресс', 90], ['Спина', 60], ['Бицепс бедра', 60], ['Ягодицы', 50],
   ['Квадрицепс', 50], ['Голень', 30], ['Предплечья', 20],
@@ -113,7 +119,7 @@ for (const { id, name } of SPORTS) {
     .sort((a, b) => b[1] - a[1]);
   const html = detail(name, done(id), done(id));
   assert.deepEqual(bars(html), expected, name);
-  assert.doesNotMatch(html, /gbar__label">Спорт/);
+  assert.doesNotMatch(html, /class="gbar__label"/);
 }
 assert.doesNotMatch(detail('Зал', gym, { ...sport, sets: [{ done: false }] }), /wo-load/);
 assert.doesNotMatch(detail('Дорожка', done('treadmill')), /wo-load/);
