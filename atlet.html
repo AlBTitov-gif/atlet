@@ -9615,10 +9615,11 @@ function makeItem(exerciseId, sets = 3, reps = '8-12', rest = null, note = '', s
   };
 }
 
-function startSession({ name, programId = null, dayIndex = null, programDay = null, items = [], notes = '' } = {}) {
+function startSession({ name, customName = false, programId = null, dayIndex = null, programDay = null, items = [], notes = '' } = {}) {
   const w = {
     id: uid('w'),
     name: name || 'Тренировка',
+    customName,
     programId,
     dayIndex,
     date: isoDate(new Date()),
@@ -9644,7 +9645,8 @@ function dayToItems(day) {
 function startFromProgramDay(program, day, extra = {}) {
   const items = dayToItems(day);
   return startSession({
-    name: extra.name || `${day.name}${day.focus ? ' · ' + day.focus : ''}`,
+    name: extra.name || day.name || day.focus,
+    customName: !!extra.name,
     programId: program.id,
     dayIndex: program.days.indexOf(day),
     items,
@@ -9910,6 +9912,7 @@ function repeatWorkout(workout, { sameDate = false } = {}) {
   ));
   return startSession({
     name: workout.name,
+    customName: workout.customName,
     programId: workout.programId || null,
     dayIndex: workout.dayIndex ?? null,
     items,
@@ -10435,11 +10438,11 @@ function calendarActivities(workouts, month = '') {
   });
 }
 
-function groupActivities(workouts, keyFor) {
+function groupActivities(workouts, keyFor, planned = false) {
   const catalog = new Map(allExercises().map(ex => [ex.id, ex]));
   const groups = new Map();
   for (const w of workouts) {
-    if (!w.finishedAt) continue;
+    if (!planned && !w.finishedAt) continue;
     const key = keyFor(w);
     if (key == null) continue;
     const day = groups.get(key) || { workouts: [], muscles: new Set(), symbols: new Map(), sport: false, gym: false };
@@ -10448,7 +10451,7 @@ function groupActivities(workouts, keyFor) {
     // Старые импорты без признака done сохраняем. Явно пропущенные подходы не учитываем.
     for (const item of items) {
       const sets = item.sets || [];
-      if (sets.some(set => 'done' in set) && !sets.some(set => set.done)) continue;
+      if (!planned && sets.some(set => 'done' in set) && !sets.some(set => set.done)) continue;
       const ex = catalog.get(item.exerciseId);
       const sport = isSport(ex || { id: item.exerciseId });
       if (sport) day.sport = true;
@@ -10463,10 +10466,34 @@ function groupActivities(workouts, keyFor) {
   return groups;
 }
 
-function workoutPicture(w, activity) {
+const groupNames = new Set([...Object.values(MUSCLE_LABEL), 'Руки', 'Ноги', 'Спорт', 'Кардио'].map(s => s.toLowerCase()));
+
+function workoutTitle(w, activity) {
+  const name = w.name?.trim() || 'Тренировка';
+  if (w.customName) return name;
+  const parts = name.toLowerCase().split(/\s*[+·,]\s*/);
+  const generic = /^(свободная тренировка|тренировка|импорт|импортированная тренировка)$/i.test(name);
+  const programName = w.programId && (w.customName === false || name.includes(' · '));
+  if (!programName && !generic && !parts.every(part => groupNames.has(part))) return name;
+
+  // До завершения показываем план, в истории — те же основные мышцы, что на миниатюре.
+  activity ??= groupActivities([w], item => item, !w.finishedAt).get(w);
+  if (!activity) return name;
+  const muscles = [...activity.muscles].map(key => MUSCLE_LABEL[key].toLowerCase());
+  // Сохраняем порядок групп из названия программы, добавляя новые по порядку упражнений.
+  const labels = new Set([...parts.filter(part => muscles.includes(part)), ...muscles]);
+  for (const { symbol, name } of activity.symbols.values()) {
+    if (isSport({ id: symbol })) labels.add(name.toLowerCase());
+  }
+  if (!labels.size) return name;
+  const title = [...labels].join(' + ');
+  return title[0].toUpperCase() + title.slice(1);
+}
+
+function workoutPicture(title, activity) {
   if (!activity) return '';
   const label = activityNames(activity);
-  const attrs = label && label !== w.name
+  const attrs = label && label !== title
     ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
   return `<span class="wo-picture" ${attrs}>${activityPicture(activity)}</span>`;
 }
@@ -10474,7 +10501,11 @@ function workoutPicture(w, activity) {
 function workoutRows(workouts, renderRow) {
   // В один день может быть несколько разных тренировок.
   const activities = groupActivities(workouts, w => w);
-  return workouts.map(w => renderRow(w, workoutPicture(w, activities.get(w)))).join('');
+  return workouts.map(w => {
+    const activity = activities.get(w);
+    const title = workoutTitle(w, activity);
+    return renderRow(w, workoutPicture(title, activity), title);
+  }).join('');
 }
 
 function activityNames(day) {
@@ -10590,7 +10621,7 @@ function renderToday() {
           <span class="spacer"></span>
           <span class="num" style="font-weight:700">${fmtDuration((Date.now() - w.startedAt) / 1000)}</span>
         </div>
-        <div class="h2" style="margin-bottom:6px">${esc(w.name)}</div>
+        <div class="h2" style="margin-bottom:6px">${esc(workoutTitle(w))}</div>
         <div class="row" style="gap:6px;flex-wrap:wrap">
           <span class="badge">${done} / ${total} подходов</span>
           <span class="badge">${w.items.length} ${plural(w.items.length, 'упражнение', 'упражнения', 'упражнений')}</span>
@@ -10698,11 +10729,11 @@ function renderToday() {
   };
 }
 
-function recentRow(w, picture) {
+function recentRow(w, picture, title) {
   return `<button class="list__row" data-action="open-workout" data-id="${w.id}">
     ${picture}
     <span class="grow" style="min-width:0">
-      <span class="list__label ellipsis" style="display:block">${esc(w.name)}</span>
+      <span class="list__label" style="display:block;overflow-wrap:anywhere">${esc(title)}</span>
       <span class="list__sub">${relDay(w.date)} · ${fmtMinutes(workoutDuration(w))} · ${fmtVolume(workoutVolume(w))}</span>
     </span>
     ${icon('chevronRight', 18, 'list__chev')}
@@ -11026,6 +11057,7 @@ async function createCustomExercise({ excludeIds = [] } = {}) {
 
 
 
+
 function showWorkoutSummary(w) {
   if (!w) return null;
   const vol = workoutVolume(w);
@@ -11039,7 +11071,7 @@ function showWorkoutSummary(w) {
     body: `<div class="summary">
       <div class="summary__hero">${icon('check', 30)}</div>
       <div class="summary__title">Отличная работа!</div>
-      <div class="summary__sub">${escapeHtml(w.name)}</div>
+      <div class="summary__sub">${escapeHtml(workoutTitle(w))}</div>
       <div class="metrics" style="margin-top:18px">
         ${vol > 0 ? `<div class="metric metric--accent"><div class="metric__v">${fmtVolume(vol)}</div><div class="metric__l">Объём</div></div>` : ''}
         <div class="metric"><div class="metric__v">${fmtMinutes(dur)}</div><div class="metric__l">Время</div></div>
@@ -11066,6 +11098,7 @@ function showWorkoutSummary(w) {
 /* ============================================================
    Экран активной тренировки + таймер отдыха
    ============================================================ */
+
 
 
 
@@ -11130,7 +11163,7 @@ function renderSession() {
   return {
     html:
       topbar({
-        title: w.name,
+        title: workoutTitle(w),
         sub: 'Активная тренировка',
         back: 'leave-session',
         cls: 'top--session',
@@ -12046,11 +12079,11 @@ function monthShort(ym) {
   return names[m - 1] + ' ' + String(y).slice(2);
 }
 
-function journalRow(w, picture) {
+function journalRow(w, picture, title) {
   return `<button class="list__row" data-action="open-workout" data-id="${w.id}">
     ${picture}
     <span class="grow" style="min-width:0">
-      <span class="list__label ellipsis" style="display:block">${escapeHtml(w.name)}</span>
+      <span class="list__label" style="display:block;overflow-wrap:anywhere">${escapeHtml(title)}</span>
       <span class="list__sub ellipsis" style="display:block">${weekdayShort(w.date)}, ${fmtDate(w.date)} · ${workoutSets(w)} подх. · ${fmtVolume(workoutVolume(w))}</span>
     </span>
     ${icon('chevronRight', 18, 'list__chev')}
@@ -12069,11 +12102,11 @@ function openDaySheet(iso, day) {
 /* ============================================================
    Детали тренировки
    ============================================================ */
-function workoutMuscleBars(w, sports, strength) {
+function workoutMuscleBars(title, sports, strength) {
   const sections = sports.map(({ symbol, name }) => ({ name, rows: sportMuscleLoads(symbol) }));
   if (strength.length) sections.unshift({ name: 'Силовые упражнения', rows: strength });
   if (!sections.length) return '';
-  const showNames = sections.length > 1 || (!strength.length && sections[0].name !== w.name);
+  const showNames = sections.length > 1 || (!strength.length && sections[0].name !== title);
   return `<div class="section-title" style="padding-left:0"><h2>Группы мышц</h2></div>
     <div class="card card--pad wo-load">
       ${sections.map(({ name, rows }) => `
@@ -12104,15 +12137,16 @@ function renderWorkoutDetail(params) {
   const sets = workoutSets(w);
   const dur = workoutDuration(w);
   const [activity] = calendarActivities([w]).values();
+  const title = workoutTitle(w, activity);
   const sports = activity ? [...activity.symbols.values()].filter(item => isSportExercise(item.symbol)) : [];
 
   const body = `
     <div class="pad wo-detail">
       <div class="card card--pad">
         <div class="row wo-heading">
-          ${workoutPicture(w, activity)}
+          ${workoutPicture(title, activity)}
           <div class="grow">
-            <div class="h2">${escapeHtml(w.name)}</div>
+            <div class="h2">${escapeHtml(title)}</div>
             <div class="wo-meta">
               <span class="tiny">${fmtDateFull(w.date)}</span>
               ${w.programId ? `<span class="badge badge--accent">${icon('layers', 12)} программа</span>` : ''}
@@ -12130,7 +12164,7 @@ function renderWorkoutDetail(params) {
         </div>
       </div>
 
-      ${workoutMuscleBars(w, sports, strength)}
+      ${workoutMuscleBars(title, sports, strength)}
       ${cardio ? `<div class="section-title" style="padding-left:0"><h2>${strength.length || sports.length ? 'Подходы' : 'Группы мышц'}</h2></div>
         <div class="card card--pad">
           <div class="gbar">
@@ -16741,7 +16775,7 @@ function renderProfile() {
         <button class="list__row" data-action="about">
           <span class="list__icon">${icon('info', 18)}</span>
           <span class="grow"><span class="list__label" style="display:block">О приложении</span>
-            <span class="list__sub">Версия 2.17.10 · работает офлайн</span></span>
+            <span class="list__sub">Версия 2.17.11 · работает офлайн</span></span>
           ${icon('chevronRight', 18, 'list__chev')}
         </button>
       </div>
@@ -16905,7 +16939,7 @@ function installHelpSheet() {
 function aboutSheet() {
   const sh=sheet({
     title: 'Атлет',
-    sub: 'Дневник тренировок v2.17.10',
+    sub: 'Дневник тренировок v2.17.11',
     body: `<div class="about">
       <p>Бесплатный дневник силовых тренировок. Без подписок, рекламы и ограничений: программы, таймер отдыха, замена упражнений, аналитика, замеры, анализы и фото — всё доступно.</p>
       <div class="divider"></div>
@@ -17848,6 +17882,7 @@ function fixNoNameWorkouts() {
   const labels = { chest: 'Грудь', back: 'Спина', legs: 'Ноги', glutes: 'Ягодицы', shoulders: 'Плечи', arms: 'Руки', core: 'Пресс', cardio: 'Кардио', sport: 'Спорт' };
   let fixed = 0;
   for (const w of state.workouts || []) {
+    if (w.customName) continue;
     if (!w.imported && w.name && !GENERIC_NAME.test(w.name)) continue;
     if (w.name && !GENERIC_NAME.test(w.name) && w.name !== 'Тренировка') continue;
     const name = workoutNameByGroups(w);
@@ -18033,7 +18068,7 @@ function openImporter() {
     }
     // осмысленные названия: по самым нагруженным группам
     for (const w of list) {
-      if (!w.name || GENERIC_NAME.test(w.name) || w.name === 'Импорт') {
+      if (!w.customName && (!w.name || GENERIC_NAME.test(w.name) || w.name === 'Импорт')) {
         w.name = workoutNameByGroups(w);
       }
     }
@@ -18290,6 +18325,7 @@ function addSportToSession(sport) {
 /* ============================================================
    Атлет — точка входа
    ============================================================ */
+
 
 
 
@@ -18710,6 +18746,7 @@ action('session-date', () => {
   const s = activeSession();
   if (!s) return;
   const w = s.workout;
+  const title = workoutTitle(w);
   const d0 = w.date || isoDate(new Date());
   const t0 = w.time || (w.startedAt ? new Date(w.startedAt).toTimeString().slice(0, 5) : '19:00');
   const elapsedMin = w.startedAt ? Math.round((Date.now() - w.startedAt) / 60000) : 0;
@@ -18730,7 +18767,7 @@ action('session-date', () => {
     </div>
     <div class="field" style="margin-top:10px">
       <div class="field__label">Название</div>
-      <input class="input" data-field="n" value="${escapeHtml(w.name || '')}" maxlength="40">
+      <input class="input" data-field="n" value="${escapeHtml(title)}" maxlength="160">
     </div>
     <div class="btn-row" style="margin-top:16px">
       <button class="btn btn--soft" data-close>Отмена</button>
@@ -18754,7 +18791,10 @@ action('session-date', () => {
       alignSportDuration(w, mins);
       if (w.startedAt) w.finishedAt = w.startedAt + mins * 60000;
     }
-    if (n) w.name = n;
+    if (n && n !== title) {
+      w.name = n;
+      w.customName = true;
+    }
     save({ immediate: true });
     sh.close('save');
     paint();
@@ -18782,7 +18822,7 @@ action('workout-menu', (el) => {
       <span class="grow"><span class="list__label" style="display:block;color:#ff6b6b">Удалить</span></span>
     </button>
   </div>`;
-  const sh = sheet({ title: w.name || 'Тренировка', sub: fmtDateFull(w.date), body });
+  const sh = sheet({ title: workoutTitle(w), sub: fmtDateFull(w.date), body });
   sh.el.querySelector('[data-wm="when"]').addEventListener('click', () => {
     sh.close();
     openWorkoutWhenSheet(w, () => refresh());
@@ -19074,10 +19114,11 @@ action('delete-program', async (el) => {
 action('share-workout', async (el) => {
   const w = (state.workouts || []).find((x) => x.id === el.dataset.id);
   if (!w) return;
-  const text = shareText(w);
+  const title = workoutTitle(w);
+  const text = shareText(w, title);
   if (navigator.share) {
     try {
-      await navigator.share({ title: w.name, text });
+      await navigator.share({ title, text });
       return;
     } catch {}
   }
@@ -19129,8 +19170,8 @@ function deleteWorkoutWithUndo(id) {
 }
 
 /* ---------- helpers ---------- */
-function shareText(w) {
-  const lines = [`${w.name} · ${fmtDate(w.date)}`, `Объём: ${Math.round(workoutVolume(w))} кг · ${workoutSets(w)} подходов`];
+function shareText(w, title) {
+  const lines = [`${title} · ${fmtDate(w.date)}`, `Объём: ${Math.round(workoutVolume(w))} кг · ${workoutSets(w)} подходов`];
   const rows = [];
   for (const it of w.items || []) {
     const best = (it.sets || []).reduce((b, s) => (num(s.weight) > num(b?.weight) ? s : b), null);

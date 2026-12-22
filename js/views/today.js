@@ -9,7 +9,7 @@ import {
   workoutDuration, workoutVolume, exerciseName,
 } from '../analytics.js';
 import { activeSession } from '../session.js';
-import { workoutRows } from './calendar-activity.js';
+import { workoutRows, workoutTitle } from './calendar-activity.js';
 import { topbar, emptyState } from '../ui.js';
 
 function activeProgram() {
@@ -69,7 +69,7 @@ export default function renderToday() {
           <span class="spacer"></span>
           <span class="num" style="font-weight:700">${fmtDuration((Date.now() - w.startedAt) / 1000)}</span>
         </div>
-        <div class="h2" style="margin-bottom:6px">${esc(w.name)}</div>
+        <div class="h2" style="margin-bottom:6px">${esc(workoutTitle(w))}</div>
         <div class="row" style="gap:6px;flex-wrap:wrap">
           <span class="badge">${done} / ${total} подходов</span>
           <span class="badge">${w.items.length} ${plural(w.items.length, 'упражнение', 'упражнения', 'упражнений')}</span>
@@ -177,11 +177,11 @@ export default function renderToday() {
   };
 }
 
-function recentRow(w, picture) {
+function recentRow(w, picture, title) {
   return `<button class="list__row" data-action="open-workout" data-id="${w.id}">
     ${picture}
     <span class="grow" style="min-width:0">
-      <span class="list__label ellipsis" style="display:block">${esc(w.name)}</span>
+      <span class="list__label" style="display:block;overflow-wrap:anywhere">${esc(title)}</span>
       <span class="list__sub">${relDay(w.date)} · ${fmtMinutes(workoutDuration(w))} · ${fmtVolume(workoutVolume(w))}</span>
     </span>
     ${icon('chevronRight', 18, 'list__chev')}

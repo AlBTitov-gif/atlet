@@ -51,6 +51,7 @@ export function fixNoNameWorkouts() {
   const labels = { chest: 'Грудь', back: 'Спина', legs: 'Ноги', glutes: 'Ягодицы', shoulders: 'Плечи', arms: 'Руки', core: 'Пресс', cardio: 'Кардио', sport: 'Спорт' };
   let fixed = 0;
   for (const w of state.workouts || []) {
+    if (w.customName) continue;
     if (!w.imported && w.name && !GENERIC_NAME.test(w.name)) continue;
     if (w.name && !GENERIC_NAME.test(w.name) && w.name !== 'Тренировка') continue;
     const name = workoutNameByGroups(w);
@@ -236,7 +237,7 @@ export function openImporter() {
     }
     // осмысленные названия: по самым нагруженным группам
     for (const w of list) {
-      if (!w.name || GENERIC_NAME.test(w.name) || w.name === 'Импорт') {
+      if (!w.customName && (!w.name || GENERIC_NAME.test(w.name) || w.name === 'Импорт')) {
         w.name = workoutNameByGroups(w);
       }
     }

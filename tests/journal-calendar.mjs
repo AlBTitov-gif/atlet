@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calendarActivities, activityNames, activityPicture, activityLegend } from '../js/views/calendar-activity.js';
+import { calendarActivities, activityNames, activityPicture, activityLegend, workoutTitle } from '../js/views/calendar-activity.js';
 import { SPORTS } from '../js/sports.js';
 import { exerciseMuscles, MUSCLE_LABEL } from '../js/muscles.js';
 import { baseExercises } from '../js/exercises.js';
@@ -38,6 +38,28 @@ assert.ok(html.includes('Тренировок за месяц — 9 · Дней 
 const done = exerciseId => ({ exerciseId, sets: [{ done: true }] });
 const football = done('sport-football');
 const shoulder = done('ohp');
+const legacy = {
+  ...workout(1, gym, shoulder, done('curl'), gym, { ...done('pushdown'), sets: [{ done: false }] }),
+  id: 'legacy', name: 'Грудь + бицепс · Грудь · Бицепс', programId: 'old',
+};
+const original = structuredClone(legacy);
+const expectedTitle = 'Грудь + бицепс + плечи';
+state.workouts = [legacy];
+for (const view of [renderToday(), renderJournal(), renderWorkoutDetail({ id: legacy.id })]) {
+  assert.ok(view.html.includes('>' + expectedTitle + '<'));
+  assert.ok(!view.html.includes(legacy.name));
+}
+assert.deepEqual(legacy, original);
+assert.equal(workoutTitle({ ...legacy, programId: null }), expectedTitle);
+assert.equal(workoutTitle({ ...legacy, items: [gym, gym] }), 'Грудь');
+assert.equal(workoutTitle({ ...legacy, name: 'Вечер с друзьями' }), 'Вечер с друзьями');
+assert.equal(workoutTitle({ ...legacy, name: 'Мой день', customName: true }), 'Мой день');
+assert.equal(workoutTitle({ ...legacy, customName: true, name: 'Грудь' }), 'Грудь');
+assert.equal(workoutTitle({ ...legacy, items: [football] }), 'Футбол');
+assert.equal(workoutTitle({ ...legacy, items: [done('sport-equestrian')] }), 'Конный спорт');
+assert.equal(workoutTitle({ ...legacy, items: [] }), legacy.name);
+assert.equal(workoutTitle({ ...legacy, name: 'Свободная тренировка', programId: null }), 'Грудь + плечи + бицепс');
+assert.equal(workoutTitle({ ...legacy, finishedAt: null }), expectedTitle + ' + трицепс');
 state.workouts = [
   { ...workout(1, gym, done('curl'), { ...shoulder, sets: [{ done: false }] }), id: 'lift', name: 'Зал' },
   { ...workout(1, football), id: 'match', name: 'Футбол' },

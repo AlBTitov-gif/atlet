@@ -5,6 +5,7 @@ import { state, save } from '../store.js';
 import { durationUnit, formatSet } from '../activity.js';
 import { restButton } from './exercise-rest.js';
 import { muscleThumb } from './exercise-muscles.js';
+import { workoutTitle } from './calendar-activity.js';
 import { icon } from '../icons.js';
 import { fmtDuration, fmtVolume, num, fmtDateFull, plural, haptic, fmtWeight, fmtDate, isoDate } from '../utils.js';
 import {
@@ -70,7 +71,7 @@ export default function renderSession() {
   return {
     html:
       topbar({
-        title: w.name,
+        title: workoutTitle(w),
         sub: 'Активная тренировка',
         back: 'leave-session',
         cls: 'top--session',
